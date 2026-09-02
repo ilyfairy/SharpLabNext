@@ -506,6 +506,7 @@ public sealed class GatewayDependencyHealthTests
                 Architecture = "x64",
                 AcceptedArtifactFormats = ["dotnet-managed-pe-v1"],
                 Capabilities = ["run"],
+                SecurityPolicyId = "runtime-job-default",
                 Availability = Healthy()
             }
         };
@@ -542,7 +543,7 @@ public sealed class GatewayDependencyHealthTests
         {
             toolchains.Add(new ToolchainManifest { Id = NotBuiltToolchainId, DisplayName = "Not-built compiler", WorkerId = "compiler-not-built", ReleaseTrack = "candidate", ResolvedVersion = "0.0.0", DefaultReferenceSetId = NotBuiltReferenceSetId, SupportedLanguageIds = [LanguageId], AllowedReferenceSetIds = [NotBuiltReferenceSetId], ProducesArtifactFormats = ["dotnet-managed-pe-v1"], Capabilities = ["compile-check"], Availability = NotBuilt() });
             referenceSets.Add(new ReferenceSetManifest { Id = NotBuiltReferenceSetId, DisplayName = "Not-built references", TargetFramework = "net-next.0", Digest = "sha256:not-built", RuntimeFamily = "dotnet", Availability = NotBuilt() });
-            runtimes.Add(new RuntimeManifest { Id = NotBuiltRuntimeId, DisplayName = "Not-built runtime", Family = "dotnet", ResolvedVersion = "0.0.0", Rid = "linux-x64", Architecture = "x64", AcceptedArtifactFormats = ["dotnet-managed-pe-v1"], Capabilities = ["run"], Availability = NotBuilt() });
+            runtimes.Add(new RuntimeManifest { Id = NotBuiltRuntimeId, DisplayName = "Not-built runtime", Family = "dotnet", ResolvedVersion = "0.0.0", Rid = "linux-x64", Architecture = "x64", AcceptedArtifactFormats = ["dotnet-managed-pe-v1"], Capabilities = ["run"], SecurityPolicyId = "runtime-job-default", Availability = NotBuilt() });
             processors.Add(new ArtifactProcessorManifest { Id = NotBuiltProcessorId, DisplayName = "Not-built artifact processor", ResolvedVersion = "not-built-version", WorkerId = "artifact-worker-not-built", AcceptsArtifactFormats = ["dotnet-managed-pe-v1"], ProducesArtifactFormats = ["text-v1"], Capabilities = ["il"], Availability = NotBuilt() });
             presets.Add(new ProfilePreset { Id = NotBuiltPresetId, DisplayName = "Not-built preset", LanguageId = LanguageId, ToolchainId = NotBuiltToolchainId, ReferenceSetId = NotBuiltReferenceSetId, DefaultOutputId = OutputId, DefaultRuntimeId = NotBuiltRuntimeId, Availability = NotBuilt() });
         }
@@ -562,7 +563,7 @@ public sealed class GatewayDependencyHealthTests
             ArtifactProcessors = processors,
             Outputs =
             [
-                new OutputManifest { Id = OutputId, DisplayName = "Test output", Renderer = "text", RequiresRuntime = false, RequiredCapabilities = [] }
+                new OutputManifest { Id = OutputId, DisplayName = "Test output", Renderer = "text", RequiresRuntime = false, RequiredCapabilities = [], RequiredLanguageCapabilities = [] }
             ],
             Compatibility = [],
             Presets = presets

@@ -167,7 +167,8 @@ public sealed class ReleaseBundleBuilder
             item.Definition.LockComponentId ?? item.Definition.ToolchainId ?? item.Definition.RuntimeId ??
             item.Definition.ArtifactProcessorId ?? item.Definition.Id,
             item.Definition.ReleaseIdEnvironment,
-            item.Definition.ImageIdEnvironment)).ToArray();
+            item.Definition.ImageIdEnvironment,
+            item.Definition.CompilerSandboxId)).ToArray();
         releaseLock = ResolveFrameworkComponentIdentities(catalog, releaseLock, inspectedImages);
 
         foreach (var (definition, reference, inspection) in pendingInspections)
@@ -189,6 +190,7 @@ public sealed class ReleaseBundleBuilder
         await RuntimePromotionMatrixBinding.ValidateAsync(command.RepositoryRoot, activeRuntimeProfiles, runtimePromotionTrust, cancellationToken);
         var runtimePromotionSourceClosure = await RuntimePromotionSourceClosure.CaptureAsync(command.RepositoryRoot, source, runtimePromotionTrust, runtimePromotionSourceInspector, cancellationToken);
         var releaseRuntimeProfiles = MaterializeRuntimeProfiles(catalog, releaseLock, inspectedImages, activeRuntimeProfiles);
+        var releaseCatalog = MaterializeCatalogRuntimeImages(catalog, inspectedImages);
 
         var output = Path.GetFullPath(command.OutputDirectory);
         if (Directory.Exists(output) || File.Exists(output))
@@ -204,7 +206,7 @@ public sealed class ReleaseBundleBuilder
             Directory.CreateDirectory(staging);
             await WriteBundleAsync(
                 command,
-                catalog,
+                releaseCatalog,
                 releaseLock,
                 inspectedImages,
                 releaseRuntimeProfiles,
@@ -324,22 +326,43 @@ public sealed class ReleaseBundleBuilder
         var toolchains = catalog.Toolchains.ToDictionary(static item => item.Id, StringComparer.Ordinal);
         var runtimes = catalog.Runtimes.ToDictionary(static item => item.Id, StringComparer.Ordinal);
         var processors = catalog.ArtifactProcessors.ToDictionary(static item => item.Id, StringComparer.Ordinal);
+        var workerIds = new HashSet<string>(StringComparer.Ordinal);
+        var runtimeIds = new HashSet<string>(StringComparer.Ordinal);
+        var processorIds = new HashSet<string>(StringComparer.Ordinal);
         var result = new List<DeploymentImageDefinition>();
         foreach (var definition in deployment.Images)
         {
+            var selectorCount = new[] { definition.ToolchainId, definition.RuntimeId, definition.ArtifactProcessorId }.Count(static value => value is not null);
+            if (!definition.Always && selectorCount != 1)
+                throw new BundleValidationException($"Deployment image '{definition.Id}' must be always-on or select exactly one catalog component.");
+            if (selectorCount > 1)
+                throw new BundleValidationException($"Deployment image '{definition.Id}' has conflicting catalog selectors.");
+
             var selected = definition.Always;
             if (definition.ToolchainId is not null)
             {
-                var workerId = toolchains[definition.ToolchainId].WorkerId;
+                if (!toolchains.TryGetValue(definition.ToolchainId, out var toolchain))
+                    throw new BundleValidationException($"Deployment image '{definition.Id}' references missing toolchain '{definition.ToolchainId}'.");
+                var workerId = toolchain.WorkerId;
+                if (!workerIds.Add(workerId))
+                    throw new BundleValidationException($"Language worker '{workerId}' is represented by more than one deployment image.");
                 selected |= catalog.Toolchains.Any(toolchain => string.Equals(toolchain.WorkerId, workerId, StringComparison.Ordinal) && toolchain.Availability.IsSelectable);
             }
             else if (definition.RuntimeId is not null)
             {
-                selected |= runtimes[definition.RuntimeId].Availability.IsSelectable;
+                if (!runtimes.TryGetValue(definition.RuntimeId, out var runtime))
+                    throw new BundleValidationException($"Deployment image '{definition.Id}' references missing runtime '{definition.RuntimeId}'.");
+                if (!runtimeIds.Add(runtime.Id))
+                    throw new BundleValidationException($"Runtime '{runtime.Id}' is represented by more than one deployment image.");
+                selected |= runtime.Availability.IsSelectable;
             }
             else if (definition.ArtifactProcessorId is not null)
             {
-                selected |= processors[definition.ArtifactProcessorId].Availability.IsSelectable;
+                if (!processors.TryGetValue(definition.ArtifactProcessorId, out var processor))
+                    throw new BundleValidationException($"Deployment image '{definition.Id}' references missing artifact processor '{definition.ArtifactProcessorId}'.");
+                if (!processorIds.Add(processor.Id))
+                    throw new BundleValidationException($"Artifact processor '{processor.Id}' is represented by more than one deployment image.");
+                selected |= processor.Availability.IsSelectable;
             }
 
             if (selected)
@@ -380,7 +403,7 @@ public sealed class ReleaseBundleBuilder
         return definition.ImmutableReference ?? CreateImageReference(definition, releaseId, imagePrefix);
     }
 
-    public static string CreateComposeOverlay(CatalogDocument catalog, IReadOnlyList<InspectedImage> images, IReadOnlyList<RuntimeProfileDefinition>? runtimeProfiles = null)
+    public static string CreateComposeOverlay(CatalogDocument catalog, IReadOnlyList<InspectedImage> images)
     {
         var builder = new StringBuilder();
         var toolchainWorkerImages = IndexToolchainWorkerImages(catalog, images);
@@ -389,6 +412,7 @@ public sealed class ReleaseBundleBuilder
         var artifactWorkerImages = images.Where(static image => image.ArtifactProcessorId is not null).ToDictionary(static image => image.ArtifactProcessorId!, StringComparer.Ordinal);
         var artifactWorkerExpectations = catalog.ArtifactProcessors.Where(static processor => processor.Availability.IsSelectable).OrderBy(static processor => processor.WorkerId, StringComparer.Ordinal).Select(processor => new { processor.WorkerId, ImageId = artifactWorkerImages[processor.Id].ImageId })
             .ToArray();
+        var compilerSandboxes = images.Where(static image => image.CompilerSandboxId is not null).OrderBy(static image => image.CompilerSandboxId, StringComparer.Ordinal).ToArray();
         builder.AppendLine("# Generated by SharpLabNext.BundleBuilder. Do not edit.");
         builder.AppendLine("services:");
         foreach (var image in images.Where(static item => item.ComposeService is not null && item.ComposeService != "runtime-supervisor").OrderBy(static item => item.ComposeService, StringComparer.Ordinal))
@@ -423,26 +447,12 @@ public sealed class ReleaseBundleBuilder
         }
 
         var runtimes = catalog.Runtimes.Where(static runtime => runtime.Availability.IsSelectable).ToArray();
-        runtimeProfiles ??= [];
-        var runtimeProfileIndex = IndexRuntimeProfiles(runtimeProfiles);
-        var selectableRuntimeIds = runtimes.Select(static runtime => runtime.Id).ToHashSet(StringComparer.Ordinal);
-        foreach (var profile in runtimeProfiles)
-        {
-            if (!selectableRuntimeIds.Contains(profile.Id))
-            {
-                throw new BundleValidationException($"Runtime profile '{profile.Id}' is not a selectable Catalog runtime.");
-            }
-        }
+        var runtimeImages = images.Where(static image => image.RuntimeId is not null).ToDictionary(static image => image.RuntimeId!, StringComparer.Ordinal);
         foreach (var runtime in runtimes)
-        {
-            if (!runtimeProfileIndex.ContainsKey(runtime.Id))
-            {
-                throw new BundleValidationException($"Selectable runtime '{runtime.Id}' has no materialized active runtime profile.");
-            }
-        }
-        var securityPolicies = MergeRuntimeSecurityPolicies(runtimeProfiles);
+            if (!runtimeImages.ContainsKey(runtime.Id))
+                throw new BundleValidationException($"Selectable runtime '{runtime.Id}' has no inspected deployment image.");
         var supervisorImage = images.SingleOrDefault(static item => item.ComposeService == "runtime-supervisor");
-        if (supervisorImage is not null || runtimes.Length > 0)
+        if (supervisorImage is not null || runtimes.Length > 0 || compilerSandboxes.Length > 0)
         {
             builder.AppendLine("  runtime-supervisor:");
             if (supervisorImage is not null)
@@ -451,20 +461,17 @@ public sealed class ReleaseBundleBuilder
                 builder.AppendLine("    pull_policy: never");
             }
         }
-        if (runtimes.Length > 0)
+        if (runtimes.Length > 0 || compilerSandboxes.Length > 0)
         {
             builder.AppendLine("    environment:");
             builder.AppendLine("      RuntimeSupervisor__RequireDigestPinnedImages: \"true\"");
-            builder.AppendLine("      RuntimeSupervisorProfileOverlay__Enabled: \"true\"");
-            for (var index = 0; index < runtimes.Length; index++)
-            {
-                var runtime = runtimes[index];
-                AppendRuntimeProfile(builder, index, runtimeProfileIndex[runtime.Id]);
-            }
-            for (var index = 0; index < securityPolicies.Length; index++)
-            {
-                AppendSecurityPolicy(builder, $"RuntimeSupervisorProfileOverlay__SecurityPolicies__{index}", securityPolicies[index]);
-            }
+        }
+        for (var index = 0; index < compilerSandboxes.Length; index++)
+        {
+            var sandbox = compilerSandboxes[index];
+            builder.Append("      RuntimeSupervisor__CompilerSandboxes__").Append(index).Append("__Id: \"").Append(EscapeYaml(sandbox.CompilerSandboxId!)).AppendLine("\"");
+            builder.Append("      RuntimeSupervisor__CompilerSandboxes__").Append(index).Append("__Image: \"").Append(sandbox.ImageId).AppendLine("\"");
+            builder.Append("      RuntimeSupervisor__CompilerSandboxes__").Append(index).Append("__ExpectedImageId: \"").Append(sandbox.ImageId).AppendLine("\"");
         }
 
         return builder.ToString().ReplaceLineEndings("\n");
@@ -487,6 +494,7 @@ public sealed class ReleaseBundleBuilder
                 "COMPOSE_PATH_SEPARATOR=:",
                 "COMPOSE_FILE=compose.prod.yaml:compose.generated.yaml",
                 $"SHARPLABNEXT_RELEASE_ID={releaseId}",
+                "SHARPLABNEXT_RUNTIME_PROFILES_PATH=./profiles/runtimes",
                 "SHARPLABNEXT_BIND_ADDRESS=127.0.0.1",
                 "SHARPLABNEXT_HTTP_PORT=8080",
                 "# Edit this file to replace the default internal service token.",
@@ -567,7 +575,11 @@ public sealed class ReleaseBundleBuilder
         Directory.CreateDirectory(Path.Combine(staging, "sbom"));
         Directory.CreateDirectory(Path.Combine(staging, "provenance"));
         Directory.CreateDirectory(Path.Combine(staging, "provenance", "maintained"));
-        File.Copy(command.CatalogPath, Path.Combine(staging, "catalog.json"));
+        var runtimeProfilesDirectory = Path.Combine(staging, "profiles", "runtimes");
+        Directory.CreateDirectory(runtimeProfilesDirectory);
+        foreach (var profile in runtimeProfiles)
+            await WriteJsonAsync(Path.Combine(runtimeProfilesDirectory, profile.Id + ".json"), profile, cancellationToken);
+        await WriteJsonAsync(Path.Combine(staging, "catalog.json"), catalog, cancellationToken);
         File.Copy(command.ComposePath, Path.Combine(staging, "compose.prod.yaml"));
         File.Copy(baseImagesPath, Path.Combine(staging, "base-images.json"));
         File.Copy(command.NoticesPath, Path.Combine(staging, "THIRD-PARTY-NOTICES.md"));
@@ -579,7 +591,7 @@ public sealed class ReleaseBundleBuilder
         await WriteDisabledGitHubOAuthSecretPlaceholderAsync(staging, cancellationToken);
         await WriteDefaultInternalServiceTokenAsync(staging, cancellationToken);
         await WriteProfileUpdateStatusAsync(command, catalog.ReleaseId, staging, cancellationToken);
-        await File.WriteAllTextAsync(Path.Combine(staging, "compose.generated.yaml"), CreateComposeOverlay(catalog, images, runtimeProfiles), cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(staging, "compose.generated.yaml"), CreateComposeOverlay(catalog, images), cancellationToken);
         await File.WriteAllTextAsync(Path.Combine(staging, ComposeEnvironmentFileName), CreateComposeEnvironment(catalog.ReleaseId), cancellationToken);
 
         var bundleLock = CreateBundleLock(releaseLock, images);
@@ -1231,97 +1243,6 @@ public sealed class ReleaseBundleBuilder
         image.Labels.TryGetValue(label, out var commit) && IsCommit(commit)
             ? commit : throw new BundleValidationException($"Runtime image '{image.Id}' does not carry a valid '{label}' identity.");
 
-    private static void AppendRuntimeProfile(StringBuilder builder, int index, RuntimeProfileDefinition profile)
-    {
-        var prefix = $"RuntimeSupervisorProfileOverlay__Profiles__{index}";
-        AppendConfiguration(builder, prefix + "__SchemaVersion", profile.SchemaVersion);
-        AppendConfiguration(builder, prefix + "__Id", profile.Id);
-        AppendConfiguration(builder, prefix + "__Image", profile.Image);
-        AppendConfiguration(builder, prefix + "__Family", profile.Family);
-        AppendList(builder, prefix + "__AcceptedRuntimeFamilies", profile.AcceptedRuntimeFamilies);
-        for (var frameworkIndex = 0; frameworkIndex < profile.AcceptedFrameworks.Count; frameworkIndex++)
-        {
-            var framework = profile.AcceptedFrameworks[frameworkIndex];
-            var frameworkPrefix = $"{prefix}__AcceptedFrameworks__{frameworkIndex}";
-            AppendConfiguration(builder, frameworkPrefix + "__Name", framework.Name);
-            AppendConfiguration(builder, frameworkPrefix + "__MinimumVersion", framework.MinimumVersion);
-            AppendConfiguration(builder, frameworkPrefix + "__MaximumVersion", framework.MaximumVersion);
-            AppendConfiguration(builder, frameworkPrefix + "__ExactVersion", framework.ExactVersion);
-        }
-        AppendConfiguration(builder, prefix + "__RuntimeVersion", profile.RuntimeVersion);
-        AppendConfiguration(builder, prefix + "__RuntimeCommit", profile.RuntimeCommit);
-        AppendConfiguration(builder, prefix + "__JitVersion", profile.JitVersion);
-        AppendConfiguration(builder, prefix + "__JitCommit", profile.JitCommit);
-        AppendConfiguration(builder, prefix + "__RuntimeImageId", profile.RuntimeImageId);
-        AppendConfiguration(builder, prefix + "__Rid", profile.Rid);
-        AppendConfiguration(builder, prefix + "__Architecture", profile.Architecture);
-        AppendConfiguration(builder, prefix + "__CpuFeatureProfile", profile.CpuFeatureProfile);
-        AppendList(builder, prefix + "__AcceptedArtifactFormats", profile.AcceptedArtifactFormats);
-        AppendList(builder, prefix + "__Capabilities", profile.Capabilities);
-        AppendList(builder, prefix + "__ProvidedRuntimeFeatureTags", profile.ProvidedRuntimeFeatureTags);
-        AppendList(builder, prefix + "__ProvidedMetadataFeatureTags", profile.ProvidedMetadataFeatureTags);
-        AppendList(builder, prefix + "__AllowedSecurityPolicyIds", profile.AllowedSecurityPolicyIds);
-        AppendConfiguration(builder, prefix + "__Container__IsolationKind", profile.Container.IsolationKind);
-        AppendConfiguration(builder, prefix + "__Container__EnvironmentKind", profile.Container.EnvironmentKind);
-        AppendConfiguration(builder, prefix + "__Container__ExecutionUser", profile.Container.ExecutionUser);
-        AppendConfiguration(builder, prefix + "__Container__WinePrefixPath", profile.Container.WinePrefixPath);
-        AppendConfiguration(builder, prefix + "__Layout__DotNetHostPath", profile.Layout.DotNetHostPath);
-        AppendConfiguration(builder, prefix + "__Layout__RunnerKind", profile.Layout.RunnerKind);
-        AppendConfiguration(builder, prefix + "__Layout__RunnerAssemblyPath", profile.Layout.RunnerAssemblyPath);
-        AppendConfiguration(builder, prefix + "__Layout__JitInspectorAssemblyPath", profile.Layout.JitInspectorAssemblyPath);
-        AppendConfiguration(builder, prefix + "__Layout__WineHostPath", profile.Layout.WineHostPath);
-        AppendConfiguration(builder, prefix + "__Layout__WinePrefixPath", profile.Layout.WinePrefixPath);
-        if (profile.Operations?.Run is { } run)
-            AppendRuntimeOperation(builder, prefix + "__Operations__Run", run);
-        if (profile.Operations?.Jit is { } jit)
-        {
-            AppendRuntimeOperation(builder, prefix + "__Operations__Jit", jit);
-            AppendConfiguration(builder, prefix + "__Operations__Jit__SourceMappingKind", jit.SourceMappingKind);
-            AppendConfiguration(builder, prefix + "__Operations__Jit__ProfilerPath", jit.ProfilerPath);
-        }
-        for (var policyIndex = 0; policyIndex < profile.SecurityPolicies.Count; policyIndex++)
-        {
-            AppendSecurityPolicy(builder, $"{prefix}__SecurityPolicies__{policyIndex}", profile.SecurityPolicies[policyIndex]);
-        }
-    }
-
-    private static void AppendRuntimeOperation(StringBuilder builder, string prefix, RuntimeOperationDefinition operation)
-    {
-        AppendConfiguration(builder, prefix + "__ImplementationId", operation.ImplementationId);
-        AppendConfiguration(builder, prefix + "__PathStyle", operation.PathStyle);
-        AppendConfiguration(builder, prefix + "__Command__Executable", operation.Command.Executable);
-        AppendList(builder, prefix + "__Command__Argv", operation.Command.Argv);
-    }
-
-    private static void AppendSecurityPolicy(StringBuilder builder, string prefix, RuntimeSecurityPolicyDefinition policy)
-    {
-        AppendConfiguration(builder, prefix + "__Id", policy.Id);
-        AppendConfiguration(builder, prefix + "__MemoryBytes", policy.MemoryBytes);
-        AppendConfiguration(builder, prefix + "__NanoCpus", policy.NanoCpus);
-        AppendConfiguration(builder, prefix + "__PidsLimit", policy.PidsLimit);
-        AppendConfiguration(builder, prefix + "__MaximumDurationSeconds", policy.MaximumDurationSeconds);
-        AppendConfiguration(builder, prefix + "__MaximumArtifactBytes", policy.MaximumArtifactBytes);
-        AppendConfiguration(builder, prefix + "__MaximumOutputBytes", policy.MaximumOutputBytes);
-        AppendConfiguration(builder, prefix + "__TmpfsBytes", policy.TmpfsBytes);
-    }
-
-    private static void AppendConfiguration(StringBuilder builder, string key, long value) => AppendConfiguration(builder, key, value.ToString(System.Globalization.CultureInfo.InvariantCulture));
-
-    private static void AppendConfiguration(StringBuilder builder, string key, string? value)
-    {
-        if (value is null)
-            return;
-        builder.Append("      ").Append(key).Append(": \"").Append(EscapeYaml(value)).AppendLine("\"");
-    }
-
-    private static void AppendList(StringBuilder builder, string prefix, List<string> values)
-    {
-        for (var valueIndex = 0; valueIndex < values.Count; valueIndex++)
-        {
-            AppendConfiguration(builder, $"{prefix}__{valueIndex}", values[valueIndex]);
-        }
-    }
-
     private static string EscapeYaml(string value) => value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal).Replace("\r", string.Empty, StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal);
 
     public static async Task<IReadOnlyList<RuntimeProfileDefinition>> LoadRuntimeProfilesAsync(string directory, CancellationToken cancellationToken = default)
@@ -1379,6 +1300,7 @@ public sealed class ReleaseBundleBuilder
     internal static void ValidateRuntimeProfileBindings(CatalogDocument catalog, ReleaseLockDocument releaseLock, IReadOnlyList<RuntimeProfileDefinition> profiles)
     {
         var profileIndex = IndexRuntimeProfiles(profiles);
+        _ = MergeRuntimeSecurityPolicies(profiles);
         var selectableRuntimes = catalog.Runtimes.Where(static runtime => runtime.Availability.IsSelectable).ToDictionary(static runtime => runtime.Id, StringComparer.Ordinal);
         foreach (var profile in profiles)
         {
@@ -1409,6 +1331,8 @@ public sealed class ReleaseBundleBuilder
             RequireRuntimeProfileValues(runtime.Id, "accepted runtime families", runtime.AcceptedRuntimeFamilies, profile.AcceptedRuntimeFamilies);
             RequireRuntimeProfileValues(runtime.Id, "runtime feature tags", runtime.ProvidedRuntimeFeatureTags, profile.ProvidedRuntimeFeatureTags);
             RequireRuntimeProfileValues(runtime.Id, "metadata feature tags", runtime.ProvidedMetadataFeatureTags, profile.ProvidedMetadataFeatureTags);
+            if (!profile.AllowedSecurityPolicyIds.Contains(runtime.SecurityPolicyId, StringComparer.Ordinal) || !profile.SecurityPolicies.Any(policy => string.Equals(policy.Id, runtime.SecurityPolicyId, StringComparison.Ordinal)))
+                throw new BundleValidationException($"Runtime '{runtime.Id}' Catalog security policy '{runtime.SecurityPolicyId}' is not defined and allowed by its active profile.");
             if (runtime.AcceptedFrameworks.Count > 0)
                 RequireRuntimeProfileFrameworks(runtime, profile);
             if (runtime.ContainerIsolationKind is { } isolationKind)
@@ -1488,6 +1412,22 @@ public sealed class ReleaseBundleBuilder
             result.Add(profile);
         }
         return result;
+    }
+
+    internal static CatalogDocument MaterializeCatalogRuntimeImages(CatalogDocument catalog, IReadOnlyList<InspectedImage> images)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(images);
+        var runtimeImages = images.Where(static image => image.RuntimeId is not null).ToDictionary(static image => image.RuntimeId!, StringComparer.Ordinal);
+        var runtimes = catalog.Runtimes.Select(runtime =>
+        {
+            if (!runtime.Availability.IsSelectable)
+                return runtime;
+            if (!runtimeImages.TryGetValue(runtime.Id, out var image))
+                throw new BundleValidationException($"Selectable runtime '{runtime.Id}' has no inspected deployment image.");
+            return runtime with { RuntimeImageId = image.ImageId };
+        }).ToArray();
+        return catalog with { Runtimes = runtimes };
     }
 
     private static Dictionary<string, RuntimeProfileDefinition> IndexRuntimeProfiles(IReadOnlyList<RuntimeProfileDefinition> profiles)
@@ -1725,6 +1665,7 @@ public sealed class ReleaseBundleBuilder
         var processors = catalog.ArtifactProcessors.ToDictionary(static item => item.Id, StringComparer.Ordinal);
         var toolchainImagesByWorkerId = new Dictionary<string, string>(StringComparer.Ordinal);
         var ordinaryBakeTargets = new HashSet<string>(StringComparer.Ordinal);
+        var compilerSandboxIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var image in deployment.Images)
         {
             if (!ids.Add(image.Id))
@@ -1735,6 +1676,10 @@ public sealed class ReleaseBundleBuilder
                 throw new BundleValidationException($"Deployment image '{image.Id}' has an invalid ordinary Bake target.");
             if (image.OrdinaryBakeTarget is not null && !ordinaryBakeTargets.Add(image.OrdinaryBakeTarget))
                 throw new BundleValidationException($"Ordinary Bake target '{image.OrdinaryBakeTarget}' is declared more than once.");
+            if (image.CompilerSandboxId is not null && (!IsSafeIdentifier(image.CompilerSandboxId) || !compilerSandboxIds.Add(image.CompilerSandboxId)))
+                throw new BundleValidationException($"Deployment image '{image.Id}' has an invalid or duplicate compiler sandbox ID.");
+            if (image.CompilerSandboxId is not null && (image.ToolchainId is null || image.ComposeService is null || image.ImageIdEnvironment is null))
+                throw new BundleValidationException($"Compiler sandbox image '{image.Id}' must be a deployed language worker with an immutable image identity environment key.");
 
             var selectors = new[] { image.ToolchainId, image.RuntimeId, image.ArtifactProcessorId }
                 .Count(static value => value is not null);

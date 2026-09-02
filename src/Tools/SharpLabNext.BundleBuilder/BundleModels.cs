@@ -106,6 +106,8 @@ public sealed record DeploymentImageDefinition
 
     public string? ArtifactProcessorId { get; init; }
 
+    public string? CompilerSandboxId { get; init; }
+
     public ReleaseImageProducer? Producer { get; init; }
 
     public IReadOnlyList<string> BuildCapabilities { get; init; } = [];
@@ -171,7 +173,8 @@ public sealed record InspectedImage(
     string? ArtifactProcessorId,
     string LockComponentId,
     string? ReleaseIdEnvironment,
-    string? ImageIdEnvironment);
+    string? ImageIdEnvironment,
+    string? CompilerSandboxId = null);
 
 public sealed record ReleaseBundleDocument
 {

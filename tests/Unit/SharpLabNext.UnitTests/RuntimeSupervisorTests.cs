@@ -18,6 +18,7 @@ using Microsoft.Extensions.Options;
 using SharpLabNext.Artifacts.Contracts;
 using SharpLabNext.ArtifactStore.Client;
 using SharpLabNext.BundleBuilder;
+using SharpLabNext.Catalog;
 using SharpLabNext.Contracts;
 using SharpLabNext.Operations;
 using SharpLabNext.RuntimeProfile.Sdk;
@@ -115,6 +116,41 @@ public sealed class RuntimeSupervisorTests
         var result = new RuntimeSupervisorOptionsValidator().Validate(null, ValidOptions());
 
         Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public void ProfilesDirectoryLoadsEveryProfileAndItsPolicies()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"sharplabnext-runtime-profiles-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            foreach (var (id, policyId) in new[] { ("runtime-a", "policy-a"), ("runtime-b", "policy-b") })
+                File.WriteAllText(Path.Combine(root, id + ".json"), JsonSerializer.Serialize(new RuntimeProfileOptions { Id = id, SecurityPolicies = [new RuntimeSecurityPolicyDefinition { Id = policyId }] }));
+
+            var options = new RuntimeSupervisorOptions { ProfilesDirectory = root, Profiles = [new RuntimeProfileOptions { Id = "stale" }] };
+            options.LoadProfilesFromDirectory();
+
+            Assert.Equal(["runtime-a", "runtime-b"], options.Profiles.Select(static profile => profile.Id));
+            Assert.Equal(["policy-a", "policy-b"], options.SecurityPolicies.Select(static policy => policy.Id));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void RepositoryProfilesDirectoryContainsEverySelectableRuntime()
+    {
+        var root = FindRepositoryRoot();
+        var options = new RuntimeSupervisorOptions { ProfilesDirectory = Path.Combine(root, "profiles", "runtimes") };
+
+        options.LoadProfilesFromDirectory();
+
+        var catalog = JsonSerializer.Deserialize<CatalogDocument>(File.ReadAllText(Path.Combine(root, "profiles", "catalog", "catalog.json")), RuntimeProfilePreflightJsonOptions)!;
+        var selectable = catalog.Runtimes.Where(static runtime => runtime.Availability.IsSelectable).Select(static runtime => runtime.Id).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(selectable, options.Profiles.Select(static profile => profile.Id).Order(StringComparer.Ordinal));
     }
 
     [Fact]

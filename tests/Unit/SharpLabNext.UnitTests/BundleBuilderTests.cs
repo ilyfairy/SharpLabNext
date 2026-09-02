@@ -122,7 +122,9 @@ public sealed class BundleBuilderTests
             var composeEnvironment = await File.ReadAllTextAsync(composeEnvironmentPath, TestContext.Current.CancellationToken);
             Assert.Contains("COMPOSE_FILE=compose.prod.yaml:compose.generated.yaml\n", composeEnvironment, StringComparison.Ordinal);
             Assert.Contains($"SHARPLABNEXT_RELEASE_ID={activeReleaseId}\n", composeEnvironment, StringComparison.Ordinal);
+            Assert.Contains("SHARPLABNEXT_RUNTIME_PROFILES_PATH=./profiles/runtimes\n", composeEnvironment, StringComparison.Ordinal);
             Assert.Contains("SHARPLABNEXT_INTERNAL_SERVICE_TOKEN_FILE=./secrets/internal-service-token\n", composeEnvironment, StringComparison.Ordinal);
+            Assert.Equal(result.Images.Count(static image => image.RuntimeId is not null), Directory.EnumerateFiles(Path.Combine(output, "profiles", "runtimes"), "*.json").Count());
             var defaultTokenPath = Path.Combine(output, ReleaseBundleBuilder.InternalServiceTokenRelativePath.Replace('/', Path.DirectorySeparatorChar));
             Assert.Equal(ReleaseBundleBuilder.DefaultInternalServiceToken + "\n", await File.ReadAllTextAsync(defaultTokenPath, TestContext.Current.CancellationToken));
             Assert.False(File.Exists(Path.Combine(output, "deploy.env")));
@@ -337,25 +339,32 @@ public sealed class BundleBuilderTests
             AssertArtifactWorkerIdentityOverlay(compose, activeReleaseId, "worker-artifacts-jsil", "Jsil__ReleaseId", "Jsil__WorkerImageId", "artifacts-jsil", FakeDockerCli.ArtifactsJsilImageId, FakeDockerCli.ArtifactsDefaultImageId, FakeDockerCli.ArtifactsConstGenericsImageId);
             AssertArtifactWorkerIdentityOverlay(compose, activeReleaseId, "worker-artifacts-const-generics", "ConstGenericsArtifactWorker__ReleaseId", "ConstGenericsArtifactWorker__WorkerImageId", "artifacts-const-generics", FakeDockerCli.ArtifactsConstGenericsImageId, FakeDockerCli.ArtifactsDefaultImageId, FakeDockerCli.ArtifactsIlAssemblerImageId);
             AssertArtifactWorkerIdentityOverlay(compose, activeReleaseId, "worker-artifacts-il-assembler", "ArtifactAssembler__ReleaseId", "ArtifactAssembler__WorkerImageId", "il-assembler", FakeDockerCli.ArtifactsIlAssemblerImageId, FakeDockerCli.ArtifactsDefaultImageId, FakeDockerCli.ArtifactsConstGenericsImageId);
-            Assert.Contains("RuntimeSupervisorProfileOverlay__Enabled: \"true\"", compose, StringComparison.Ordinal);
-            Assert.Contains("RuntimeSupervisorProfileOverlay__SecurityPolicies__0__Id: \"runtime-job-default\"", compose, StringComparison.Ordinal);
-            Assert.Contains("RuntimeSupervisorProfileOverlay__SecurityPolicies__1__Id: \"runtime-job-wine-jsharp20\"", compose, StringComparison.Ordinal);
-            Assert.Contains("RuntimeSupervisorProfileOverlay__SecurityPolicies__2__Id: \"runtime-job-wine-netfx\"", compose, StringComparison.Ordinal);
+            Assert.Contains("RuntimeSupervisor__RequireDigestPinnedImages: \"true\"", compose, StringComparison.Ordinal);
+            Assert.DoesNotContain("RuntimeSupervisorProfileOverlay", compose, StringComparison.Ordinal);
             Assert.DoesNotContain("RuntimeSupervisor__Profiles__", compose, StringComparison.Ordinal);
-            var generatedConfiguration = new ConfigurationBuilder().AddInMemoryCollection(ReadComposeEnvironment(compose, "runtime-supervisor")).Build();
-            var generatedProfileOverlay = new RuntimeSupervisorProfileOverlayOptions();
-            generatedConfiguration.GetSection(RuntimeSupervisorProfileOverlayOptions.SectionName).Bind(generatedProfileOverlay);
-            Assert.True(generatedProfileOverlay.Enabled);
-            Assert.Equal(36, generatedProfileOverlay.Profiles.Count);
-            Assert.Equal(3, generatedProfileOverlay.SecurityPolicies.Count);
-            var dotnet10Profile = generatedProfileOverlay.Profiles.Single(static profile => profile.Id == "dotnet-10-linux-x64");
+            var generatedConfiguration = new ConfigurationBuilder().AddJsonFile(Path.Combine(repositoryRoot, "src", "Supervisor", "SharpLabNext.RuntimeSupervisor", "appsettings.json")).AddInMemoryCollection(ReadComposeEnvironment(compose, "runtime-supervisor")).Build();
+            var configuredSupervisor = new RuntimeSupervisorOptions();
+            generatedConfiguration.GetSection(RuntimeSupervisorOptions.SectionName).Bind(configuredSupervisor);
+            configuredSupervisor.ProfilesDirectory = Path.Combine(output, "profiles", "runtimes");
+            configuredSupervisor.LoadProfilesFromDirectory();
+            Assert.Equal(36, configuredSupervisor.Profiles.Count);
+            Assert.Equal(3, configuredSupervisor.SecurityPolicies.Count);
+            var dotnet10Profile = configuredSupervisor.Profiles.Single(static profile => profile.Id == "dotnet-10-linux-x64");
             var dotnet10Promotion = PromotionFixtures.Value.ImagesByReference.Values.Single(static image => image.RuntimeId == "dotnet-10-linux-x64");
             Assert.Equal(dotnet10Promotion.ImageId, dotnet10Profile.Image);
             Assert.Equal(dotnet10Promotion.ImageId, dotnet10Profile.RuntimeImageId);
+            using var outputCatalog = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(output, "catalog.json"), TestContext.Current.CancellationToken));
+            foreach (var inspectedRuntime in result.Images.Where(static image => image.RuntimeId is not null))
+            {
+                var catalogRuntime = outputCatalog.RootElement.GetProperty("runtimes").EnumerateArray().Single(runtime => runtime.GetProperty("id").GetString() == inspectedRuntime.RuntimeId);
+                var generatedProfile = configuredSupervisor.Profiles.Single(profile => profile.Id == inspectedRuntime.RuntimeId);
+                Assert.Equal(inspectedRuntime.ImageId, catalogRuntime.GetProperty("runtimeImageId").GetString());
+                Assert.Equal(generatedProfile.RuntimeImageId, catalogRuntime.GetProperty("runtimeImageId").GetString());
+            }
             Assert.Contains("execution-flow", dotnet10Profile.Capabilities, StringComparer.Ordinal);
             Assert.Equal("sharplabnext-runner-v1", dotnet10Profile.Operations?.Run?.ImplementationId);
             Assert.Equal("linux-profiler", dotnet10Profile.Operations?.Jit?.SourceMappingKind);
-            var wineProfile = generatedProfileOverlay.Profiles.Single(static profile => profile.Id == "wine-netfx48-linux-x64");
+            var wineProfile = configuredSupervisor.Profiles.Single(static profile => profile.Id == "wine-netfx48-linux-x64");
             Assert.Equal("not-applicable", wineProfile.RuntimeCommit);
             Assert.Equal("not-applicable", wineProfile.JitVersion);
             Assert.Equal("not-applicable", wineProfile.JitCommit);
@@ -364,16 +373,13 @@ public sealed class BundleBuilderTests
             var sourceWineRun = sourceWineProfile.RootElement.GetProperty("operations").GetProperty("run");
             Assert.Equal(sourceWineRun.GetProperty("implementationId").GetString(), wineProfile.Operations?.Run?.ImplementationId);
             Assert.Equal(sourceWineRun.GetProperty("pathStyle").GetString(), wineProfile.Operations?.Run?.PathStyle);
-            var jsharpProfile = generatedProfileOverlay.Profiles.Single(static profile => profile.Id == "wine-jsharp20-linux-x64");
+            var jsharpProfile = configuredSupervisor.Profiles.Single(static profile => profile.Id == "wine-jsharp20-linux-x64");
             Assert.Equal("x64", jsharpProfile.Architecture);
             Assert.Equal("not-applicable", jsharpProfile.RuntimeCommit);
             Assert.Equal("not-applicable", jsharpProfile.JitVersion);
             Assert.Equal("not-applicable", jsharpProfile.JitCommit);
-            var configuredSupervisor = new RuntimeSupervisorOptions { RequireDigestPinnedImages = true, Profiles = Enumerable.Range(0, 7).Select(index => new RuntimeProfileOptions { Id = $"stale-{index}" }).ToList(), SecurityPolicies = Enumerable.Range(0, 5).Select(index => new RuntimeSecurityPolicyOptions { Id = $"stale-{index}" }).ToList() };
-            generatedProfileOverlay.ApplyTo(configuredSupervisor);
             var supervisorValidation = new RuntimeSupervisorOptionsValidator().Validate(null, configuredSupervisor);
             Assert.True(supervisorValidation.Succeeded, string.Join(Environment.NewLine, supervisorValidation.Failures ?? []));
-            Assert.DoesNotContain(configuredSupervisor.Profiles, static profile => profile.Id.StartsWith("stale-", StringComparison.Ordinal));
             Assert.DoesNotContain(":latest", compose, StringComparison.OrdinalIgnoreCase);
             Assert.Equal(1, compose.Split("  runtime-supervisor:", StringSplitOptions.None).Length - 1);
 
@@ -394,6 +400,7 @@ public sealed class BundleBuilderTests
             Assert.Equal(result.Images.Count, docker.SavedReferences.Count);
             Assert.Equal(result.Images.Select(static image => image.ImageId).Order(StringComparer.Ordinal), docker.SavedReferences.Order(StringComparer.Ordinal));
             using var bundle = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(output, "bundle.json"), TestContext.Current.CancellationToken));
+            AssertBundleImageInvariants(result.Images, output, outputCatalog.RootElement, lockDocument.RootElement, bundle.RootElement, compose);
             var source = bundle.RootElement.GetProperty("source");
             Assert.Equal(TestSourceRevision, source.GetProperty("revision").GetString());
             Assert.True(source.GetProperty("verified").GetBoolean());
@@ -914,15 +921,30 @@ public sealed class BundleBuilderTests
     }
 
     [Fact]
-    public async Task ComposeOverlayRejectsConflictingSecurityPolicyDefinitions()
+    public async Task RuntimeProfileBindingsRejectCatalogSecurityPolicyDrift()
     {
         var repositoryRoot = FindRepositoryRoot();
         var catalog = await CatalogLoader.LoadCatalogAsync(Path.Combine(repositoryRoot, "profiles", "catalog", "catalog.json"), TestContext.Current.CancellationToken);
+        var releaseLock = await CatalogLoader.LoadReleaseLockAsync(Path.Combine(repositoryRoot, "profiles", "lock.json"), TestContext.Current.CancellationToken);
+        var profiles = (await ReleaseBundleBuilder.LoadRuntimeProfilesAsync(Path.Combine(repositoryRoot, "profiles", "runtimes"), TestContext.Current.CancellationToken)).ToList();
+        var profile = profiles.Single(static profile => profile.Id == "dotnet-10-linux-x64");
+        profile.AllowedSecurityPolicyIds.Clear();
+
+        var exception = Assert.Throws<BundleValidationException>(() => ReleaseBundleBuilder.ValidateRuntimeProfileBindings(catalog, releaseLock, profiles));
+
+        Assert.Contains("Catalog security policy", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RuntimeProfileBindingsRejectConflictingSecurityPolicyDefinitions()
+    {
+        var repositoryRoot = FindRepositoryRoot();
+        var catalog = await CatalogLoader.LoadCatalogAsync(Path.Combine(repositoryRoot, "profiles", "catalog", "catalog.json"), TestContext.Current.CancellationToken);
+        var releaseLock = await CatalogLoader.LoadReleaseLockAsync(Path.Combine(repositoryRoot, "profiles", "lock.json"), TestContext.Current.CancellationToken);
         var profiles = (await ReleaseBundleBuilder.LoadRuntimeProfilesAsync(Path.Combine(repositoryRoot, "profiles", "runtimes"), TestContext.Current.CancellationToken)).ToList();
         profiles.Single(static profile => profile.Id == "dotnet-11-preview-linux-x64").SecurityPolicies.Single(static policy => policy.Id == "runtime-job-default").MemoryBytes++;
-        var runtimeOnlyCatalog = catalog with { Toolchains = [], ArtifactProcessors = [] };
 
-        var exception = Assert.Throws<BundleValidationException>(() => ReleaseBundleBuilder.CreateComposeOverlay(runtimeOnlyCatalog, [], profiles));
+        var exception = Assert.Throws<BundleValidationException>(() => ReleaseBundleBuilder.ValidateRuntimeProfileBindings(catalog, releaseLock, profiles));
 
         Assert.Contains("conflicting active profile definitions", exception.Message, StringComparison.Ordinal);
     }
@@ -1111,6 +1133,29 @@ public sealed class BundleBuilderTests
         var deployment = new DeploymentImageManifest { SchemaVersion = 1, CapabilityDefinitions = [new CapabilityDefinition { Id = "cycle-a", Dependencies = ["cycle-b"] }, new CapabilityDefinition { Id = "cycle-b", Dependencies = ["cycle-a"] }], Images = [new DeploymentImageDefinition { Id = "service", Repository = "test/service", Always = true, BuildCapabilities = ["cycle-a"] }] };
 
         Assert.Throws<BundleValidationException>(() => ReleaseBundleBuilder.CreateImagePlan(catalog, deployment, "example"));
+    }
+
+    [Fact]
+    public void ImagePlanRejectsUnknownCatalogSelectorWithContext()
+    {
+        var catalog = new CatalogDocument { SchemaVersion = 1, Revision = "test", ReleaseId = "test", Languages = [], Toolchains = [], ReferenceSets = [], Runtimes = [], ArtifactProcessors = [], Outputs = [], Compatibility = [], Presets = [] };
+        var deployment = new DeploymentImageManifest { SchemaVersion = 1, Images = [new DeploymentImageDefinition { Id = "worker", Repository = "test/worker", ToolchainId = "missing-toolchain" }] };
+
+        var exception = Assert.Throws<BundleValidationException>(() => ReleaseBundleBuilder.CreateImagePlan(catalog, deployment, "example"));
+
+        Assert.Contains("missing toolchain", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ImagePlanRejectsDuplicateRuntimeDefinitions()
+    {
+        var runtime = new RuntimeManifest { Id = "runtime", DisplayName = "Runtime", Family = "test", ResolvedVersion = "1", Rid = "linux-x64", Architecture = "x64", AcceptedArtifactFormats = [], Capabilities = [], SecurityPolicyId = "runtime-job-default", Availability = new ComponentAvailability { Installed = true, Health = "healthy" } };
+        var catalog = new CatalogDocument { SchemaVersion = 1, Revision = "test", ReleaseId = "test", Languages = [], Toolchains = [], ReferenceSets = [], Runtimes = [runtime], ArtifactProcessors = [], Outputs = [], Compatibility = [], Presets = [] };
+        var deployment = new DeploymentImageManifest { SchemaVersion = 1, Images = [new DeploymentImageDefinition { Id = "runtime-a", Repository = "test/runtime-a", RuntimeId = runtime.Id }, new DeploymentImageDefinition { Id = "runtime-b", Repository = "test/runtime-b", RuntimeId = runtime.Id }] };
+
+        var exception = Assert.Throws<BundleValidationException>(() => ReleaseBundleBuilder.CreateImagePlan(catalog, deployment, "example"));
+
+        Assert.Contains("represented by more than one", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2131,6 +2176,40 @@ public sealed class BundleBuilderTests
 
     private static RuntimeProfileDefinition CloneRuntimeProfile(RuntimeProfileDefinition profile) =>
         JsonSerializer.Deserialize<RuntimeProfileDefinition>(JsonSerializer.Serialize(profile, RuntimeProfileFixtureJsonOptions), RuntimeProfileFixtureJsonOptions) ?? throw new InvalidOperationException("The runtime profile fixture could not be cloned.");
+
+    private static void AssertBundleImageInvariants(IReadOnlyList<InspectedImage> inspectedImages, string output, JsonElement catalog, JsonElement lockDocument, JsonElement bundle, string compose)
+    {
+        var expectedById = inspectedImages.ToDictionary(static image => image.Id, static image => image.ImageId, StringComparer.Ordinal);
+        var bundledById = bundle.GetProperty("images").EnumerateArray().ToDictionary(static image => image.GetProperty("id").GetString()!, static image => image.GetProperty("imageId").GetString()!, StringComparer.Ordinal);
+        Assert.Equal(expectedById, bundledById);
+        Assert.Equal(catalog.GetProperty("releaseId").GetString(), bundle.GetProperty("releaseId").GetString());
+        Assert.Equal(catalog.GetProperty("releaseId").GetString(), lockDocument.GetProperty("releaseId").GetString());
+
+        var catalogRuntimes = catalog.GetProperty("runtimes").EnumerateArray().ToDictionary(static runtime => runtime.GetProperty("id").GetString()!, StringComparer.Ordinal);
+        foreach (var image in inspectedImages.Where(static image => image.RuntimeId is not null))
+            Assert.Equal(image.ImageId, catalogRuntimes[image.RuntimeId!].GetProperty("runtimeImageId").GetString());
+
+        var expectedFileById = File.ReadAllLines(Path.Combine(output, "images.expected"))
+            .Where(static line => !string.IsNullOrWhiteSpace(line))
+            .Select(static line => line.Split(' ', 2, StringSplitOptions.TrimEntries))
+            .ToDictionary(static fields => fields[0], static fields => fields[1], StringComparer.Ordinal);
+        Assert.Equal(expectedById, expectedFileById);
+
+        var lockedComponents = lockDocument.GetProperty("components");
+        foreach (var image in inspectedImages)
+        {
+            var componentId = image.LockComponentId ?? image.ToolchainId ?? image.RuntimeId ?? image.ArtifactProcessorId ?? image.Id;
+            Assert.Equal(image.ImageId, lockedComponents.GetProperty(componentId).GetProperty("imageId").GetString());
+        }
+
+        var composeImageIds = compose.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(static line => line.Trim())
+            .Where(static line => line.StartsWith("image: \"sha256:", StringComparison.Ordinal))
+            .Select(static line => line[8..^1])
+            .ToHashSet(StringComparer.Ordinal);
+        var expectedComposeImageIds = inspectedImages.Where(static image => image.ComposeService is not null).Select(static image => image.ImageId).ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(expectedComposeImageIds, composeImageIds);
+    }
 
     private static void AssertToolchainWorkerIdentityOverlay(string compose, string expectedReleaseId, string composeService, string releaseIdEnvironment, string workerImageIdEnvironment, string workerId, string expectedImageId, params string[] unexpectedImageIds)
     {

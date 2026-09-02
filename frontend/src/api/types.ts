@@ -17,6 +17,7 @@ export interface LanguageManifest {
   defaultSource: string
   defaultToolchainId: string
   capabilities: string[]
+  unsupportedOutputIds?: string[]
   legacyAliases: string[]
 }
 
@@ -69,6 +70,7 @@ export interface RuntimeManifest {
   containerIsolationKind?: string
   containerEnvironmentKind?: string
   jitSourceMappingKind?: string
+  securityPolicyId: string
   providedRuntimeFeatureTags: string[]
   providedMetadataFeatureTags: string[]
   legacyAliases: string[]
@@ -110,6 +112,7 @@ export interface OutputManifest {
   renderer: string
   requiresRuntime: boolean
   requiredCapabilities: string[]
+  requiredLanguageCapabilities: string[]
   acceptedArtifactFormats: string[]
   outputArtifactFormat?: string
 }

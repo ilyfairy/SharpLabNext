@@ -1724,9 +1724,11 @@ public sealed class ProfileUpdaterTests
             Directory.CreateDirectory(Path.Combine(Root, "profiles", "catalog"));
             Directory.CreateDirectory(Path.Combine(Root, "profiles", "channels"));
             Directory.CreateDirectory(Path.Combine(Root, "profiles", "runtimes"));
+            Directory.CreateDirectory(Path.Combine(Root, "deploy"));
             File.Copy(Path.Combine(sourceRepository, "profiles", "catalog", "catalog.json"), Path.Combine(Root, "profiles", "catalog", "catalog.json"));
             File.Copy(Path.Combine(sourceRepository, "profiles", "versions.props"), Path.Combine(Root, "profiles", "versions.props"));
             File.Copy(Path.Combine(sourceRepository, "profiles", "base-images.json"), Path.Combine(Root, "profiles", "base-images.json"));
+            File.Copy(Path.Combine(sourceRepository, "deploy", "images.json"), Path.Combine(Root, "deploy", "images.json"));
             foreach (var channelPath in Directory.EnumerateFiles(Path.Combine(sourceRepository, "profiles", "channels"), "*.yaml"))
                 File.Copy(channelPath, Path.Combine(Root, "profiles", "channels", Path.GetFileName(channelPath)));
             foreach (var runtimeProfileId in ActiveRuntimeProfileIds)

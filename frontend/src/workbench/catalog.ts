@@ -163,8 +163,8 @@ function findOutputProcessor(catalog: CatalogDocument, toolchain: ToolchainManif
   )
 }
 
-function runtimeCapabilitiesFor(output: OutputManifest): string[] {
-  return output.requiredCapabilities.filter((capability) => ['run', 'jit-asm', 'execution-flow', 'inspection'].includes(capability))
+function runtimeCapabilitiesFor(output: OutputManifest, toolchain: ToolchainManifest, processor: ArtifactProcessorManifest | undefined, artifactFormat: string): string[] {
+  return output.requiredCapabilities.filter((capability) => !toolchain.capabilities.includes(capability) && !processor?.capabilities.includes(capability) && !(capability === 'managed-pe' && artifactFormat === 'dotnet-managed-pe-v1'))
 }
 
 interface ReferenceFramework {
@@ -262,7 +262,7 @@ function runtimeVersionSpecificity(referenceSet: ReferenceSetManifest, runtime: 
   return runtimeVersion.length - referenceFramework.version.length
 }
 
-function isRuntimeCompatible(catalog: CatalogDocument, toolchain: ToolchainManifest, referenceSet: ReferenceSetManifest, artifactFormat: string, runtime: RuntimeManifest, output?: OutputManifest): boolean {
+function isRuntimeCompatible(catalog: CatalogDocument, toolchain: ToolchainManifest, referenceSet: ReferenceSetManifest, artifactFormat: string, runtime: RuntimeManifest, output?: OutputManifest, processor?: ArtifactProcessorManifest): boolean {
   const metadataFeatureTags = requiredMetadataTags(toolchain, referenceSet)
   const hasEdge = catalog.compatibility.some(
     (rule) =>
@@ -281,12 +281,14 @@ function isRuntimeCompatible(catalog: CatalogDocument, toolchain: ToolchainManif
     containsAll(runtime.providedMetadataFeatureTags, toolchain.metadataFeatureTags) &&
     containsAll(runtime.providedRuntimeFeatureTags, referenceSet.requiredRuntimeFeatureTags) &&
     containsAll(runtime.providedMetadataFeatureTags, referenceSet.metadataFeatureTags) &&
-    (!output || runtimeCapabilitiesFor(output).every((capability) => runtime.capabilities.includes(capability)))
+    (!output || runtimeCapabilitiesFor(output, toolchain, processor, artifactFormat).every((capability) => runtime.capabilities.includes(capability)))
   )
 }
 
 function canOfferOutput(catalog: CatalogDocument, language: LanguageManifest, toolchain: ToolchainManifest, referenceSet: ReferenceSetManifest, output: OutputManifest): boolean {
-  if (output.requiredCapabilities.includes('explain') && (!language.capabilities.includes('explain') || !toolchain.capabilities.includes('explain'))) {
+  if (language.unsupportedOutputIds?.includes(output.id)) return false
+
+  if (output.requiredLanguageCapabilities.some((capability) => !language.capabilities.includes(capability))) {
     return false
   }
 
@@ -298,11 +300,11 @@ function canOfferOutput(catalog: CatalogDocument, language: LanguageManifest, to
   if (output.requiresRuntime) {
     for (const candidate of catalog.runtimes.filter(isVisible)) {
       const artifactFormat = candidate.acceptedArtifactFormats.find(
-        (format) =>
-          reachableFormats.has(format) &&
-          (output.acceptedArtifactFormats.length === 0 || output.acceptedArtifactFormats.includes(format)) &&
-          isRuntimeCompatible(catalog, toolchain, referenceSet, format, candidate, output) &&
-          (!processorRequired || findOutputProcessor(catalog, toolchain, referenceSet, output, reachableFormats, format) !== undefined),
+        (format) => {
+          if (!reachableFormats.has(format) || output.acceptedArtifactFormats.length > 0 && !output.acceptedArtifactFormats.includes(format)) return false
+          const candidateProcessor = processorRequired ? findOutputProcessor(catalog, toolchain, referenceSet, output, reachableFormats, format) : undefined
+          return (!processorRequired || candidateProcessor !== undefined) && isRuntimeCompatible(catalog, toolchain, referenceSet, format, candidate, output, candidateProcessor)
+        },
       )
       if (!artifactFormat) continue
       runtime = candidate
@@ -319,7 +321,6 @@ function canOfferOutput(catalog: CatalogDocument, language: LanguageManifest, to
 
   return output.requiredCapabilities.every(
     (capability) =>
-      language.capabilities.includes(capability) ||
       toolchain.capabilities.includes(capability) ||
       processor?.capabilities.includes(capability) === true ||
       (capability === 'managed-pe' && finalFormat === 'dotnet-managed-pe-v1') ||
@@ -342,19 +343,14 @@ export function runtimeOptionsFor(catalog: CatalogDocument, toolchainId: string 
   if (!toolchain || !referenceSet) return []
 
   const reachableFormats = reachableArtifactFormats(catalog, toolchain, referenceSet)
+  const processorRequired = output ? needsArtifactProcessor(catalog, output) : false
 
   return catalog.runtimes
-    .filter(
-      (runtime) =>
-        isVisible(runtime) &&
-        runtime.acceptedArtifactFormats.some(
-          (artifactFormat) =>
-            reachableFormats.has(artifactFormat) &&
-            (!output || output.acceptedArtifactFormats.length === 0 || output.acceptedArtifactFormats.includes(artifactFormat)) &&
-            isRuntimeCompatible(catalog, toolchain, referenceSet, artifactFormat, runtime, output) &&
-            (!output || !needsArtifactProcessor(catalog, output) || findOutputProcessor(catalog, toolchain, referenceSet, output, reachableFormats, artifactFormat) !== undefined),
-        ),
-    )
+    .filter((runtime) => isVisible(runtime) && runtime.acceptedArtifactFormats.some((artifactFormat) => {
+      if (!reachableFormats.has(artifactFormat) || output && output.acceptedArtifactFormats.length > 0 && !output.acceptedArtifactFormats.includes(artifactFormat)) return false
+      const processor = output && processorRequired ? findOutputProcessor(catalog, toolchain, referenceSet, output, reachableFormats, artifactFormat) : undefined
+      return (!processorRequired || processor !== undefined) && isRuntimeCompatible(catalog, toolchain, referenceSet, artifactFormat, runtime, output, processor)
+    }))
     .sort((left, right) => {
       const specificityOrder = runtimeVersionSpecificity(referenceSet, left) - runtimeVersionSpecificity(referenceSet, right)
       if (specificityOrder !== 0) return specificityOrder

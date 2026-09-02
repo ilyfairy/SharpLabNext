@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
 using SharpLabNext.RuntimeProfile.Sdk;
 
@@ -64,13 +66,68 @@ public sealed class RuntimeSupervisorOptions
 
     public List<RuntimeProfileOptions> Profiles { get; set; } = [];
 
+    public string? ProfilesDirectory { get; set; }
+
     public List<RuntimeSecurityPolicyOptions> SecurityPolicies { get; set; } = [];
+
+    public List<CompilerSandboxOptions> CompilerSandboxes { get; set; } = [];
+
+    public void LoadProfilesFromDirectory()
+    {
+        if (string.IsNullOrWhiteSpace(ProfilesDirectory))
+            return;
+        var directory = Path.GetFullPath(ProfilesDirectory);
+        if (!Directory.Exists(directory))
+            throw new InvalidOperationException($"Runtime profile directory '{directory}' does not exist.");
+        var files = Directory.EnumerateFiles(directory, "*.json", SearchOption.TopDirectoryOnly).OrderBy(static path => path, StringComparer.Ordinal).ToArray();
+        if (files.Length == 0)
+            throw new InvalidOperationException($"Runtime profile directory '{directory}' contains no JSON profiles.");
+
+        var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
+        var profiles = new List<RuntimeProfileOptions>(files.Length);
+        var profileIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in files)
+        {
+            RuntimeProfileOptions? profile;
+            try
+            {
+                profile = JsonSerializer.Deserialize<RuntimeProfileOptions>(File.ReadAllBytes(file), jsonOptions);
+            }
+            catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
+            {
+                throw new InvalidOperationException($"Runtime profile '{file}' is invalid: {exception.Message}", exception);
+            }
+
+            if (profile is null || string.IsNullOrWhiteSpace(profile.Id) || !profileIds.Add(profile.Id))
+                throw new InvalidOperationException($"Runtime profile '{file}' has an empty or duplicate ID.");
+            profiles.Add(profile);
+        }
+
+        var policies = new Dictionary<string, RuntimeSecurityPolicyOptions>(StringComparer.Ordinal);
+        foreach (var profile in profiles)
+        {
+            foreach (var policy in profile.SecurityPolicies)
+            {
+                var configured = CopyPolicy(policy);
+                if (policies.TryGetValue(configured.Id, out var existing) && !SamePolicy(existing, configured))
+                    throw new InvalidOperationException($"Runtime security policy '{configured.Id}' is defined with conflicting values.");
+                policies[configured.Id] = configured;
+            }
+        }
+
+        Profiles = profiles;
+        SecurityPolicies = policies.Values.OrderBy(static policy => policy.Id, StringComparer.Ordinal).ToList();
+    }
 
     public RuntimeProfileOptions GetProfile(string id) =>
         Profiles.SingleOrDefault(profile => string.Equals(profile.Id, id, StringComparison.Ordinal)) ?? throw new KeyNotFoundException($"Runtime profile '{id}' is not installed.");
 
     public RuntimeSecurityPolicyOptions GetSecurityPolicy(string id) =>
         SecurityPolicies.SingleOrDefault(policy => string.Equals(policy.Id, id, StringComparison.Ordinal)) ?? throw new KeyNotFoundException($"Runtime security policy '{id}' is not installed.");
+
+    private static RuntimeSecurityPolicyOptions CopyPolicy(RuntimeSecurityPolicyDefinition policy) => new() { Id = policy.Id, MemoryBytes = policy.MemoryBytes, NanoCpus = policy.NanoCpus, PidsLimit = policy.PidsLimit, MaximumDurationSeconds = policy.MaximumDurationSeconds, MaximumArtifactBytes = policy.MaximumArtifactBytes, MaximumOutputBytes = policy.MaximumOutputBytes, TmpfsBytes = policy.TmpfsBytes };
+
+    private static bool SamePolicy(RuntimeSecurityPolicyDefinition left, RuntimeSecurityPolicyDefinition right) => left.Id == right.Id && left.MemoryBytes == right.MemoryBytes && left.NanoCpus == right.NanoCpus && left.PidsLimit == right.PidsLimit && left.MaximumDurationSeconds == right.MaximumDurationSeconds && left.MaximumArtifactBytes == right.MaximumArtifactBytes && left.MaximumOutputBytes == right.MaximumOutputBytes && left.TmpfsBytes == right.TmpfsBytes;
 }
 
 public sealed class RuntimeProfileOptions : RuntimeProfileDefinition;
@@ -133,6 +190,9 @@ public sealed class RuntimeSupervisorOptionsValidator : IValidateOptions<Runtime
         ValidatePositive(options.SessionMaximumAgeSeconds, nameof(options.SessionMaximumAgeSeconds), failures);
         ValidateDistinctIds(options.Profiles.Select(static profile => profile.Id), "runtime profile", failures);
         ValidateDistinctIds(options.SecurityPolicies.Select(static policy => policy.Id), "security policy", failures);
+        ValidateDistinctIds(options.CompilerSandboxes.Select(static sandbox => sandbox.Id), "compiler sandbox", failures);
+        if (options.ProfilesDirectory is not null && !Path.IsPathFullyQualified(options.ProfilesDirectory))
+            failures.Add("RuntimeSupervisor:ProfilesDirectory must be an absolute path.");
         var promotionBindings = new object?[]
         {
             options.PromotionPreflightPlanSha256,
@@ -174,8 +234,11 @@ public sealed class RuntimeSupervisorOptionsValidator : IValidateOptions<Runtime
         foreach (var policy in options.SecurityPolicies)
             failures.AddRange(RuntimeProfileValidation.Validate(policy));
 
-        var maximumJobDuration = options.SecurityPolicies.Count == 0
-            ? 0 : options.SecurityPolicies.Max(static policy => policy.MaximumDurationSeconds);
+        foreach (var sandbox in options.CompilerSandboxes)
+            failures.AddRange(CompilerSandboxOptions.Validate(sandbox, options.RequireDigestPinnedImages));
+        var maximumRuntimeDuration = options.SecurityPolicies.Count == 0 ? 0 : options.SecurityPolicies.Max(static policy => policy.MaximumDurationSeconds);
+        var maximumCompilerDuration = options.CompilerSandboxes.Count == 0 ? 0 : options.CompilerSandboxes.Max(static sandbox => sandbox.MaximumDurationSeconds);
+        var maximumJobDuration = Math.Max(maximumRuntimeDuration, maximumCompilerDuration);
         if ((long)maximumJobDuration + options.ReaperIntervalSeconds >= options.StaleContainerSeconds)
         {
             failures.Add("RuntimeSupervisor:StaleContainerSeconds must exceed the maximum job duration plus one reaper interval.");
@@ -224,4 +287,56 @@ public sealed class RuntimeSupervisorOptionsValidator : IValidateOptions<Runtime
         }
     }
 
+}
+
+public sealed class CompilerSandboxOptions
+{
+    public string Id { get; set; } = string.Empty;
+    public string Image { get; set; } = string.Empty;
+    public string ExpectedImageId { get; set; } = string.Empty;
+    public List<string> Command { get; set; } = [];
+    public int MaximumConcurrentJobs { get; set; } = 2;
+    public long MemoryBytes { get; set; } = 512L * 1024 * 1024;
+    public long NanoCpus { get; set; } = 1_000_000_000;
+    public int PidsLimit { get; set; } = 64;
+    public int MaximumDurationSeconds { get; set; } = 30;
+    public int MaximumRequestBytes { get; set; } = 2 * 1024 * 1024;
+    public int MaximumResponseBytes { get; set; } = 64 * 1024 * 1024;
+    public int TmpfsBytes { get; set; } = 128 * 1024 * 1024;
+
+    public RuntimeSecurityPolicyOptions CreateSecurityPolicy() => new() { Id = $"compiler-sandbox-{Id}", MemoryBytes = MemoryBytes, NanoCpus = NanoCpus, PidsLimit = PidsLimit, MaximumDurationSeconds = MaximumDurationSeconds, MaximumArtifactBytes = MaximumRequestBytes, MaximumOutputBytes = MaximumResponseBytes, TmpfsBytes = TmpfsBytes };
+
+    public static IReadOnlyList<string> Validate(CompilerSandboxOptions options, bool requireDigestPinnedImages)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var failures = new List<string>();
+        var description = string.IsNullOrWhiteSpace(options.Id) ? "Compiler sandbox" : $"Compiler sandbox '{options.Id}'";
+        if (string.IsNullOrWhiteSpace(options.Id) || options.Id.Length > 128 || options.Id.Any(static character => !char.IsAsciiLetterOrDigit(character) && character is not ('-' or '_' or '.')))
+            failures.Add("Compiler sandbox IDs must contain only ASCII letters, digits, '-', '_' or '.'.");
+        if (string.IsNullOrWhiteSpace(options.Image) || options.Image.Any(char.IsWhiteSpace) || options.Image.Contains('\0'))
+            failures.Add($"{description} image is invalid.");
+        if (!string.Equals(options.Image, options.ExpectedImageId, StringComparison.Ordinal))
+            failures.Add($"{description} image and expected image identity must match.");
+        if (requireDigestPinnedImages && !RuntimeProfileValidation.IsSha256(options.ExpectedImageId))
+            failures.Add($"{description} must use a digest-pinned image ID.");
+        if (options.Command.Count is < 1 or > 16 || options.Command.Any(static argument => string.IsNullOrWhiteSpace(argument) || argument.Length > 4096 || argument.Contains('\0')))
+            failures.Add($"{description} command is invalid.");
+        if (options.MaximumConcurrentJobs is < 1 or > 32)
+            failures.Add($"{description} MaximumConcurrentJobs must be between 1 and 32.");
+        if (options.MemoryBytes is < 64L * 1024 * 1024 or > 8L * 1024 * 1024 * 1024)
+            failures.Add($"{description} MemoryBytes must be between 64 MiB and 8 GiB.");
+        if (options.NanoCpus is < 100_000_000 or > 8_000_000_000)
+            failures.Add($"{description} NanoCpus must be between 0.1 and 8 CPUs.");
+        if (options.PidsLimit is < 8 or > 512)
+            failures.Add($"{description} PidsLimit must be between 8 and 512.");
+        if (options.MaximumDurationSeconds is < 1 or > 120)
+            failures.Add($"{description} MaximumDurationSeconds must be between 1 and 120.");
+        if (options.MaximumRequestBytes is < 64 * 1024 or > 16 * 1024 * 1024)
+            failures.Add($"{description} MaximumRequestBytes must be between 64 KiB and 16 MiB.");
+        if (options.MaximumResponseBytes is < 1024 * 1024 or > 256 * 1024 * 1024)
+            failures.Add($"{description} MaximumResponseBytes must be between 1 MiB and 256 MiB.");
+        if (options.TmpfsBytes < options.MaximumResponseBytes || options.TmpfsBytes > 512 * 1024 * 1024)
+            failures.Add($"{description} TmpfsBytes must cover the response limit and cannot exceed 512 MiB.");
+        return failures;
+    }
 }

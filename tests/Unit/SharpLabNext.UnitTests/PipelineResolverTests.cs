@@ -245,6 +245,9 @@ public sealed class PipelineResolverTests
         var visualBasic = request with { LanguageId = "visual-basic", WorkspaceRevision = 13 };
         var exception = Assert.Throws<SelectionResolutionException>(() => Resolver.Resolve(catalog, visualBasic, DateTimeOffset.UnixEpoch));
         Assert.Equal(SelectionField.Output, exception.Field);
+
+        var withoutToolchainCapability = catalog with { Toolchains = catalog.Toolchains.Select(toolchain => toolchain.Id == "roslyn-stable" ? toolchain with { Capabilities = toolchain.Capabilities.Where(static capability => capability != "explain").ToArray() } : toolchain).ToArray() };
+        Assert.Throws<SelectionResolutionException>(() => Resolver.Resolve(withoutToolchainCapability, request, DateTimeOffset.UnixEpoch));
     }
 
     [Fact]
@@ -538,7 +541,7 @@ public sealed class PipelineResolverTests
             Outputs =
             [
 ..catalog.Outputs,
-                new OutputManifest { Id = "ecmascript-test", DisplayName = "Test ECMAScript", Renderer = "javascript", RequiresRuntime = false, RequiredCapabilities = ["managed-pe", "ecmascript-test"], AcceptedArtifactFormats = ["dotnet-managed-pe-v1"], OutputArtifactFormat = "ecmascript-test-v1" }
+                new OutputManifest { Id = "ecmascript-test", DisplayName = "Test ECMAScript", Renderer = "javascript", RequiresRuntime = false, RequiredCapabilities = ["managed-pe", "ecmascript-test"], RequiredLanguageCapabilities = [], AcceptedArtifactFormats = ["dotnet-managed-pe-v1"], OutputArtifactFormat = "ecmascript-test-v1" }
             ],
             Compatibility =
             [

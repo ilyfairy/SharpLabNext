@@ -48,6 +48,7 @@
         "defaultSource": { "type": "string", "maxLength": 262144 },
         "defaultToolchainId": { "$ref": "#/$defs/id" },
         "capabilities": { "$ref": "#/$defs/ids" },
+        "unsupportedOutputIds": { "$ref": "#/$defs/ids" },
         "legacyAliases": { "$ref": "#/$defs/ids" }
       }
     },
@@ -59,6 +60,7 @@
         "id": { "$ref": "#/$defs/id" },
         "displayName": { "$ref": "#/$defs/nonEmpty" },
         "workerId": { "$ref": "#/$defs/id" },
+        "identitySourceComponentId": { "$ref": "#/$defs/id" },
         "releaseTrack": { "enum": ["stable", "preview", "nightly", "experimental", "legacy"] },
         "resolvedVersion": { "$ref": "#/$defs/nonEmpty" },
         "defaultReferenceSetId": { "$ref": "#/$defs/id" },
@@ -93,7 +95,7 @@
     "runtime": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "displayName", "family", "resolvedVersion", "rid", "architecture", "acceptedArtifactFormats", "capabilities", "availability"],
+      "required": ["id", "displayName", "family", "resolvedVersion", "rid", "architecture", "acceptedArtifactFormats", "capabilities", "securityPolicyId", "availability"],
       "properties": {
         "id": { "$ref": "#/$defs/id" },
         "displayName": { "$ref": "#/$defs/nonEmpty" },
@@ -112,6 +114,7 @@
         "containerIsolationKind": { "$ref": "#/$defs/nonEmpty" },
         "containerEnvironmentKind": { "$ref": "#/$defs/nonEmpty" },
         "jitSourceMappingKind": { "$ref": "#/$defs/nonEmpty" },
+        "securityPolicyId": { "$ref": "#/$defs/id" },
         "providedRuntimeFeatureTags": { "$ref": "#/$defs/ids" },
         "providedMetadataFeatureTags": { "$ref": "#/$defs/ids" },
         "legacyAliases": { "$ref": "#/$defs/ids" },
@@ -165,13 +168,14 @@
     "output": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "displayName", "renderer", "requiresRuntime", "requiredCapabilities"],
+      "required": ["id", "displayName", "renderer", "requiresRuntime", "requiredCapabilities", "requiredLanguageCapabilities"],
       "properties": {
         "id": { "$ref": "#/$defs/id" },
         "displayName": { "$ref": "#/$defs/nonEmpty" },
         "renderer": { "$ref": "#/$defs/id" },
         "requiresRuntime": { "type": "boolean" },
         "requiredCapabilities": { "$ref": "#/$defs/ids" },
+        "requiredLanguageCapabilities": { "$ref": "#/$defs/ids" },
         "acceptedArtifactFormats": { "$ref": "#/$defs/ids" },
         "outputArtifactFormat": { "$ref": "#/$defs/id" }
       }

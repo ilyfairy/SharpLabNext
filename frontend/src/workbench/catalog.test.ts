@@ -126,6 +126,10 @@ describe('catalog selector filtering', () => {
     expect(toolchainOptionsFor(catalog, 'fsharp').map((item) => item.id)).toEqual(['fsharp-stable'])
     expect(outputOptionsFor(catalog, 'csharp', 'roslyn-stable').map((item) => item.id)).toEqual(['compile-check', 'ast', 'il', 'decompiled-csharp', 'run', 'explain'])
     expect(outputOptionsFor(catalog, 'fsharp', 'fsharp-stable').map((item) => item.id)).not.toContain('explain')
+    const roslyn = catalog.toolchains.find((toolchain) => toolchain.id === 'roslyn-stable')
+    if (!roslyn) throw new Error('Missing Roslyn fixture toolchain.')
+    roslyn.capabilities = roslyn.capabilities.filter((capability) => capability !== 'explain')
+    expect(outputOptionsFor(catalog, 'csharp', 'roslyn-stable').map((item) => item.id)).not.toContain('explain')
   })
 
   it('uses compatibility edges for reference sets and runtimes, including numeric enum values', () => {
@@ -280,6 +284,7 @@ describe('catalog selector filtering', () => {
       renderer: 'il',
       requiresRuntime: false,
       requiredCapabilities: ['generated-il'],
+      requiredLanguageCapabilities: [],
       acceptedArtifactFormats: ['cil-text-v1'],
     })
     catalog.compatibility.push(
@@ -325,6 +330,7 @@ describe('catalog selector filtering', () => {
       renderer: 'javascript',
       requiresRuntime: false,
       requiredCapabilities: ['managed-pe', 'javascript'],
+      requiredLanguageCapabilities: [],
       acceptedArtifactFormats: ['dotnet-managed-pe-v1'],
       outputArtifactFormat: 'javascript-v1',
     })
@@ -378,6 +384,7 @@ describe('catalog selector filtering', () => {
       renderer: 'csharp',
       requiresRuntime: false,
       requiredCapabilities: ['managed-pe', 'decompiled-csharp'],
+      requiredLanguageCapabilities: [],
       acceptedArtifactFormats: ['dotnet-managed-pe-v1'],
     })
     catalog.outputs.push({
@@ -386,6 +393,7 @@ describe('catalog selector filtering', () => {
       renderer: 'flow',
       requiresRuntime: true,
       requiredCapabilities: ['managed-pe', 'portable-pdb', 'execution-flow', 'run'],
+      requiredLanguageCapabilities: [],
       acceptedArtifactFormats: ['dotnet-managed-pe-v1'],
     })
     const runtime = catalog.runtimes[0]
@@ -576,6 +584,7 @@ describe('catalog selector filtering', () => {
       architecture: 'x64',
       acceptedArtifactFormats: ['dotnet-framework-managed-pe-v1', 'dotnet-framework-mixed-pe-v1'],
       capabilities: ['run'],
+      securityPolicyId: 'runtime-job-wine-netfx',
       providedRuntimeFeatureTags: ['runtime.netfx48-wine'],
       providedMetadataFeatureTags: [],
       legacyAliases: [],
@@ -596,6 +605,7 @@ describe('catalog selector filtering', () => {
         renderer: 'verification',
         requiresRuntime: false,
         requiredCapabilities: ['managed-pe', 'il-verify'],
+        requiredLanguageCapabilities: [],
         acceptedArtifactFormats: ['dotnet-managed-pe-v1'],
       },
       {
@@ -604,6 +614,7 @@ describe('catalog selector filtering', () => {
         renderer: 'asm',
         requiresRuntime: true,
         requiredCapabilities: ['managed-pe', 'jit-asm'],
+        requiredLanguageCapabilities: [],
         acceptedArtifactFormats: ['dotnet-managed-pe-v1'],
       },
       {
@@ -612,6 +623,7 @@ describe('catalog selector filtering', () => {
         renderer: 'flow',
         requiresRuntime: true,
         requiredCapabilities: ['managed-pe', 'portable-pdb', 'execution-flow', 'run'],
+        requiredLanguageCapabilities: [],
         acceptedArtifactFormats: ['dotnet-managed-pe-v1'],
       },
       {
@@ -620,6 +632,7 @@ describe('catalog selector filtering', () => {
         renderer: 'il',
         requiresRuntime: false,
         requiredCapabilities: ['managed-pe', 'run-il'],
+        requiredLanguageCapabilities: [],
         acceptedArtifactFormats: ['dotnet-managed-pe-v1'],
       },
     )

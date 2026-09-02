@@ -1529,7 +1529,7 @@ public sealed class RuntimePromotionTrustTests
 
         public Task<IReadOnlyList<RuntimePromotionTrustSnapshot>> CaptureAsync()
         {
-            var runtime = new RuntimeManifest { Id = ProfileId, DisplayName = ".NET 10", Family = "coreclr", ResolvedVersion = RuntimeVersion, Rid = "linux-x64", Architecture = "x64", AcceptedArtifactFormats = ["dotnet-managed-pe-v1"], Capabilities = Profile.Capabilities, Availability = new ComponentAvailability { Installed = true, Health = "healthy" } };
+            var runtime = new RuntimeManifest { Id = ProfileId, DisplayName = ".NET 10", Family = "coreclr", ResolvedVersion = RuntimeVersion, Rid = "linux-x64", Architecture = "x64", AcceptedArtifactFormats = ["dotnet-managed-pe-v1"], Capabilities = Profile.Capabilities, SecurityPolicyId = "runtime-job-default", Availability = new ComponentAvailability { Installed = true, Health = "healthy" } };
             var catalog = new CatalogDocument { SchemaVersion = 1, Revision = "test", ReleaseId = "test", Languages = [], Toolchains = [], ReferenceSets = [], Runtimes = [runtime], ArtifactProcessors = [], Outputs = [], Compatibility = [], Presets = [] };
             var releaseLock = new ReleaseLockDocument
             {

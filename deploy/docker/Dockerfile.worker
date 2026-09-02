@@ -254,31 +254,7 @@ ARG ASSEMBLY_NAME
 ARG SERVICE_TITLE="SharpLabNext Worker"
 ARG VERSION
 ARG SOURCE_REVISION
-ARG DOTNET10_RUNTIME_VERSION
-ARG DOTNET10_RUNTIME_COMMIT
-ARG DOTNET10_JIT_COMMIT
-ARG DOTNET11_RUNTIME_VERSION
-ARG DOTNET11_RUNTIME_COMMIT
-ARG DOTNET11_JIT_COMMIT
-ARG CONST_GENERICS_RUNTIME_VERSION
-ARG CONST_GENERICS_RUNTIME_COMMIT
-ARG CONST_GENERICS_JIT_COMMIT
-ARG WINE_NETFX48_RUNTIME_VERSION
-ARG WINE_JSHARP20_RUNTIME_VERSION
 RUN test -n "${ASSEMBLY_NAME}" \
-    && if [ "${ASSEMBLY_NAME}" = "SharpLabNext.RuntimeSupervisor.dll" ]; then \
-         test -n "${DOTNET10_RUNTIME_VERSION}" \
-         && test -n "${DOTNET10_RUNTIME_COMMIT}" \
-         && test -n "${DOTNET10_JIT_COMMIT}" \
-         && test -n "${DOTNET11_RUNTIME_VERSION}" \
-         && test -n "${DOTNET11_RUNTIME_COMMIT}" \
-         && test -n "${DOTNET11_JIT_COMMIT}" \
-         && test -n "${CONST_GENERICS_RUNTIME_VERSION}" \
-         && test -n "${CONST_GENERICS_RUNTIME_COMMIT}" \
-         && test -n "${CONST_GENERICS_JIT_COMMIT}" \
-         && test -n "${WINE_NETFX48_RUNTIME_VERSION}" \
-         && test -n "${WINE_JSHARP20_RUNTIME_VERSION}"; \
-       fi \
     && mkdir -p /var/lib/sharplabnext \
     && chown 1654:1654 /var/lib/sharplabnext
 RUN --mount=type=bind,source=deploy/docker/runtime-measurement-helper.sh,target=/tmp/runtime-measurement-helper.sh \
@@ -302,26 +278,6 @@ ENV ASPNETCORE_URLS=http://+:8080 \
     DOTNET_EnableDiagnostics=0 \
     COMPlus_EnableDiagnostics=0 \
     HOME=/tmp \
-    RuntimeSupervisor__Profiles__0__RuntimeVersion=${DOTNET10_RUNTIME_VERSION} \
-    RuntimeSupervisor__Profiles__0__RuntimeCommit=${DOTNET10_RUNTIME_COMMIT} \
-    RuntimeSupervisor__Profiles__0__JitVersion=${DOTNET10_RUNTIME_VERSION} \
-    RuntimeSupervisor__Profiles__0__JitCommit=${DOTNET10_JIT_COMMIT} \
-    RuntimeSupervisor__Profiles__1__RuntimeVersion=${DOTNET11_RUNTIME_VERSION} \
-    RuntimeSupervisor__Profiles__1__RuntimeCommit=${DOTNET11_RUNTIME_COMMIT} \
-    RuntimeSupervisor__Profiles__1__JitVersion=${DOTNET11_RUNTIME_VERSION} \
-    RuntimeSupervisor__Profiles__1__JitCommit=${DOTNET11_JIT_COMMIT} \
-    RuntimeSupervisor__Profiles__2__RuntimeVersion=${CONST_GENERICS_RUNTIME_VERSION} \
-    RuntimeSupervisor__Profiles__2__RuntimeCommit=${CONST_GENERICS_RUNTIME_COMMIT} \
-    RuntimeSupervisor__Profiles__2__JitVersion=${CONST_GENERICS_RUNTIME_VERSION} \
-    RuntimeSupervisor__Profiles__2__JitCommit=${CONST_GENERICS_JIT_COMMIT} \
-    RuntimeSupervisor__Profiles__3__RuntimeVersion=${WINE_NETFX48_RUNTIME_VERSION} \
-    RuntimeSupervisor__Profiles__3__RuntimeCommit=not-applicable \
-    RuntimeSupervisor__Profiles__3__JitVersion=not-applicable \
-    RuntimeSupervisor__Profiles__3__JitCommit=not-applicable \
-    RuntimeSupervisor__Profiles__4__RuntimeVersion=${WINE_JSHARP20_RUNTIME_VERSION} \
-    RuntimeSupervisor__Profiles__4__RuntimeCommit=not-applicable \
-    RuntimeSupervisor__Profiles__4__JitVersion=not-applicable \
-    RuntimeSupervisor__Profiles__4__JitCommit=not-applicable \
     SHARPLABNEXT_ASSEMBLY=${ASSEMBLY_NAME}
 COPY --from=publish --chown=1654:1654 /app/publish/ ./
 COPY --chmod=0555 deploy/docker/service-entrypoint.sh /usr/local/bin/sharplabnext-service

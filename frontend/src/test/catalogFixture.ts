@@ -105,6 +105,7 @@ export function createCatalogFixture(): CatalogDocument {
         architecture: 'x64',
         acceptedArtifactFormats: ['dotnet-managed-pe-v1'],
         capabilities: ['run', 'jit-asm'],
+        securityPolicyId: 'runtime-job-default',
         providedRuntimeFeatureTags: [],
         providedMetadataFeatureTags: [],
         legacyAliases: [],
@@ -123,6 +124,7 @@ export function createCatalogFixture(): CatalogDocument {
         architecture: 'x64',
         acceptedArtifactFormats: ['dotnet-managed-pe-v1'],
         capabilities: ['run', 'jit-asm'],
+        securityPolicyId: 'runtime-job-default',
         providedRuntimeFeatureTags: ['runtime.dotnet-11'],
         providedMetadataFeatureTags: [],
         legacyAliases: [],
@@ -158,6 +160,7 @@ export function createCatalogFixture(): CatalogDocument {
         renderer: 'diagnostics',
         requiresRuntime: false,
         requiredCapabilities: ['compile-check'],
+        requiredLanguageCapabilities: [],
         acceptedArtifactFormats: [],
       },
       {
@@ -166,6 +169,7 @@ export function createCatalogFixture(): CatalogDocument {
         renderer: 'ast-tree',
         requiresRuntime: false,
         requiredCapabilities: ['ast'],
+        requiredLanguageCapabilities: ['ast'],
         acceptedArtifactFormats: [],
       },
       {
@@ -174,6 +178,7 @@ export function createCatalogFixture(): CatalogDocument {
         renderer: 'il',
         requiresRuntime: false,
         requiredCapabilities: ['managed-pe', 'il'],
+        requiredLanguageCapabilities: [],
         acceptedArtifactFormats: ['dotnet-managed-pe-v1'],
       },
       {
@@ -182,6 +187,7 @@ export function createCatalogFixture(): CatalogDocument {
         renderer: 'csharp',
         requiresRuntime: false,
         requiredCapabilities: ['managed-pe', 'decompiled-csharp'],
+        requiredLanguageCapabilities: [],
         acceptedArtifactFormats: ['dotnet-managed-pe-v1'],
       },
       {
@@ -190,6 +196,7 @@ export function createCatalogFixture(): CatalogDocument {
         renderer: 'runtime-output',
         requiresRuntime: true,
         requiredCapabilities: ['managed-pe', 'run'],
+        requiredLanguageCapabilities: [],
         acceptedArtifactFormats: ['dotnet-managed-pe-v1'],
       },
       {
@@ -198,6 +205,7 @@ export function createCatalogFixture(): CatalogDocument {
         renderer: 'explain',
         requiresRuntime: false,
         requiredCapabilities: ['explain'],
+        requiredLanguageCapabilities: ['explain'],
         acceptedArtifactFormats: [],
       },
     ],

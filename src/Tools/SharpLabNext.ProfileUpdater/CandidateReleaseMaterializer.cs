@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -52,7 +53,7 @@ public static class CandidateReleaseMaterializer
             var template = await File.ReadAllTextAsync(configuration.Path, cancellationToken);
             await AtomicFile.WriteAllBytesAsync(configuration.Path, Encoding.UTF8.GetBytes(CreateReferenceSetConfiguration(template, configuration.RelativePath, candidate)), cancellationToken);
         }
-        var validation = CreateValidationEndpoints(candidateDigest);
+        var validation = CreateValidationEndpoints(candidateDigest, catalog, Path.Combine(workspaceRoot, "deploy", "images.json"));
         await AtomicFile.WriteAllBytesAsync(material.ValidationComposePath, Encoding.UTF8.GetBytes(CreateValidationCompose(validation, candidateDigest)), cancellationToken);
         await AtomicFile.WriteAllBytesAsync(material.ValidationEndpointsPath, Serialize(validation), cancellationToken);
         return material;
@@ -69,74 +70,93 @@ public static class CandidateReleaseMaterializer
     {
         ArgumentNullException.ThrowIfNull(template);
         ArgumentNullException.ThrowIfNull(candidate);
-        var roslynStable = Component(candidate, "roslyn-stable");
-        var roslynStableNetFx48 = Component(candidate, "roslyn-stable-netfx48");
-        var roslynMain = Component(candidate, "roslyn-main");
-        var roslynConstGenerics = Component(candidate, "roslyn-const-generics");
-        var fsharp = Component(candidate, "fsharp-stable");
-        var gsharp = Component(candidate, "gsharp-stable");
-        var peachPie = Component(candidate, "peachpie-stable");
-        var jsharp = Component(candidate, "vjc-jsharp20");
-        var mobius = Component(candidate, "mobius-ilasm-stable");
-        var dotnet10 = Component(candidate, "dotnet-10-linux-x64");
-        var dotnet11 = Component(candidate, "dotnet-11-preview-linux-x64");
-        var constGenericsRuntime = Component(candidate, "const-generics-linux-x64");
-        var netFx48Runtime = Component(candidate, "wine-netfx48-linux-x64");
-        var jsharpRuntime = Component(candidate, "wine-jsharp20-linux-x64");
-        var net10 = Component(candidate, "net10-ref");
-        var net11 = Component(candidate, "net11-preview-ref");
-        var constGenericsReference = Component(candidate, "const-generics-ref");
-        var jsharpReference = Component(candidate, "jsharp20-ref");
-        var defaultArtifacts = Component(candidate, "artifacts-default");
-        var constGenericsArtifacts = Component(candidate, "artifacts-const-generics");
-
-        var toolchains = template.Toolchains.Select(toolchain => toolchain.Id switch
+        var toolchains = template.Toolchains.Select(toolchain =>
         {
-            "roslyn-stable" => toolchain with { DisplayName = $"Roslyn Stable {roslynStable.ResolvedVersion}", ResolvedVersion = roslynStable.ResolvedVersion },
-            "roslyn-stable-netfx48" => toolchain with { DisplayName = $"Roslyn Stable {roslynStableNetFx48.ResolvedVersion} / .NET Framework", ResolvedVersion = roslynStableNetFx48.ResolvedVersion },
-            "roslyn-main" => toolchain with { DisplayName = $"Roslyn Main {roslynMain.ResolvedVersion} ({RequiredCommit(roslynMain, "roslyn-main")[..12]})", ResolvedVersion = roslynMain.ResolvedVersion },
-            "roslyn-const-generics" => toolchain with { DisplayName = $"Roslyn Const Generics {roslynConstGenerics.ResolvedVersion}", ResolvedVersion = roslynConstGenerics.ResolvedVersion },
-            "fsharp-stable" => toolchain with { DisplayName = $"F# Stable {fsharp.ResolvedVersion}", ResolvedVersion = fsharp.ResolvedVersion },
-            "gsharp-stable" => toolchain with { DisplayName = gsharp.ResolvedVersion, ResolvedVersion = gsharp.ResolvedVersion },
-            "peachpie-stable" => toolchain with { DisplayName = $"PeachPie Stable {peachPie.ResolvedVersion}", ResolvedVersion = peachPie.ResolvedVersion },
-            "vjc-jsharp20" => toolchain with { DisplayName = $"Visual J# {jsharp.ResolvedVersion}", ResolvedVersion = jsharp.ResolvedVersion },
-            "mobius-ilasm-stable" => toolchain with { DisplayName = $"Mobius ILAsm Stable {mobius.ResolvedVersion}", ResolvedVersion = mobius.ResolvedVersion },
-            _ => toolchain
+            if (!candidate.Components.TryGetValue(toolchain.Id, out var component))
+                return toolchain;
+            RequireKind(component, toolchain.Id, "toolchain");
+            return MaterializeToolchain(toolchain, component);
         }).ToArray();
         var referenceSets = template.ReferenceSets.Select(referenceSet =>
         {
-            var resolved = candidate.Components.TryGetValue(referenceSet.Id, out var component) &&
-                           string.Equals(component.Kind, "reference-set", StringComparison.Ordinal)
-                ? referenceSet with { Digest = ReferenceSetIdentityResolver.ResolveLockedDigest(component, referenceSet.Id) }
-                : referenceSet;
-            return referenceSet.Id switch
-            {
-                "net10-ref" => resolved with { DisplayName = ".NET 10" },
-                "net11-preview-ref" => resolved with { DisplayName = ".NET Main" },
-                "const-generics-ref" => resolved with { DisplayName = "Const Generics" },
-                "netfx48-managed-ref" => resolved with { DisplayName = ".NET Framework 4.8 Reference Assemblies" },
-                "jsharp20-ref" => resolved with { DisplayName = "Visual J# 2.0 / CLR 2.0 Reference Assemblies" },
-                _ => resolved
-            };
+            if (!candidate.Components.TryGetValue(referenceSet.Id, out var component))
+                return referenceSet;
+            RequireKind(component, referenceSet.Id, "reference-set");
+            return referenceSet with { DisplayName = UpdateReferenceDisplayName(referenceSet, component), Digest = ReferenceSetIdentityResolver.ResolveLockedDigest(component, referenceSet.Id) };
         }).ToArray();
-        var runtimes = template.Runtimes.Select(runtime => runtime.Id switch
+        var runtimes = template.Runtimes.Select(runtime =>
         {
-            "dotnet-10-linux-x64" => runtime with { DisplayName = ".NET 10", ResolvedVersion = dotnet10.ResolvedVersion, RuntimeCommit = dotnet10.Commit ?? runtime.RuntimeCommit, JitVersion = dotnet10.JitCommit is null ? runtime.JitVersion : dotnet10.ResolvedVersion, JitCommit = dotnet10.JitCommit ?? runtime.JitCommit, RuntimeImageId = dotnet10.ImageId ?? runtime.RuntimeImageId },
-            "dotnet-11-preview-linux-x64" => runtime with { DisplayName = ".NET Main", ResolvedVersion = dotnet11.ResolvedVersion, RuntimeCommit = dotnet11.Commit ?? runtime.RuntimeCommit, JitVersion = dotnet11.JitCommit is null ? runtime.JitVersion : dotnet11.ResolvedVersion, JitCommit = dotnet11.JitCommit ?? runtime.JitCommit, RuntimeImageId = dotnet11.ImageId ?? runtime.RuntimeImageId },
-            "const-generics-linux-x64" => runtime with { DisplayName = $"Const Generics Runtime {constGenericsRuntime.ResolvedVersion}", ResolvedVersion = constGenericsRuntime.ResolvedVersion, RuntimeCommit = constGenericsRuntime.Commit ?? runtime.RuntimeCommit, JitVersion = constGenericsRuntime.JitCommit is null ? runtime.JitVersion : constGenericsRuntime.ResolvedVersion, JitCommit = constGenericsRuntime.JitCommit ?? runtime.JitCommit, RuntimeImageId = constGenericsRuntime.ImageId ?? runtime.RuntimeImageId },
-            "wine-netfx48-linux-x64" => runtime with { ResolvedVersion = netFx48Runtime.ResolvedVersion, RuntimeImageId = netFx48Runtime.ImageId ?? runtime.RuntimeImageId },
-            "wine-jsharp20-linux-x64" => runtime with { DisplayName = "Visual J# 2.0 / CLR 2.0 / Wine 9.0", ResolvedVersion = jsharpRuntime.ResolvedVersion, RuntimeCommit = jsharpRuntime.Commit ?? runtime.RuntimeCommit, JitVersion = jsharpRuntime.JitCommit is null ? runtime.JitVersion : jsharpRuntime.ResolvedVersion, JitCommit = jsharpRuntime.JitCommit ?? runtime.JitCommit, RuntimeImageId = jsharpRuntime.ImageId ?? runtime.RuntimeImageId },
-            _ => runtime
+            if (!candidate.Components.TryGetValue(runtime.Id, out var component))
+                return runtime;
+            RequireKind(component, runtime.Id, "runtime");
+            return MaterializeRuntime(runtime, component);
         }).ToArray();
-        var processors = template.ArtifactProcessors.Select(processor => processor.Id switch
+        var processors = template.ArtifactProcessors.Select(processor =>
         {
-            "artifacts-default" => processor with { DisplayName = $"ILSpy {Component(candidate, "ilspy").ResolvedVersion} and ILVerify {Component(candidate, "dotnet-ilverify").ResolvedVersion}", ResolvedVersion = defaultArtifacts.ResolvedVersion },
-            "il-assembler" => processor with { DisplayName = $"Public IL Assembler {mobius.ResolvedVersion}", ResolvedVersion = mobius.ResolvedVersion },
-            "artifacts-const-generics" => processor with { DisplayName = $"Const Generics Artifact Processor {constGenericsArtifacts.ResolvedVersion}", ResolvedVersion = constGenericsArtifacts.ResolvedVersion },
-            _ => processor
+            if (!candidate.Components.TryGetValue(processor.Id, out var component))
+                return processor;
+            RequireKind(component, processor.Id, "artifact-processor");
+            return MaterializeArtifactProcessor(processor, component);
         }).ToArray();
 
         return template with { Revision = $"{candidate.ReleaseId}-h{DigestHex(candidateDigest)[..12]}", ReleaseId = candidate.ReleaseId, Toolchains = toolchains, ReferenceSets = referenceSets, Runtimes = runtimes, ArtifactProcessors = processors };
+    }
+
+    private static ToolchainManifest MaterializeToolchain(ToolchainManifest template, LockedComponent component) =>
+        template with { DisplayName = UpdateDisplayName(template.DisplayName, template.ResolvedVersion, component.ResolvedVersion, component.Commit), ResolvedVersion = component.ResolvedVersion };
+
+    private static RuntimeManifest MaterializeRuntime(RuntimeManifest template, LockedComponent component) =>
+        template with { DisplayName = UpdateRuntimeDisplayName(template, component), ResolvedVersion = component.ResolvedVersion, RuntimeCommit = component.Commit ?? template.RuntimeCommit, JitVersion = component.JitCommit is null ? template.JitVersion : component.ResolvedVersion, JitCommit = component.JitCommit ?? template.JitCommit, RuntimeImageId = component.ImageId ?? template.RuntimeImageId };
+
+    private static ArtifactProcessorManifest MaterializeArtifactProcessor(ArtifactProcessorManifest template, LockedComponent component) =>
+        template with { DisplayName = UpdateDisplayName(template.DisplayName, template.ResolvedVersion, component.ResolvedVersion, component.Commit), ResolvedVersion = component.ResolvedVersion };
+
+    private static string UpdateReferenceDisplayName(ReferenceSetManifest template, LockedComponent component)
+    {
+        var versionDisplay = template.DisplayName.Length > 0 && (char.IsAsciiDigit(template.DisplayName[0]) || template.DisplayName.StartsWith(".NET ", StringComparison.Ordinal) && template.DisplayName.Contains(" / ", StringComparison.Ordinal));
+        if (!versionDisplay)
+            return UpdateDisplayName(template.DisplayName, template.Digest, component.ResolvedVersion, component.Commit);
+        if (template.TargetFramework.StartsWith("net", StringComparison.Ordinal) && template.TargetFramework.Length > 3 && char.IsAsciiDigit(template.TargetFramework[3]))
+        {
+            var framework = string.Concat(template.TargetFramework[3..].TakeWhile(char.IsAsciiDigit));
+            if (int.TryParse(framework, out var version) && !framework.StartsWith('4') && version >= 5)
+                return $".NET {(component.ResolvedVersion.Contains("preview", StringComparison.OrdinalIgnoreCase) ? "Main" : version.ToString(CultureInfo.InvariantCulture))}";
+            if (template.DisplayName.All(static character => char.IsAsciiDigit(character) || character == '.'))
+            {
+                var frameworkVersion = framework.Length == 2 ? framework.Insert(1, ".") : framework.Length == 3 ? framework.Insert(2, ".") : framework;
+                return $".NET Framework {frameworkVersion}";
+            }
+        }
+        return UpdateDisplayName(template.DisplayName, template.Digest, component.ResolvedVersion, component.Commit);
+    }
+
+    private static string UpdateRuntimeDisplayName(RuntimeManifest template, LockedComponent component)
+    {
+        if (template.DisplayName.StartsWith(".NET ", StringComparison.Ordinal) && template.DisplayName.Contains(" / Linux ", StringComparison.Ordinal))
+        {
+            var major = component.ResolvedVersion.Split('.', 2)[0];
+            return template.SupportStatus == "preview" ? ".NET Main" : $".NET {major}";
+        }
+        return UpdateDisplayName(template.DisplayName, template.ResolvedVersion, component.ResolvedVersion, component.Commit);
+    }
+
+    private static string UpdateDisplayName(string displayName, string oldVersion, string newVersion, string? commit)
+    {
+        var result = string.IsNullOrEmpty(oldVersion) ? displayName : displayName.Replace(oldVersion, newVersion, StringComparison.Ordinal);
+        if (commit is not null)
+        {
+            var open = result.LastIndexOf('(');
+            var close = result.LastIndexOf(')');
+            if (open >= 0 && close > open)
+                result = result[..(open + 1)] + commit[..Math.Min(12, commit.Length)] + result[close..];
+        }
+        return result;
+    }
+
+    private static void RequireKind(LockedComponent component, string id, string kind)
+    {
+        if (!string.Equals(component.Kind, kind, StringComparison.Ordinal))
+            throw new ProfileUpdateValidationException($"Candidate lock component '{id}' must have kind '{kind}', actual '{component.Kind}'.");
     }
 
     public static string CreateVersionsProps(ReleaseLockDocument candidate)
@@ -345,85 +365,41 @@ public static class CandidateReleaseMaterializer
     public static void ValidateIdentityClosure(ReleaseLockDocument candidate, CatalogDocument catalog)
     {
         RequireEqual(candidate.ReleaseId, catalog.ReleaseId, "catalog.releaseId");
-        RequireToolchain(candidate, catalog, "roslyn-stable", "roslyn-stable");
-        RequireDerivedToolchain(candidate, "roslyn-stable", "roslyn-stable-netfx48");
-        RequireToolchain(candidate, catalog, "roslyn-stable-netfx48", "roslyn-stable-netfx48");
-        RequireToolchain(candidate, catalog, "roslyn-main", "roslyn-main");
-        RequireToolchain(candidate, catalog, "roslyn-const-generics", "roslyn-const-generics");
-        RequireToolchain(candidate, catalog, "fsharp-stable", "fsharp-stable");
-        RequireToolchain(candidate, catalog, "gsharp-stable", "gsharp-stable");
-        // The G# worker carries its legacy compiler side-by-side with the
-        // selectable stable toolchain.  It is therefore a locked worker
-        // dependency, not necessarily a catalog toolchain.  Validate the
-        // component unconditionally and compare it to a catalog entry (or a
-        // legacy alias) when a catalog chooses to expose one.
-        RequireOptionalToolchain(candidate, catalog, "gsharp-legacy-0.3.8", "gsharp-legacy-0.3.8");
-        RequireToolchain(candidate, catalog, "peachpie-stable", "peachpie-stable");
-        RequireToolchain(candidate, catalog, "msvc-cppcli-netfx48", "msvc-cppcli-netfx48");
-        RequireToolchain(candidate, catalog, "vjc-jsharp20", "vjc-jsharp20");
-        RequireToolchain(candidate, catalog, "mobius-ilasm-stable", "mobius-ilasm-stable");
-        RequireToolchain(candidate, catalog, "minilang-stable", "minilang-stable");
-        RequireRuntime(candidate, catalog, "dotnet-10-linux-x64");
-        RequireRuntime(candidate, catalog, "dotnet-11-preview-linux-x64");
-        RequireRuntime(candidate, catalog, "const-generics-linux-x64");
-        RequireRuntime(candidate, catalog, "wine-netfx48-linux-x64");
-        RequireRuntime(candidate, catalog, "wine-jsharp20-linux-x64");
+        foreach (var toolchain in catalog.Toolchains.Where(static item => item.Availability.IsSelectable))
+        {
+            var component = RequireCatalogComponent(candidate, toolchain.Id, "toolchain", toolchain.ResolvedVersion);
+            if (toolchain.IdentitySourceComponentId is { } sourceId)
+                RequireDerivedIdentity(candidate, sourceId, toolchain.Id, component);
+        }
+        foreach (var processor in catalog.ArtifactProcessors.Where(static item => item.Availability.IsSelectable))
+            RequireCatalogComponent(candidate, processor.Id, "artifact-processor", processor.ResolvedVersion);
+        foreach (var runtime in catalog.Runtimes.Where(static item => item.Availability.IsSelectable))
+            RequireCatalogComponent(candidate, runtime.Id, "runtime", runtime.ResolvedVersion);
         ValidateRuntimeIdentityClosure(candidate, catalog);
-        RequireProcessor(candidate, catalog, "artifacts-default", "artifacts-default");
-        RequireProcessor(candidate, catalog, "artifacts-const-generics", "artifacts-const-generics");
-        RequireProcessor(candidate, catalog, "mobius-ilasm-stable", "il-assembler");
         _ = ReferenceSetIdentityResolver.ResolveExpectedDigests(catalog, candidate);
     }
 
-    public static CandidateValidationEndpoints CreateValidationEndpoints(string candidateDigest)
+    public static CandidateValidationEndpoints CreateValidationEndpoints(string candidateDigest, CatalogDocument catalog, string deploymentImagesPath)
     {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentException.ThrowIfNullOrWhiteSpace(deploymentImagesPath);
         var offset = Convert.ToInt32(DigestHex(candidateDigest)[..3], 16) % 500 * 20;
         var basePort = 20000 + offset;
+        var serviceNames = LoadValidationServiceNames(catalog, deploymentImagesPath);
+        var ports = serviceNames.Values.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select((service, index) => (service, port: basePort + index + 1)).ToDictionary(static value => value.service, static value => value.port, StringComparer.Ordinal);
+        var endpoints = serviceNames.ToDictionary(static pair => pair.Key, pair => $"http://127.0.0.1:{ports[pair.Value]}", StringComparer.Ordinal);
         return new CandidateValidationEndpoints
         {
             Gateway = $"http://127.0.0.1:{basePort}",
-            Services = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["roslyn-stable"] = $"http://127.0.0.1:{basePort + 1}",
-                ["roslyn-stable-netfx48"] = $"http://127.0.0.1:{basePort + 14}",
-                ["roslyn-main"] = $"http://127.0.0.1:{basePort + 2}",
-                ["fsharp-stable"] = $"http://127.0.0.1:{basePort + 3}",
-                ["mobius-ilasm-stable"] = $"http://127.0.0.1:{basePort + 4}",
-                ["artifacts-default"] = $"http://127.0.0.1:{basePort + 5}",
-                ["runtime-supervisor"] = $"http://127.0.0.1:{basePort + 6}",
-                ["roslyn-const-generics"] = $"http://127.0.0.1:{basePort + 7}",
-                ["minilang-stable"] = $"http://127.0.0.1:{basePort + 8}",
-                ["artifacts-const-generics"] = $"http://127.0.0.1:{basePort + 9}",
-                ["il-assembler"] = $"http://127.0.0.1:{basePort + 10}",
-                ["gsharp-stable"] = $"http://127.0.0.1:{basePort + 11}",
-                ["peachpie-stable"] = $"http://127.0.0.1:{basePort + 12}",
-                ["msvc-cppcli-netfx48"] = $"http://127.0.0.1:{basePort + 13}",
-                ["vjc-jsharp20"] = $"http://127.0.0.1:{basePort + 15}"
-            }
+            Services = endpoints,
+            ServiceNames = serviceNames
         };
     }
 
     public static string CreateValidationCompose(CandidateValidationEndpoints endpoints, string candidateDigest)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(candidateDigest);
-        var services = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["worker-roslyn-stable"] = endpoints.Services["roslyn-stable"],
-            ["worker-roslyn-netfx48"] = endpoints.Services["roslyn-stable-netfx48"],
-            ["worker-roslyn-main"] = endpoints.Services["roslyn-main"],
-            ["worker-roslyn-const-generics"] = endpoints.Services["roslyn-const-generics"],
-            ["worker-fsharp"] = endpoints.Services["fsharp-stable"],
-            ["worker-gsharp"] = endpoints.Services["gsharp-stable"],
-            ["worker-peachpie"] = endpoints.Services["peachpie-stable"],
-            ["worker-cppcli"] = endpoints.Services["msvc-cppcli-netfx48"],
-            ["worker-jsharp"] = endpoints.Services["vjc-jsharp20"],
-            ["worker-il"] = endpoints.Services["mobius-ilasm-stable"],
-            ["worker-minilang"] = endpoints.Services["minilang-stable"],
-            ["worker-artifacts-default"] = endpoints.Services["artifacts-default"],
-            ["worker-artifacts-const-generics"] = endpoints.Services["artifacts-const-generics"],
-            ["worker-artifacts-il-assembler"] = endpoints.Services["il-assembler"],
-            ["runtime-supervisor"] = endpoints.Services["runtime-supervisor"]
-        };
+        var services = endpoints.ServiceNames.GroupBy(static pair => pair.Value, StringComparer.Ordinal).ToDictionary(static group => group.Key, group => endpoints.Services[group.First().Key], StringComparer.Ordinal);
         var builder = new StringBuilder("# Generated for candidate identity validation only.\nservices:\n");
         foreach (var service in services)
         {
@@ -437,39 +413,79 @@ public static class CandidateReleaseMaterializer
         return builder.ToString();
     }
 
-    private static void RequireToolchain(ReleaseLockDocument candidate, CatalogDocument catalog, string componentId, string catalogId) => RequireEqual(Version(candidate, componentId), catalog.Toolchains.Single(item => item.Id == catalogId).ResolvedVersion, $"catalog.toolchains[{catalogId}].resolvedVersion");
-
-    private static void RequireOptionalToolchain(ReleaseLockDocument candidate, CatalogDocument catalog, string componentId, string catalogId)
+    private static Dictionary<string, string> LoadValidationServiceNames(CatalogDocument catalog, string path)
     {
-        var component = Component(candidate, componentId);
-        if (!string.Equals(component.Kind, "toolchain", StringComparison.Ordinal))
+        using var document = JsonDocument.Parse(File.ReadAllBytes(path));
+        var images = document.RootElement.GetProperty("images").EnumerateArray().ToArray();
+        var byToolchain = catalog.Toolchains.ToDictionary(static item => item.Id, StringComparer.Ordinal);
+        var serviceNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var image in images)
         {
-            throw new ProfileUpdateValidationException($"Candidate lock component '{componentId}' must have kind 'toolchain', actual '{component.Kind}'.");
-        }
-        if (string.IsNullOrWhiteSpace(component.ResolvedVersion))
-        {
-            throw new ProfileUpdateValidationException($"Candidate lock component '{componentId}' must declare a resolved version.");
+            if (!image.TryGetProperty("composeService", out var serviceElement) || serviceElement.ValueKind != JsonValueKind.String)
+                continue;
+            var service = serviceElement.GetString();
+            if (string.IsNullOrWhiteSpace(service))
+                continue;
+            if (image.TryGetProperty("toolchainId", out var toolchainElement) && toolchainElement.ValueKind == JsonValueKind.String)
+            {
+                var toolchainId = toolchainElement.GetString()!;
+                if (!byToolchain.TryGetValue(toolchainId, out var toolchain))
+                    continue;
+                foreach (var profile in catalog.Toolchains.Where(profile => profile.Availability.IsSelectable && string.Equals(profile.WorkerId, toolchain.WorkerId, StringComparison.Ordinal)))
+                    AddService(serviceNames, profile.Id, service);
+            }
+            if (image.TryGetProperty("artifactProcessorId", out var processorElement) && processorElement.ValueKind == JsonValueKind.String)
+            {
+                var processorId = processorElement.GetString()!;
+                if (catalog.ArtifactProcessors.Any(processor => processor.Availability.IsSelectable && string.Equals(processor.Id, processorId, StringComparison.Ordinal)))
+                    AddService(serviceNames, processorId, service);
+            }
+            if (string.Equals(service, "runtime-supervisor", StringComparison.Ordinal))
+                AddService(serviceNames, "runtime-supervisor", service);
         }
 
-        var toolchain = catalog.Toolchains.SingleOrDefault(item => string.Equals(item.Id, catalogId, StringComparison.Ordinal)) ?? catalog.Toolchains.SingleOrDefault(item => item.LegacyAliases.Any(alias => string.Equals(alias, catalogId, StringComparison.Ordinal)));
-        if (toolchain is not null)
-        {
-            RequireEqual(component.ResolvedVersion, toolchain.ResolvedVersion, $"catalog.toolchains[{catalogId}].resolvedVersion");
-        }
+        foreach (var toolchain in catalog.Toolchains.Where(static item => item.Availability.IsSelectable))
+            RequireService(serviceNames, toolchain.Id, "toolchain");
+        foreach (var processor in catalog.ArtifactProcessors.Where(static item => item.Availability.IsSelectable))
+            RequireService(serviceNames, processor.Id, "artifact processor");
+        RequireService(serviceNames, "runtime-supervisor", "Runtime Supervisor");
+        return serviceNames;
     }
 
-    private static void RequireDerivedToolchain(ReleaseLockDocument candidate, string sourceComponentId, string derivedComponentId)
+    private static void AddService(Dictionary<string, string> services, string id, string service)
     {
-        var source = Component(candidate, sourceComponentId);
-        var derived = Component(candidate, derivedComponentId);
-        var expected = source with { PatchDigest = null, ImageId = null };
+        if (services.TryGetValue(id, out var previous) && !string.Equals(previous, service, StringComparison.Ordinal))
+            throw new ProfileUpdateValidationException($"Validation component '{id}' maps to both services '{previous}' and '{service}'.");
+        services[id] = service;
+    }
+
+    private static void RequireService(Dictionary<string, string> services, string id, string kind)
+    {
+        if (!services.ContainsKey(id))
+            throw new ProfileUpdateValidationException($"Selectable {kind} '{id}' has no Compose service in deploy/images.json.");
+    }
+
+    private static LockedComponent RequireCatalogComponent(ReleaseLockDocument candidate, string id, string kind, string expectedVersion)
+    {
+        if (!candidate.Components.TryGetValue(id, out var component))
+            throw new ProfileUpdateValidationException($"Catalog {kind} '{id}' has no corresponding lock component.");
+        if (!string.Equals(component.Kind, kind, StringComparison.Ordinal))
+        {
+            throw new ProfileUpdateValidationException($"Candidate lock component '{id}' must have kind '{kind}', actual '{component.Kind}'.");
+        }
+        RequireEqual(component.ResolvedVersion, expectedVersion, $"catalog component '{id}' resolvedVersion");
+        return component;
+    }
+
+    private static void RequireDerivedIdentity(ReleaseLockDocument candidate, string sourceId, string derivedId, LockedComponent derived)
+    {
+        var source = Component(candidate, sourceId);
+        var expected = source with { Kind = derived.Kind, ResolvedVersion = derived.ResolvedVersion, PatchDigest = null, ImageId = null };
         if (derived != expected)
         {
-            throw new ProfileUpdateValidationException($"Candidate derived toolchain '{derivedComponentId}' must copy the complete input identity of '{sourceComponentId}'.");
+            throw new ProfileUpdateValidationException($"Candidate derived component '{derivedId}' must copy the complete input identity of '{sourceId}'.");
         }
     }
-
-    private static void RequireRuntime(ReleaseLockDocument candidate, CatalogDocument catalog, string id) => RequireEqual(Version(candidate, id), catalog.Runtimes.Single(item => item.Id == id).ResolvedVersion, $"catalog.runtimes[{id}].resolvedVersion");
 
     /// <summary>
     /// Verifies that every runtime which could be selected by a candidate has
@@ -634,4 +650,5 @@ public sealed record CandidateValidationEndpoints
 {
     public required string Gateway { get; init; }
     public required IReadOnlyDictionary<string, string> Services { get; init; }
+    public IReadOnlyDictionary<string, string> ServiceNames { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 }

@@ -247,6 +247,7 @@ function mockLiveCompilationGateway(): LiveCompilationGateway {
       renderer: 'source',
       requiresRuntime: false,
       requiredCapabilities: ['generated-source'],
+      requiredLanguageCapabilities: [],
       acceptedArtifactFormats: ['dotnet-managed-pe-v1'],
     },
     {
@@ -255,6 +256,7 @@ function mockLiveCompilationGateway(): LiveCompilationGateway {
       renderer: 'jit-assembly',
       requiresRuntime: true,
       requiredCapabilities: ['managed-pe', 'jit-asm'],
+      requiredLanguageCapabilities: [],
       acceptedArtifactFormats: ['dotnet-managed-pe-v1'],
     },
     {
@@ -263,6 +265,7 @@ function mockLiveCompilationGateway(): LiveCompilationGateway {
       renderer: 'flow',
       requiresRuntime: true,
       requiredCapabilities: ['managed-pe', 'execution-flow', 'run'],
+      requiredLanguageCapabilities: [],
       acceptedArtifactFormats: ['dotnet-managed-pe-v1'],
     },
     {
@@ -271,6 +274,7 @@ function mockLiveCompilationGateway(): LiveCompilationGateway {
       renderer: 'il',
       requiresRuntime: false,
       requiredCapabilities: ['managed-pe', 'run-il'],
+      requiredLanguageCapabilities: [],
       acceptedArtifactFormats: ['dotnet-managed-pe-v1'],
     },
     {
@@ -279,6 +283,7 @@ function mockLiveCompilationGateway(): LiveCompilationGateway {
       renderer: 'javascript',
       requiresRuntime: false,
       requiredCapabilities: ['managed-pe', 'javascript'],
+      requiredLanguageCapabilities: [],
       acceptedArtifactFormats: ['dotnet-managed-pe-v1'],
       outputArtifactFormat: 'javascript-v1',
     },

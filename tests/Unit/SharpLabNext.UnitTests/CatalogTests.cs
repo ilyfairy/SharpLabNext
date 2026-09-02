@@ -192,7 +192,7 @@ public sealed class CatalogTests
     [Fact]
     public void ArtifactRuntimeRuleMustUseAFormatAcceptedByTheRuntime()
     {
-        var runtime = new RuntimeManifest { Id = "wine-netfx48-linux-x64", DisplayName = "Wine", Family = "netfx-clr-wine", ResolvedVersion = "wine-9.0+netfx48", Rid = "linux-x64", Architecture = "x64", AcceptedArtifactFormats = ["dotnet-framework-mixed-pe-v1"], Capabilities = ["run"], Availability = new ComponentAvailability { Installed = true, Health = "healthy" } };
+        var runtime = new RuntimeManifest { Id = "wine-netfx48-linux-x64", DisplayName = "Wine", Family = "netfx-clr-wine", ResolvedVersion = "wine-9.0+netfx48", Rid = "linux-x64", Architecture = "x64", AcceptedArtifactFormats = ["dotnet-framework-mixed-pe-v1"], Capabilities = ["run"], SecurityPolicyId = "runtime-job-wine-netfx", Availability = new ComponentAvailability { Installed = true, Health = "healthy" } };
         var catalog = new CatalogDocument
         {
             SchemaVersion = 1,
@@ -227,4 +227,5 @@ public sealed class CatalogTests
         Assert.DoesNotContain(errors, static error => error.Contains("must be hidden", StringComparison.Ordinal));
         Assert.Contains(errors, static error => error.Contains("cannot replace itself", StringComparison.Ordinal));
     }
+
 }

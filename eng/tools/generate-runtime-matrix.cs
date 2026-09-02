@@ -54,9 +54,9 @@ try
         var linuxId = $"{targetId}-linux-x64";
         var linuxCapability = RequiredObject(target, "linuxCapability");
         var linuxPromotion = LoadPromotionBinding(root, linuxCapability, linuxId);
-        var linuxRunImplementation = ResolveRunImplementation(target, linuxCapability, "linux", linuxPromotion);
-        AddRuntime(runtimes, target, linuxId, targetId, "linux", linuxCapability, "coreclr", linuxRunImplementation, linuxPromotion);
-        WriteProfile(profileDirectory, CreateCoreClrProfile(target, linuxId, "linux", linuxCapability, linuxPromotion), options, generatedProfiles, activeProfileIds);
+        var linuxProfile = CreateCoreClrProfile(target, linuxId, "linux", linuxCapability, linuxPromotion);
+        AddRuntime(runtimes, target, linuxId, targetId, "linux", linuxCapability, linuxProfile);
+        WriteProfile(profileDirectory, linuxProfile, options, generatedProfiles, activeProfileIds);
         AddToolchainEdges(compatibility, referenceSetId, targetId, targetId.StartsWith("dotnet-core-", StringComparison.Ordinal) ? "legacy CoreCLR reference package is not installed in a worker image" : "runtime matrix candidate has not passed worker image preflight", IsVerified(linuxCapability));
         AddRuntimeEdge(compatibility, "dotnet-managed-pe-v1", linuxId, IsVerified(linuxCapability), "Linux CoreCLR candidate has not passed product-image preflight");
         AddPresetSet(presets, target, referenceSetId, linuxId, IsVerified(linuxCapability), targetId);
@@ -64,8 +64,9 @@ try
         var wineId = $"wine-{targetId}-linux-x64";
         var wineCapability = RequiredObject(target, "wineCapability");
         var winePromotion = LoadPromotionBinding(root, wineCapability, wineId);
-        AddRuntime(runtimes, target, wineId, targetId, "wine", wineCapability, "coreclr-wine", RuntimeOperationImplementations.LegacyJitInspector, winePromotion);
-        WriteProfile(profileDirectory, CreateCoreClrProfile(target, wineId, "wine", wineCapability, winePromotion), options, generatedProfiles, activeProfileIds);
+        var wineProfile = CreateCoreClrProfile(target, wineId, "wine", wineCapability, winePromotion);
+        AddRuntime(runtimes, target, wineId, targetId, "wine", wineCapability, wineProfile);
+        WriteProfile(profileDirectory, wineProfile, options, generatedProfiles, activeProfileIds);
         AddRuntimeEdge(compatibility, "dotnet-managed-pe-v1", wineId, IsVerified(wineCapability), "Wine CoreCLR candidate has not passed product-image preflight");
     }
     SetCoreClrReferenceSetAllowLists(toolchains, coreClrTargets);
@@ -76,8 +77,9 @@ try
     var monoReferenceSetId = RequiredString(mono, "referenceSetId");
     RemoveStaleMonoCandidates(runtimes, compatibility, presets, profileDirectory, monoId, options, activeProfileIds);
     var monoPromotion = LoadPromotionBinding(root, monoCapability, monoId);
-    AddRuntime(runtimes, mono, monoId, monoId, "mono", monoCapability, "mono", RuntimeOperationImplementations.TargetRuntimeRunner, monoPromotion);
-    WriteProfile(profileDirectory, CreateMonoProfile(mono, monoId, monoCapability, monoPromotion), options, generatedProfiles, activeProfileIds);
+    var monoProfile = CreateMonoProfile(mono, monoId, monoCapability, monoPromotion);
+    AddRuntime(runtimes, mono, monoId, monoId, "mono", monoCapability, monoProfile);
+    WriteProfile(profileDirectory, monoProfile, options, generatedProfiles, activeProfileIds);
     // Mono consumes the existing .NET Framework 4.8 reference set.  It is
     // intentionally not duplicated in the matrix entry, so fail closed if a
     // catalog refresh removes that shared reference set.
@@ -99,8 +101,9 @@ try
         var capability = RequiredObject(target, "capability");
         var runtimeId = $"wine-{targetId}-linux-x64";
         var promotion = LoadPromotionBinding(root, capability, runtimeId);
-        AddRuntime(runtimes, target, runtimeId, targetId, "framework", capability, "netfx-clr-wine", RuntimeOperationImplementations.TargetRuntimeRunner, promotion);
-        WriteProfile(profileDirectory, CreateFrameworkProfile(target, runtimeId, capability, promotion), options, generatedProfiles, activeProfileIds);
+        var profile = CreateFrameworkProfile(target, runtimeId, capability, promotion);
+        AddRuntime(runtimes, target, runtimeId, targetId, "framework", capability, profile);
+        WriteProfile(profileDirectory, profile, options, generatedProfiles, activeProfileIds);
         AddRuntimeEdge(compatibility, "dotnet-framework-managed-pe-v1", runtimeId, IsVerified(capability), "Framework Wine prefix is operator-supplied and has not passed product-image preflight");
         // Mixed-mode PE requires the separately audited CLR4/C++CLI 4.8
         // contract. Older framework prefixes are generated as managed-only
@@ -263,28 +266,16 @@ static void RequireExistingReferenceSet(JsonArray references, string referenceSe
     }
 }
 
-static void AddRuntime(JsonArray runtimes, JsonObject target, string runtimeId, string targetId, string platform, JsonObject capability, string family, string runImplementationId, PromotionBinding? promotion)
+static void AddRuntime(JsonArray runtimes, JsonObject target, string runtimeId, string targetId, string platform, JsonObject capability, JsonObject profile)
 {
-    var status = RequiredString(target, "supportStatus");
-    var version = target.ContainsKey("version") ? RequiredString(target, "version") : RequiredString(target, "resolvedVersion");
-    var effective = EffectiveCapabilities(capability, targetId, platform, runImplementationId);
+    var version = RequiredString(profile, "runtimeVersion");
+    var family = RequiredString(profile, "family");
     var verified = IsVerified(capability);
-    var payload = PlatformPayload(target, platform);
-    var hash = payload?["sha512"]?.GetValue<string>() ??
-        target["capability"]?["promotionState"]?.GetValue<string>() ?? "unverified";
-    var runtimeImageId = promotion?.ImageId ?? RuntimeImageReference(runtimeId);
-    var accepted = platform switch
-    {
-        "framework" when string.Equals(targetId, "netfx48", StringComparison.Ordinal) =>
-            new[] { "dotnet-framework-managed-pe-v1", "dotnet-framework-mixed-pe-v1" },
-        "framework" => new[] { "dotnet-framework-managed-pe-v1" },
-        "mono" => new[] { "dotnet-framework-managed-pe-v1" },
-        _ => new[] { "dotnet-managed-pe-v1" }
-    };
-    var acceptedFrameworks = AcceptedFrameworks(target, platform, version);
-    var acceptedRuntimeFamilies = AcceptedRuntimeFamilies(family);
-    var environment = platform == "mono" ? "mono" : platform == "linux" ? "coreclr" : "wine";
-    var isolation = platform is "linux" or "mono" ? "standard" : "wine";
+    var container = RequiredObject(profile, "container");
+    var operations = RequiredObject(profile, "operations");
+    var allowedSecurityPolicyIds = Strings(profile, "allowedSecurityPolicyIds");
+    if (allowedSecurityPolicyIds.Count != 1)
+        throw new InvalidDataException($"Runtime profile '{runtimeId}' must select exactly one Catalog security policy.");
     var runtime = new JsonObject
     {
         ["id"] = runtimeId,
@@ -293,54 +284,31 @@ static void AddRuntime(JsonArray runtimes, JsonObject target, string runtimeId, 
             platform == "mono" ? $"Mono {version} / Linux x64" : $".NET Framework {version} / Wine x64",
         ["family"] = family,
         ["resolvedVersion"] = version,
-        ["rid"] = "linux-x64",
-        ["architecture"] = "x64",
-        ["acceptedArtifactFormats"] = new JsonArray(accepted.Select(static value => JsonValue.Create(value)).ToArray()),
+        ["rid"] = RequiredString(profile, "rid"),
+        ["architecture"] = RequiredString(profile, "architecture"),
+        ["acceptedArtifactFormats"] = RequiredArray(profile, "acceptedArtifactFormats").DeepClone(),
         // A blocked matrix row is deliberately not selectable and therefore
         // exposes no Catalog capabilities.  Once verified, only capabilities
         // backed by the profile operation or an explicit instrumentation
         // evidence declaration are copied into the Catalog.
-        ["capabilities"] = verified ? new JsonArray(effective.Select(static value => JsonValue.Create(value)).ToArray()) : new JsonArray(),
-        ["runtimeImageId"] = runtimeImageId,
-        ["acceptedRuntimeFamilies"] = new JsonArray(acceptedRuntimeFamilies.Select(static value => JsonValue.Create(value)).ToArray()),
-        ["acceptedFrameworks"] = platform == "mono"
-            ? new JsonArray(new JsonObject { ["name"] = ".NETFramework", ["exactVersion"] = "4.8" })
-            : acceptedFrameworks,
-        ["containerIsolationKind"] = isolation,
-        ["containerEnvironmentKind"] = environment,
-        ["providedRuntimeFeatureTags"] = RuntimeFeatureTags(targetId, family),
-        ["providedMetadataFeatureTags"] = new JsonArray(),
+        ["capabilities"] = verified ? RequiredArray(profile, "capabilities").DeepClone() : new JsonArray(),
+        ["runtimeImageId"] = RequiredString(profile, "runtimeImageId"),
+        ["acceptedRuntimeFamilies"] = RequiredArray(profile, "acceptedRuntimeFamilies").DeepClone(),
+        ["acceptedFrameworks"] = RequiredArray(profile, "acceptedFrameworks").DeepClone(),
+        ["containerIsolationKind"] = RequiredString(container, "isolationKind"),
+        ["containerEnvironmentKind"] = RequiredString(container, "environmentKind"),
+        ["securityPolicyId"] = allowedSecurityPolicyIds[0],
+        ["providedRuntimeFeatureTags"] = RequiredArray(profile, "providedRuntimeFeatureTags").DeepClone(),
+        ["providedMetadataFeatureTags"] = RequiredArray(profile, "providedMetadataFeatureTags").DeepClone(),
         ["availability"] = Availability(verified, BlockReason(capability, targetId))
     };
-    // CoreCLR payloads have an upstream source/JIT commit that can be closed
-    // against the release lock.  Mono and Desktop CLR under Wine are
-    // operator-supplied runtime images instead; their identity is the
-    // immutable image digest and they must never expose a payload hash as a
-    // CoreCLR commit.
-    if (promotion is not null)
-    {
-        runtime["runtimeCommit"] = promotion.RuntimeCommit;
-        runtime["jitVersion"] = promotion.JitVersion;
-        runtime["jitCommit"] = promotion.JitCommit;
-    }
-    else if (!IsOperatorRuntimeFamily(family))
-    {
-        runtime["runtimeCommit"] = target["runtimeCommit"]?.GetValue<string>() ?? $"payload-sha512:{hash}";
-        runtime["jitVersion"] = version;
-        runtime["jitCommit"] = target["jitCommit"]?.GetValue<string>() ?? $"payload-sha512:{hash}";
-    }
-    if (effective.Contains("jit-asm", StringComparer.Ordinal))
-    {
-        var sourceMappingKind = promotion?.JitSourceMappingKind;
-        if (sourceMappingKind is null && platform == "linux")
-        {
-            sourceMappingKind = target["checkedJit"]?["sourceMappingKind"]?.GetValue<string>() ??
-                target["profilerProvider"]?["sourceMappingKind"]?.GetValue<string>();
-        }
-        runtime["jitSourceMappingKind"] = sourceMappingKind ?? "none";
-    }
+    foreach (var property in new[] { "runtimeCommit", "jitVersion", "jitCommit" })
+        if (profile[property] is { } value)
+            runtime[property] = value.DeepClone();
+    if (operations["jit"] is JsonObject jit)
+        runtime["jitSourceMappingKind"] = RequiredString(jit, "sourceMappingKind");
     ApplyLifecycle(runtime, target);
-    if (platform == "wine" && effective.Count == 0)
+    if (platform == "wine" && Strings(capability, "capabilities").Count == 0)
         runtime["visibility"] = "hidden";
     UpsertCandidate(runtimes, runtimeId, runtime);
 }
@@ -695,6 +663,7 @@ static JsonObject CreateCoreClrProfile(JsonObject target, string runtimeId, stri
         acceptedFrameworkVersion: version,
         acceptedFrameworkMinimumVersion: referenceVersion,
         acceptedRuntimeFamilies: AcceptedRuntimeFamilies(platform == "wine" ? "coreclr-wine" : "coreclr"),
+        providedMetadataFeatureTags: MetadataFeatureTags(capability),
         securityPolicyId: "runtime-job-default",
         promotion: promotion);
 }
@@ -757,7 +726,7 @@ static JsonObject CreateMonoProfile(JsonObject target, string runtimeId, JsonObj
         promotion: promotion);
 }
 
-static JsonObject ProfileBase(string id, JsonObject target, string family, string version, IEnumerable<string> formats, JsonObject operations, IReadOnlyList<string> declaredCapabilities, JsonObject container, JsonObject layout, string? acceptedFrameworkName = null, string? acceptedFrameworkVersion = null, string? acceptedFrameworkMinimumVersion = null, IReadOnlyList<string>? acceptedRuntimeFamilies = null, JsonArray? providedRuntimeFeatureTags = null, string securityPolicyId = "runtime-job-default", PromotionBinding? promotion = null)
+static JsonObject ProfileBase(string id, JsonObject target, string family, string version, IEnumerable<string> formats, JsonObject operations, IReadOnlyList<string> declaredCapabilities, JsonObject container, JsonObject layout, string? acceptedFrameworkName = null, string? acceptedFrameworkVersion = null, string? acceptedFrameworkMinimumVersion = null, IReadOnlyList<string>? acceptedRuntimeFamilies = null, JsonArray? providedRuntimeFeatureTags = null, JsonArray? providedMetadataFeatureTags = null, string securityPolicyId = "runtime-job-default", PromotionBinding? promotion = null)
 {
     var payload = PlatformPayload(target, string.Equals(family, "coreclr-wine", StringComparison.Ordinal) ? "wine" : "linux");
     var hash = payload?["sha512"]?.GetValue<string>() ?? target["capability"]?["promotionState"]?.GetValue<string>() ?? "unverified";
@@ -785,7 +754,7 @@ static JsonObject ProfileBase(string id, JsonObject target, string family, strin
         // only by EffectiveCapabilities after their explicit evidence gate.
         ["capabilities"] = new JsonArray(declaredCapabilities.Concat(operationNames(operations)).Distinct(StringComparer.Ordinal).Select(static value => JsonValue.Create(value)).ToArray()),
         ["providedRuntimeFeatureTags"] = providedRuntimeFeatureTags ?? RuntimeFeatureTags(id, family),
-        ["providedMetadataFeatureTags"] = new JsonArray(),
+        ["providedMetadataFeatureTags"] = providedMetadataFeatureTags ?? new JsonArray(),
         ["allowedSecurityPolicyIds"] = new JsonArray(securityPolicyId),
         ["container"] = container,
         ["operations"] = operations,
@@ -887,21 +856,7 @@ static JsonArray RuntimeFeatureTags(string targetId, string family) =>
         ? new JsonArray("runtime.netfx48-wine")
         : new JsonArray();
 
-static JsonArray AcceptedFrameworks(JsonObject target, string platform, string version)
-{
-    if (platform == "mono")
-    {
-        return new JsonArray(new JsonObject { ["name"] = ".NETFramework", ["exactVersion"] = "4.8" });
-    }
-
-    if (platform == "framework")
-    {
-        return new JsonArray(new JsonObject { ["name"] = ".NETFramework", ["exactVersion"] = version });
-    }
-
-    var referenceVersion = target["referencePackage"]?.AsObject()?["version"]?.GetValue<string>() ?? version;
-    return new JsonArray(AcceptedFramework("Microsoft.NETCore.App", referenceVersion, version));
-}
+static JsonArray MetadataFeatureTags(JsonObject capability) => capability["providedMetadataFeatureTags"] is null ? new JsonArray() : new JsonArray(Strings(capability, "providedMetadataFeatureTags").Select(static value => JsonValue.Create(value)).ToArray());
 
 static JsonObject AcceptedFramework(string name, string? minimumVersion, string? maximumVersion)
 {

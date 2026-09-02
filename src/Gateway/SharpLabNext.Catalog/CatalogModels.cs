@@ -28,6 +28,7 @@ public sealed record LanguageManifest
     public required string DefaultSource { get; init; }
     public required string DefaultToolchainId { get; init; }
     public required IReadOnlyList<string> Capabilities { get; init; }
+    public IReadOnlyList<string> UnsupportedOutputIds { get; init; } = [];
     public IReadOnlyList<string> LegacyAliases { get; init; } = [];
 }
 
@@ -36,6 +37,7 @@ public sealed record ToolchainManifest
     public required string Id { get; init; }
     public required string DisplayName { get; init; }
     public required string WorkerId { get; init; }
+    public string? IdentitySourceComponentId { get; init; }
     public required string ReleaseTrack { get; init; }
     public required string ResolvedVersion { get; init; }
     public required string DefaultReferenceSetId { get; init; }
@@ -86,6 +88,7 @@ public sealed record RuntimeManifest
     public string? ContainerIsolationKind { get; init; }
     public string? ContainerEnvironmentKind { get; init; }
     public string? JitSourceMappingKind { get; init; }
+    public required string SecurityPolicyId { get; init; }
     public IReadOnlyList<string> ProvidedRuntimeFeatureTags { get; init; } = [];
     public IReadOnlyList<string> ProvidedMetadataFeatureTags { get; init; } = [];
     public IReadOnlyList<string> LegacyAliases { get; init; } = [];
@@ -131,6 +134,7 @@ public sealed record OutputManifest
     public required string Renderer { get; init; }
     public required bool RequiresRuntime { get; init; }
     public required IReadOnlyList<string> RequiredCapabilities { get; init; }
+    public required IReadOnlyList<string> RequiredLanguageCapabilities { get; init; }
     public IReadOnlyList<string> AcceptedArtifactFormats { get; init; } = [];
     public string? OutputArtifactFormat { get; init; }
 }

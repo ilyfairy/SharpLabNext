@@ -10,6 +10,8 @@ namespace SharpLabNext.UnitTests;
 
 public sealed class ProfileCandidateDeploymentVerifierTests
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
     [Fact]
     public async Task VerifiesGatewayWorkerCompilerAndRuntimeIdentityClosure()
     {
@@ -20,7 +22,7 @@ public sealed class ProfileCandidateDeploymentVerifierTests
         var result = await verifier.VerifyAsync(fixture.Options, TestContext.Current.CancellationToken);
 
         Assert.Equal("candidate-test", result.ReleaseId);
-        Assert.Equal(14, result.WorkersVerified);
+        Assert.Equal(15, result.WorkersVerified);
         Assert.Equal(5, result.RuntimesVerified);
     }
 
@@ -36,6 +38,22 @@ public sealed class ProfileCandidateDeploymentVerifierTests
         var exception = await Assert.ThrowsAsync<ProfileUpdateValidationException>(() => verifier.VerifyAsync(fixture.Options, TestContext.Current.CancellationToken));
 
         Assert.Contains("missing", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task RejectsMissingSelectableWorkerEndpoint()
+    {
+        using var fixture = await CandidateFixture.CreateAsync(TestContext.Current.CancellationToken);
+        var endpoints = JsonSerializer.Deserialize<CandidateValidationEndpoints>(await File.ReadAllTextAsync(fixture.Options.EndpointsPath, TestContext.Current.CancellationToken), JsonOptions)!;
+        var services = endpoints.Services.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal);
+        services.Remove("artifacts-jsil");
+        await File.WriteAllTextAsync(fixture.Options.EndpointsPath, JsonSerializer.Serialize(endpoints with { Services = services }, JsonOptions), TestContext.Current.CancellationToken);
+        using var http = new HttpClient(fixture.CreateHandler()) { Timeout = Timeout.InfiniteTimeSpan };
+        var verifier = new ProfileCandidateDeploymentVerifier(http);
+
+        var exception = await Assert.ThrowsAsync<ProfileUpdateValidationException>(() => verifier.VerifyAsync(fixture.Options, TestContext.Current.CancellationToken));
+
+        Assert.Contains("do not contain a service", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
@@ -111,6 +129,19 @@ public sealed class ProfileCandidateDeploymentVerifierTests
         Assert.Contains("identity mismatch", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task RejectsRuntimeSecurityPolicyMismatch()
+    {
+        using var fixture = await CandidateFixture.CreateAsync(TestContext.Current.CancellationToken);
+        var responses = fixture.CreateResponses();
+        responses[fixture.RuntimeStatusUri] = responses[fixture.RuntimeStatusUri].Replace("\"AllowedSecurityPolicyIds\":[\"runtime-job-default\"]", "\"AllowedSecurityPolicyIds\":[\"wrong-policy\"]", StringComparison.Ordinal);
+        using var http = new HttpClient(fixture.CreateHandler(responses)) { Timeout = Timeout.InfiniteTimeSpan };
+
+        var exception = await Assert.ThrowsAsync<ProfileUpdateValidationException>(() => new ProfileCandidateDeploymentVerifier(http).VerifyAsync(fixture.Options, TestContext.Current.CancellationToken));
+
+        Assert.Contains("does not allow Catalog security policy", exception.Message, StringComparison.Ordinal);
+    }
+
     private static string ImmutableImageId(string id) =>
         $"sha256:{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))}";
 
@@ -135,6 +166,7 @@ public sealed class ProfileCandidateDeploymentVerifierTests
             "worker-minilang",
             "worker-artifacts-default",
             "worker-artifacts-const-generics",
+            "worker-artifacts-jsil",
             "worker-artifacts-il-assembler",
             "dotnet-10-linux-x64",
             "dotnet-11-preview-linux-x64",
@@ -167,6 +199,9 @@ public sealed class ProfileCandidateDeploymentVerifierTests
             var root = Path.Combine(Path.GetTempPath(), $"SharpLabNext.CandidateVerifier.{Guid.NewGuid():N}");
             Directory.CreateDirectory(root);
             var repositoryRoot = FindRepositoryRoot();
+            var deploymentDirectory = Path.Combine(root, "deploy");
+            Directory.CreateDirectory(deploymentDirectory);
+            File.Copy(Path.Combine(repositoryRoot, "deploy", "images.json"), Path.Combine(deploymentDirectory, "images.json"));
             var runtimeDirectory = Path.Combine(root, "profiles", "runtimes");
             Directory.CreateDirectory(runtimeDirectory);
             File.Copy(Path.Combine(repositoryRoot, "profiles", "runtimes", "const-generics-linux-x64.json"), Path.Combine(runtimeDirectory, "const-generics-linux-x64.json"));
@@ -176,7 +211,7 @@ public sealed class ProfileCandidateDeploymentVerifierTests
             const string candidateDigest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
             var material = await CandidateReleaseMaterializer.WriteAsync(root, template, releaseLock, candidateDigest, cancellationToken);
             var catalog = await CatalogLoader.LoadCatalogAsync(material.CatalogPath, cancellationToken);
-            var endpoints = CandidateReleaseMaterializer.CreateValidationEndpoints(candidateDigest);
+            var endpoints = JsonSerializer.Deserialize<CandidateValidationEndpoints>(await File.ReadAllTextAsync(material.ValidationEndpointsPath, cancellationToken), JsonOptions) ?? throw new InvalidOperationException("Candidate endpoints were not generated.");
             var imageIds = BundleImageIds.ToDictionary(static id => id, ImmutableImageId, StringComparer.Ordinal);
             var bundlePath = Path.Combine(root, "bundle.json");
             await File.WriteAllTextAsync(
@@ -206,6 +241,7 @@ public sealed class ProfileCandidateDeploymentVerifierTests
                 {
                     LockPath = material.LockPath,
                     CatalogPath = material.CatalogPath,
+                    DeploymentImagesPath = Path.Combine(root, "deploy", "images.json"),
                     EndpointsPath = material.ValidationEndpointsPath,
                     BundlePath = bundlePath,
                     Timeout = TimeSpan.FromSeconds(2)
@@ -292,6 +328,7 @@ public sealed class ProfileCandidateDeploymentVerifierTests
                     ServiceKind.ArtifactWorker,
                     WorkerKind.ArtifactProcessor)),
                 [WorkerUri("artifacts-const-generics")] = Serialize(Worker("artifacts-const-generics", "worker-artifacts-const-generics", new Dictionary<string, string>(), ServiceKind.ArtifactWorker, WorkerKind.ArtifactProcessor)),
+                [WorkerUri("artifacts-jsil")] = Serialize(Worker("artifacts-jsil", "worker-artifacts-jsil", new Dictionary<string, string>(), ServiceKind.ArtifactWorker, WorkerKind.ArtifactProcessor)),
                 [WorkerUri("il-assembler")] = Serialize(Worker("il-assembler", "worker-artifacts-il-assembler", new Dictionary<string, string>(), ServiceKind.ArtifactWorker, WorkerKind.ArtifactProcessor))
             };
             var runtimeProfiles = catalog.Runtimes.Where(static runtime => runtime.Availability.IsSelectable).Select(runtime =>
@@ -312,6 +349,7 @@ public sealed class ProfileCandidateDeploymentVerifierTests
                         image = images[runtime.Id],
                         runtime.Rid,
                         runtime.Architecture,
+                        allowedSecurityPolicyIds = new[] { runtime.SecurityPolicyId },
                         capabilities = runtime.Capabilities
                     };
                 }).ToArray();
@@ -342,7 +380,7 @@ public sealed class ProfileCandidateDeploymentVerifierTests
                 ProtocolVersion.WorkerV1,
                 [ProtocolVersion.WorkerV1],
                 [],
-                [profileId],
+                profileId == "gsharp-stable" ? ["gsharp-stable", "gsharp-legacy-0.3.8"] : [profileId],
                 DateTimeOffset.UnixEpoch,
                 identity,
                 serviceKind == ServiceKind.ToolchainWorker
@@ -484,6 +522,21 @@ public sealed class ProfileCandidateDeploymentVerifierTests
                     Kind = "artifact-processor",
                     ResolvedVersion = "ilspy/10.1.0.8386+ilverify/10.0.9"
                 },
+                ["artifacts-jsil"] = new()
+                {
+                    Kind = "artifact-processor",
+                    ResolvedVersion = "0.8.2+mono.6.12.0.182"
+                },
+                ["il-assembler"] = new()
+                {
+                    Kind = "artifact-processor",
+                    ResolvedVersion = "0.1.0"
+                },
+                ["jsil-source"] = Source("0.8.2"),
+                ["jsil-meta-source"] = Source("b185a3d1a30e"),
+                ["jsil-ilspy-source"] = Source("2a9fb7086631"),
+                ["jsil-nrefactory-source"] = Source("a2b55de351be"),
+                ["jsil-cecil-source"] = Source("53df0bc39e48"),
                 ["artifacts-const-generics"] = new()
                 {
                     Kind = "artifact-processor",
@@ -498,6 +551,7 @@ public sealed class ProfileCandidateDeploymentVerifierTests
                     Digest = $"sha256:{new string('e', 64)}",
                     SourceUri = $"https://example.test/ilspy/{new string('d', 40)}.tar.gz"
                 },
+                ["const-generics-roslyn-source"] = Source("bcd209abd947ac1bc71ef1ee29bd8a02d8e78ffc"),
                 ["const-generics-runtime-source"] = new()
                 {
                     Kind = "source",
@@ -546,7 +600,10 @@ public sealed class ProfileCandidateDeploymentVerifierTests
                     Digest = "sha256:00f0f9fcfc083e931004ceaa914633990ad7e389ce8d21012b97af5844f501b4",
                     SourceUri = "https://example.test/runtime/const-generics-source.tar.gz"
                 },
-                ["netfx48-ref"] = OperatorImageComponent("reference-set", "4.8")
+                ["netfx48-ref"] = OperatorImageComponent("reference-set", "4.8"),
+                ["ilsense"] = Dependency("0.1.0"),
+                ["ilsense-source"] = Source("0.1.0"),
+                ["msvc-wine-source"] = Source("514f8ea34842cd6d831804d0e9658d3a32870ae1")
             }
         };
 
@@ -582,6 +639,17 @@ public sealed class ProfileCandidateDeploymentVerifierTests
             PackageContentHash = $"sha512-{package}-{version}",
             Sha512 = new string('d', 128)
         };
+
+        private static LockedComponent Source(string version) => new()
+        {
+            Kind = "source",
+            ResolvedVersion = version,
+            Commit = new string('a', 40),
+            Digest = $"sha256:{new string('b', 64)}",
+            SourceUri = $"https://example.test/source/{version}.tar.gz"
+        };
+
+        private static LockedComponent Dependency(string version) => Source(version) with { Kind = "runtime-dependency" };
 
         private static LockedComponent FrameworkPackage(string targetFramework) => Package("reference-set", "1.0.3", $"Microsoft.NETFramework.ReferenceAssemblies.{targetFramework}");
 
@@ -634,6 +702,7 @@ public sealed class ProfileCandidateDeploymentVerifierTests
         private static string Serialize<T>(T value) => JsonSerializer.Serialize(value, WireJsonOptions);
 
         private static Uri Endpoint(string baseAddress, string path) => new(new Uri(baseAddress), path);
+        private static Uri Endpoint(string baseAddress) => new(baseAddress);
 
         private static string FindRepositoryRoot()
         {

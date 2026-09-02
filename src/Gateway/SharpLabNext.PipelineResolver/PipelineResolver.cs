@@ -19,10 +19,11 @@ public static class PipelineResolver
         var toolchain = ResolveToolchain(catalog, language, request.ToolchainId, changes);
         var referenceSet = ResolveReferenceSet(catalog, toolchain, request.ReferenceSetId, changes);
         var output = FindRequired(catalog.Outputs, request.OutputId, static item => item.Id, SelectionField.Output);
+        EnsureLanguageOutputSupported(language, output);
         var route = ResolveArtifactRoute(catalog, toolchain, referenceSet, output, request.RuntimeId, changes);
         var processor = route.OutputProcessor;
         var runtime = route.Runtime;
-        EnsureOutputSupported(language, toolchain, processor, output, route);
+        EnsureOutputSupported(language, toolchain, processor, runtime, output, route);
 
         AddAvailabilityChange(SelectionField.Toolchain, toolchain.Id, toolchain.Availability, changes);
         AddAvailabilityChange(SelectionField.ReferenceSet, referenceSet.Id, referenceSet.Availability, changes);
@@ -47,18 +48,7 @@ public static class PipelineResolver
         return new ResolveSelectionResponse(effectiveSelection, changes, capabilities, resolutionId, plan, now.AddHours(1));
     }
 
-    private static string SecurityPolicyId(OutputManifest output, RuntimeManifest? runtime)
-    {
-        if (!output.RequiresRuntime)
-            return "compiler-default";
-        if (runtime is not null && string.Equals(runtime.Id, "wine-jsharp20-linux-x64", StringComparison.Ordinal))
-        {
-            return "runtime-job-wine-jsharp20";
-        }
-        return runtime is not null &&
-               string.Equals(runtime.Family, "netfx-clr-wine", StringComparison.Ordinal)
-            ? "runtime-job-wine-netfx" : "runtime-job-default";
-    }
+    private static string SecurityPolicyId(OutputManifest output, RuntimeManifest? runtime) => !output.RequiresRuntime ? "compiler-default" : runtime?.SecurityPolicyId ?? throw new InvalidOperationException($"Output '{output.Id}' requires a runtime security policy.");
 
     private static ToolchainManifest ResolveToolchain(CatalogDocument catalog, LanguageManifest language, string? requestedId, List<SelectionChange> changes)
     {
@@ -201,9 +191,6 @@ public static class PipelineResolver
                 {
                     continue;
                 }
-                if (!IsRuntimeCompatible(catalog, toolchain, referenceSet, output, targetFormat, runtime))
-                    continue;
-
                 ArtifactProcessorManifest? processor = null;
                 if (NeedsArtifactProcessor(catalog, output))
                 {
@@ -211,6 +198,9 @@ public static class PipelineResolver
                     if (processor is null)
                         continue;
                 }
+
+                if (!IsRuntimeCompatible(catalog, toolchain, referenceSet, output, targetFormat, runtime, processor))
+                    continue;
 
                 var conversion = FindConversionRoute(catalog, toolchain.ProducesArtifactFormats, [targetFormat], requiredTags);
                 if (conversion is null)
@@ -283,7 +273,7 @@ public static class PipelineResolver
     private static string[] RequiredMetadataTags(ToolchainManifest toolchain, ReferenceSetManifest referenceSet) =>
         toolchain.MetadataFeatureTags.Concat(referenceSet.MetadataFeatureTags).Distinct(StringComparer.Ordinal).ToArray();
 
-    private static bool IsRuntimeCompatible(CatalogDocument catalog, ToolchainManifest toolchain, ReferenceSetManifest referenceSet, OutputManifest output, string artifactFormat, RuntimeManifest runtime)
+    private static bool IsRuntimeCompatible(CatalogDocument catalog, ToolchainManifest toolchain, ReferenceSetManifest referenceSet, OutputManifest output, string artifactFormat, RuntimeManifest runtime, ArtifactProcessorManifest? processor)
     {
         if (!runtime.Availability.IsSelectable)
             return false;
@@ -296,7 +286,7 @@ public static class PipelineResolver
                ContainsAll(runtime.ProvidedMetadataFeatureTags, toolchain.MetadataFeatureTags) &&
                ContainsAll(runtime.ProvidedRuntimeFeatureTags, referenceSet.RequiredRuntimeFeatureTags) &&
                ContainsAll(runtime.ProvidedMetadataFeatureTags, referenceSet.MetadataFeatureTags) &&
-               output.RequiredCapabilities.Where(IsRuntimeCapability).All(capability => runtime.Capabilities.Contains(capability, StringComparer.Ordinal));
+               RuntimeCapabilities(output, toolchain, processor, artifactFormat).All(capability => runtime.Capabilities.Contains(capability, StringComparer.Ordinal));
     }
 
     private static bool HasCompatibleRuntimeContract(ReferenceSetManifest referenceSet, RuntimeManifest runtime)
@@ -490,21 +480,21 @@ public static class PipelineResolver
 
     private readonly record struct ReferenceFramework(string Name, int[] Version);
 
-    private static void EnsureOutputSupported(LanguageManifest language, ToolchainManifest toolchain, ArtifactProcessorManifest? processor, OutputManifest output, ArtifactRoute route)
+    private static void EnsureOutputSupported(LanguageManifest language, ToolchainManifest toolchain, ArtifactProcessorManifest? processor, RuntimeManifest? runtime, OutputManifest output, ArtifactRoute route)
     {
-        foreach (var capability in output.RequiredCapabilities)
-        {
-            if (capability == "explain" && (!language.Capabilities.Contains(capability, StringComparer.Ordinal) || !toolchain.Capabilities.Contains(capability, StringComparer.Ordinal)))
-            {
-                throw SelectionResolutionException.Incompatible(SelectionField.Output, output.Id, $"Language '{language.Id}' and toolchain '{toolchain.Id}' do not jointly provide capability '{capability}'.");
-            }
-            if (language.Capabilities.Contains(capability, StringComparer.Ordinal) || toolchain.Capabilities.Contains(capability, StringComparer.Ordinal) || processor?.Capabilities.Contains(capability, StringComparer.Ordinal) == true || (capability == "managed-pe" && string.Equals(route.FinalFormat, "dotnet-managed-pe-v1", StringComparison.Ordinal)) || capability is "run" or "jit-asm")
-            {
-                continue;
-            }
+        EnsureLanguageOutputSupported(language, output);
+        var missingLanguageCapabilities = output.RequiredLanguageCapabilities.Where(capability => !language.Capabilities.Contains(capability, StringComparer.Ordinal)).ToArray();
+        if (missingLanguageCapabilities.Length > 0)
+            throw SelectionResolutionException.Incompatible(SelectionField.Output, output.Id, $"Language '{language.Id}' does not provide required capabilities: {string.Join(", ", missingLanguageCapabilities)}.");
+        var missing = RuntimeCapabilities(output, toolchain, processor, route.FinalFormat).Where(capability => runtime?.Capabilities.Contains(capability, StringComparer.Ordinal) != true).ToArray();
+        if (missing.Length > 0)
+            throw SelectionResolutionException.Incompatible(SelectionField.Output, output.Id, $"No selected component provides required capabilities: {string.Join(", ", missing)}.");
+    }
 
-            throw SelectionResolutionException.Incompatible(SelectionField.Output, output.Id, $"Toolchain '{toolchain.Id}' does not provide capability '{capability}'.");
-        }
+    private static void EnsureLanguageOutputSupported(LanguageManifest language, OutputManifest output)
+    {
+        if (language.UnsupportedOutputIds.Contains(output.Id, StringComparer.Ordinal))
+            throw SelectionResolutionException.Incompatible(SelectionField.Output, output.Id, $"Language '{language.Id}' does not support output '{output.Id}'.");
     }
 
     private static List<PipelineStageDescriptor> BuildStages(ToolchainManifest toolchain, OutputManifest output, ArtifactRoute route)
@@ -566,14 +556,10 @@ public static class PipelineResolver
 
     private static bool CanOfferOutput(CatalogDocument catalog, LanguageManifest language, ToolchainManifest toolchain, ReferenceSetManifest referenceSet, OutputManifest output)
     {
-        if (output.RequiredCapabilities.Contains("explain", StringComparer.Ordinal) && (!language.Capabilities.Contains("explain", StringComparer.Ordinal) || !toolchain.Capabilities.Contains("explain", StringComparer.Ordinal)))
-        {
-            return false;
-        }
         try
         {
             var route = ResolveArtifactRoute(catalog, toolchain, referenceSet, output, null, []);
-            EnsureOutputSupported(language, toolchain, route.OutputProcessor, output, route);
+            EnsureOutputSupported(language, toolchain, route.OutputProcessor, route.Runtime, output, route);
             return true;
         }
         catch (SelectionResolutionException)
@@ -612,8 +598,7 @@ public static class PipelineResolver
     private static bool NeedsArtifactProcessor(CatalogDocument catalog, OutputManifest output) =>
         catalog.ArtifactProcessors.Any(processor => processor.Capabilities.Contains(output.Id, StringComparer.Ordinal));
 
-    private static bool IsRuntimeCapability(string capability) =>
-        capability is "run" or "jit-asm" or "execution-flow" or "inspection";
+    private static IEnumerable<string> RuntimeCapabilities(OutputManifest output, ToolchainManifest toolchain, ArtifactProcessorManifest? processor, string artifactFormat) => output.RequiredCapabilities.Where(capability => !toolchain.Capabilities.Contains(capability, StringComparer.Ordinal) && processor?.Capabilities.Contains(capability, StringComparer.Ordinal) != true && !(capability == "managed-pe" && artifactFormat == "dotnet-managed-pe-v1"));
 
     private static string? OutputFormat(OutputManifest output) => output.OutputArtifactFormat ?? output.Id switch
     {

@@ -20,6 +20,7 @@ function outputManifest(id: string, displayName: string, renderer: string): Outp
     renderer,
     requiresRuntime: id === 'run' || id === 'jit-asm',
     requiredCapabilities: [],
+    requiredLanguageCapabilities: [],
     acceptedArtifactFormats: [],
   }
 }

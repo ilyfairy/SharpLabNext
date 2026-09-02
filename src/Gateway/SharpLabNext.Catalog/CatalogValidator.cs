@@ -37,6 +37,18 @@ public static class CatalogValidator
             {
                 errors.Add($"Language '{language.Id}' references missing default toolchain '{language.DefaultToolchainId}'.");
             }
+
+            var unsupportedOutputs = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var outputId in language.UnsupportedOutputIds)
+            {
+                if (!unsupportedOutputs.Add(outputId))
+                {
+                    errors.Add($"Language '{language.Id}' has duplicate unsupported output id '{outputId}'.");
+                    continue;
+                }
+
+                RequireReference(outputId, outputs, $"Language '{language.Id}' unsupported output", errors);
+            }
         }
 
         foreach (var toolchain in catalog.Toolchains)
@@ -65,6 +77,7 @@ public static class CatalogValidator
 
         foreach (var runtime in catalog.Runtimes)
         {
+            Require(runtime.SecurityPolicyId, $"Runtime '{runtime.Id}' security policy", errors);
             ValidateLifecycle(runtime.SupportStatus, runtime.Visibility, $"Runtime '{runtime.Id}'", errors);
         }
 
@@ -86,6 +99,12 @@ public static class CatalogValidator
                     errors.Add($"Artifact processor '{processor.Id}' transformation '{transformation.Id}' does not declare output format '{transformation.OutputArtifactFormat}' in producesArtifactFormats.");
                 }
             }
+        }
+
+        foreach (var output in catalog.Outputs)
+        {
+            ValidateUniqueIds(output.RequiredCapabilities, $"Output '{output.Id}' required capability", errors);
+            ValidateUniqueIds(output.RequiredLanguageCapabilities, $"Output '{output.Id}' required language capability", errors);
         }
 
         foreach (var preset in catalog.Presets)
@@ -175,6 +194,22 @@ public static class CatalogValidator
         if (string.IsNullOrWhiteSpace(value))
         {
             errors.Add($"Catalog {description} is required.");
+        }
+    }
+
+    private static void ValidateUniqueIds(IEnumerable<string> values, string description, List<string> errors)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var value in values)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                errors.Add($"{description} cannot be empty.");
+            }
+            else if (!seen.Add(value))
+            {
+                errors.Add($"{description} '{value}' is duplicated.");
+            }
         }
     }
 }

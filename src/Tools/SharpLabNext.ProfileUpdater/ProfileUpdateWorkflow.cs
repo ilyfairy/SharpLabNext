@@ -334,7 +334,7 @@ public sealed class ProfileUpdateWorkflow
         var bundlePath = Path.Combine(bundleRoot, "bundle.json");
         var performanceReportPath = Path.Combine(candidateArtifacts, $"performance-report-{validationNumber}.json");
         var projectName = $"sln-profile-{DigestHex(candidate.Digest)[..12]}-{validationNumber}";
-        var endpoints = CandidateReleaseMaterializer.CreateValidationEndpoints(candidate.Digest);
+        var endpoints = CandidateReleaseMaterializer.CreateValidationEndpoints(candidate.Digest, candidate.Catalog, Path.Combine(candidate.WorkspaceRoot, "deploy", "images.json"));
         var gatewayPort = new Uri(endpoints.Gateway).Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var composeEnvironment = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -392,6 +392,7 @@ public sealed class ProfileUpdateWorkflow
                 "run", "eng/tools/verify-profile-candidate.cs", "--",
                 "--lock", candidate.Material.LockPath,
                 "--catalog", candidate.Material.CatalogPath,
+                "--deployment-images", Path.Combine(candidate.WorkspaceRoot, "deploy", "images.json"),
                 "--endpoints", candidate.Material.ValidationEndpointsPath,
                 "--bundle", bundlePath
             ],
@@ -481,7 +482,7 @@ public sealed class ProfileUpdateWorkflow
             throw new ProfileUpdateValidationException($"Candidate source digest '{receipt.SourceDigest}' does not match active lock digest '{activeDigest}'.");
         }
 
-        return new CandidateContext(document, actualDigest, canonicalPath, receipt, workspaceRoot, material);
+        return new CandidateContext(document, actualDigest, canonicalPath, receipt, workspaceRoot, material, candidateCatalog);
     }
 
     private static void RequireMatchingRuntimeProfileSet(IReadOnlyList<CandidateRuntimeProfileMaterial> active, IReadOnlyList<CandidateRuntimeProfileMaterial> candidate)
@@ -862,7 +863,7 @@ public sealed class ProfileUpdateWorkflow
 
     private static string Limit(string value) => value.Length <= 4096 ? value : value[..4096];
 
-    private sealed record CandidateContext(ReleaseLockDocument Document, string Digest, string Path, ProfileUpdateReceipt Receipt, string WorkspaceRoot, CandidateReleaseMaterial Material);
+    private sealed record CandidateContext(ReleaseLockDocument Document, string Digest, string Path, ProfileUpdateReceipt Receipt, string WorkspaceRoot, CandidateReleaseMaterial Material, CatalogDocument Catalog);
 
     private sealed record LockContext(ReleaseLockDocument Document, string Digest, byte[] Bytes);
 }

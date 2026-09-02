@@ -30,6 +30,7 @@ builder.Configuration.GetSection(RuntimeSupervisorProfileOverlayOptions.SectionN
 var runtimePromotionPreflight = RuntimePromotionPreflightOptions.Load(builder.Configuration);
 builder.Services.AddOptions<RuntimeSupervisorOptions>().Bind(builder.Configuration.GetSection(RuntimeSupervisorOptions.SectionName)).PostConfigure(options =>
     {
+        options.LoadProfilesFromDirectory();
         runtimeProfileOverlay.ApplyTo(options);
         runtimePromotionPreflight.ApplyTo(options);
     })

@@ -144,13 +144,13 @@ public sealed class ConstGenericsRuntimeTests
         Assert.Contains($"RoslynWorker__WorkerImageId: {RoslynImageTag}", localCompose, StringComparison.Ordinal);
         Assert.Contains($"Services__ArtifactWorkers__artifacts-const-generics__ExpectedWorkerImageId: {ArtifactWorkerImageTag}", localCompose, StringComparison.Ordinal);
         Assert.Contains($"ConstGenericsArtifactWorker__WorkerImageId: {ArtifactWorkerImageTag}", localCompose, StringComparison.Ordinal);
-        Assert.Contains($"RuntimeSupervisor__Profiles__2__RuntimeImageId: ${{SHARPLABNEXT_CONST_GENERICS_RUNTIME_IMAGE_ID:-{RuntimeImageTag}}}", localCompose, StringComparison.Ordinal);
+        Assert.Contains("RuntimeSupervisor__ProfilesDirectory: /runtime-profiles", localCompose, StringComparison.Ordinal);
 
         Assert.Contains("Services__LanguageWorkers__roslyn-const-generics__ExpectedWorkerImageId: ${SHARPLABNEXT_ROSLYN_CONST_GENERICS_IMAGE_ID:-bundle-overlay-required}", productionCompose, StringComparison.Ordinal);
         Assert.Contains("RoslynWorker__WorkerImageId: ${SHARPLABNEXT_ROSLYN_CONST_GENERICS_IMAGE_ID:-unverified}", productionCompose, StringComparison.Ordinal);
         Assert.Contains("Services__ArtifactWorkers__artifacts-const-generics__ExpectedWorkerImageId: ${SHARPLABNEXT_ARTIFACTS_CONST_GENERICS_IMAGE_ID:-bundle-overlay-required}", productionCompose, StringComparison.Ordinal);
         Assert.Contains("ConstGenericsArtifactWorker__WorkerImageId: ${SHARPLABNEXT_ARTIFACTS_CONST_GENERICS_IMAGE_ID:-unverified}", productionCompose, StringComparison.Ordinal);
-        Assert.Contains("RuntimeSupervisor__Profiles__2__RuntimeImageId: ${SHARPLABNEXT_CONST_GENERICS_RUNTIME_IMAGE_ID:-unverified}", productionCompose, StringComparison.Ordinal);
+        Assert.Contains("RuntimeSupervisor__ProfilesDirectory: /runtime-profiles", productionCompose, StringComparison.Ordinal);
 
         Assert.All(ConstGenericsIdentityLines(localCompose), AssertNoSha256Identity);
         Assert.All(ConstGenericsIdentityLines(productionCompose), AssertNoSha256Identity);
@@ -363,7 +363,6 @@ public sealed class ConstGenericsRuntimeTests
         compose.ReplaceLineEndings("\n").Split('\n').Where(static line =>
                 line.Contains("roslyn-const-generics__ExpectedWorkerImageId", StringComparison.Ordinal) ||
                 line.Contains("artifacts-const-generics__ExpectedWorkerImageId", StringComparison.Ordinal) ||
-                line.Contains("RuntimeSupervisor__Profiles__2__RuntimeImageId", StringComparison.Ordinal) ||
                 line.Contains("RoslynWorker__WorkerImageId", StringComparison.Ordinal) &&
                 line.Contains("ROSLYN_CONST_GENERICS", StringComparison.Ordinal) ||
                 line.Contains("ConstGenericsArtifactWorker__WorkerImageId", StringComparison.Ordinal));

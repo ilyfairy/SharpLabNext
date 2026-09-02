@@ -246,6 +246,7 @@
       "id": "roslyn-stable-netfx48",
       "displayName": "Roslyn Stable 5.6.0 / .NET Framework",
       "workerId": "roslyn-stable-netfx48",
+      "identitySourceComponentId": "roslyn-stable",
       "releaseTrack": "stable",
       "resolvedVersion": "5.6.0",
       "defaultReferenceSetId": "netfx48-managed-ref",
@@ -1101,6 +1102,7 @@
   "runtimes": [
     {
       "id": "dotnet-10-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 10.0.10 / Linux x64",
       "family": "coreclr",
       "resolvedVersion": "10.0.10",
@@ -1143,6 +1145,7 @@
     },
     {
       "id": "dotnet-11-preview-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 11.0.0-preview.6.26359.118 / Linux x64",
       "family": "coreclr",
       "resolvedVersion": "11.0.0-preview.6.26359.118",
@@ -1184,6 +1187,7 @@
     },
     {
       "id": "const-generics-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": "Const Generics Runtime",
       "family": "coreclr-const-generics",
       "resolvedVersion": "9.0.0-constgenerics.1.23470.1",
@@ -1215,6 +1219,7 @@
       "id": "wine-netfx48-linux-x64",
       "displayName": ".NET Framework 4.8 / Wine x64",
       "family": "netfx-clr-wine",
+      "securityPolicyId": "runtime-job-wine-netfx",
       "resolvedVersion": "4.8",
       "rid": "linux-x64",
       "architecture": "x64",
@@ -1256,6 +1261,7 @@
       "id": "wine-jsharp20-linux-x64",
       "displayName": "Visual J# 2.0 / CLR 2.0 / Wine 9.0",
       "family": "netfx-clr-wine",
+      "securityPolicyId": "runtime-job-wine-jsharp20",
       "resolvedVersion": "wine-9.0+clr2+jsharp-2.0.50727.937",
       "rid": "linux-x64",
       "architecture": "x64",
@@ -1285,6 +1291,7 @@
     },
     {
       "id": "dotnet-core-2.0-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 2.0.9 / Linux x64",
       "family": "coreclr",
       "resolvedVersion": "2.0.9",
@@ -1323,6 +1330,7 @@
     },
     {
       "id": "wine-dotnet-core-2.0-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 2.0.9 / Wine x64",
       "family": "coreclr-wine",
       "resolvedVersion": "2.0.9",
@@ -1361,6 +1369,7 @@
     },
     {
       "id": "dotnet-core-2.1-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 2.1.30 / Linux x64",
       "family": "coreclr",
       "resolvedVersion": "2.1.30",
@@ -1399,6 +1408,7 @@
     },
     {
       "id": "wine-dotnet-core-2.1-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 2.1.30 / Wine x64",
       "family": "coreclr-wine",
       "resolvedVersion": "2.1.30",
@@ -1437,6 +1447,7 @@
     },
     {
       "id": "dotnet-core-2.2-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 2.2.8 / Linux x64",
       "family": "coreclr",
       "resolvedVersion": "2.2.8",
@@ -1475,6 +1486,7 @@
     },
     {
       "id": "wine-dotnet-core-2.2-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 2.2.8 / Wine x64",
       "family": "coreclr-wine",
       "resolvedVersion": "2.2.8",
@@ -1513,6 +1525,7 @@
     },
     {
       "id": "dotnet-core-3.0-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 3.0.3 / Linux x64",
       "family": "coreclr",
       "resolvedVersion": "3.0.3",
@@ -1552,6 +1565,7 @@
     },
     {
       "id": "wine-dotnet-core-3.0-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 3.0.3 / Wine x64",
       "family": "coreclr-wine",
       "resolvedVersion": "3.0.3",
@@ -1591,6 +1605,7 @@
     },
     {
       "id": "dotnet-core-3.1-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 3.1.32 / Linux x64",
       "family": "coreclr",
       "resolvedVersion": "3.1.32",
@@ -1630,6 +1645,7 @@
     },
     {
       "id": "wine-dotnet-core-3.1-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 3.1.32 / Wine x64",
       "family": "coreclr-wine",
       "resolvedVersion": "3.1.32",
@@ -1669,6 +1685,7 @@
     },
     {
       "id": "dotnet-5-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 5.0.17 / Linux x64",
       "family": "coreclr",
       "resolvedVersion": "5.0.17",
@@ -1708,6 +1725,7 @@
     },
     {
       "id": "wine-dotnet-5-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 5.0.17 / Wine x64",
       "family": "coreclr-wine",
       "resolvedVersion": "5.0.17",
@@ -1748,6 +1766,7 @@
     },
     {
       "id": "dotnet-6-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 6.0.36 / Linux x64",
       "family": "coreclr",
       "resolvedVersion": "6.0.36",
@@ -1788,6 +1807,7 @@
     },
     {
       "id": "wine-dotnet-6-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 6.0.36 / Wine x64",
       "family": "coreclr-wine",
       "resolvedVersion": "6.0.36",
@@ -1827,6 +1847,7 @@
     },
     {
       "id": "dotnet-7-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 7.0.20 / Linux x64",
       "family": "coreclr",
       "resolvedVersion": "7.0.20",
@@ -1867,6 +1888,7 @@
     },
     {
       "id": "wine-dotnet-7-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 7.0.20 / Wine x64",
       "family": "coreclr-wine",
       "resolvedVersion": "7.0.20",
@@ -1908,6 +1930,7 @@
     },
     {
       "id": "dotnet-8-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 8.0.29 / Linux x64",
       "family": "coreclr",
       "resolvedVersion": "8.0.29",
@@ -1948,6 +1971,7 @@
     },
     {
       "id": "wine-dotnet-8-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 8.0.29 / Wine x64",
       "family": "coreclr-wine",
       "resolvedVersion": "8.0.29",
@@ -1989,6 +2013,7 @@
     },
     {
       "id": "dotnet-9-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 9.0.18 / Linux x64",
       "family": "coreclr",
       "resolvedVersion": "9.0.18",
@@ -2029,6 +2054,7 @@
     },
     {
       "id": "wine-dotnet-9-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 9.0.18 / Wine x64",
       "family": "coreclr-wine",
       "resolvedVersion": "9.0.18",
@@ -2070,6 +2096,7 @@
     },
     {
       "id": "wine-dotnet-10-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 10.0.10 / Wine x64",
       "family": "coreclr-wine",
       "resolvedVersion": "10.0.10",
@@ -2111,6 +2138,7 @@
     },
     {
       "id": "wine-dotnet-11-preview-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": ".NET 11.0.0-preview.6.26359.118 / Wine x64",
       "family": "coreclr-wine",
       "resolvedVersion": "11.0.0-preview.6.26359.118",
@@ -2153,6 +2181,7 @@
       "id": "wine-netfx20-linux-x64",
       "displayName": ".NET Framework 2.0 / Wine x64",
       "family": "netfx-clr-wine",
+      "securityPolicyId": "runtime-job-wine-netfx",
       "resolvedVersion": "2.0",
       "rid": "linux-x64",
       "architecture": "x64",
@@ -2192,6 +2221,7 @@
       "id": "wine-netfx30-linux-x64",
       "displayName": ".NET Framework 3.0 / Wine x64",
       "family": "netfx-clr-wine",
+      "securityPolicyId": "runtime-job-wine-netfx",
       "resolvedVersion": "3.0",
       "rid": "linux-x64",
       "architecture": "x64",
@@ -2231,6 +2261,7 @@
       "id": "wine-netfx35-linux-x64",
       "displayName": ".NET Framework 3.5 / Wine x64",
       "family": "netfx-clr-wine",
+      "securityPolicyId": "runtime-job-wine-netfx",
       "resolvedVersion": "3.5",
       "rid": "linux-x64",
       "architecture": "x64",
@@ -2270,6 +2301,7 @@
       "id": "wine-netfx40-linux-x64",
       "displayName": ".NET Framework 4.0 / Wine x64",
       "family": "netfx-clr-wine",
+      "securityPolicyId": "runtime-job-wine-netfx",
       "resolvedVersion": "4.0",
       "rid": "linux-x64",
       "architecture": "x64",
@@ -2309,6 +2341,7 @@
       "id": "wine-netfx45-linux-x64",
       "displayName": ".NET Framework 4.5 / Wine x64",
       "family": "netfx-clr-wine",
+      "securityPolicyId": "runtime-job-wine-netfx",
       "resolvedVersion": "4.5",
       "rid": "linux-x64",
       "architecture": "x64",
@@ -2348,6 +2381,7 @@
       "id": "wine-netfx451-linux-x64",
       "displayName": ".NET Framework 4.5.1 / Wine x64",
       "family": "netfx-clr-wine",
+      "securityPolicyId": "runtime-job-wine-netfx",
       "resolvedVersion": "4.5.1",
       "rid": "linux-x64",
       "architecture": "x64",
@@ -2387,6 +2421,7 @@
       "id": "wine-netfx452-linux-x64",
       "displayName": ".NET Framework 4.5.2 / Wine x64",
       "family": "netfx-clr-wine",
+      "securityPolicyId": "runtime-job-wine-netfx",
       "resolvedVersion": "4.5.2",
       "rid": "linux-x64",
       "architecture": "x64",
@@ -2426,6 +2461,7 @@
       "id": "wine-netfx46-linux-x64",
       "displayName": ".NET Framework 4.6 / Wine x64",
       "family": "netfx-clr-wine",
+      "securityPolicyId": "runtime-job-wine-netfx",
       "resolvedVersion": "4.6",
       "rid": "linux-x64",
       "architecture": "x64",
@@ -2465,6 +2501,7 @@
       "id": "wine-netfx461-linux-x64",
       "displayName": ".NET Framework 4.6.1 / Wine x64",
       "family": "netfx-clr-wine",
+      "securityPolicyId": "runtime-job-wine-netfx",
       "resolvedVersion": "4.6.1",
       "rid": "linux-x64",
       "architecture": "x64",
@@ -2504,6 +2541,7 @@
       "id": "wine-netfx462-linux-x64",
       "displayName": ".NET Framework 4.6.2 / Wine x64",
       "family": "netfx-clr-wine",
+      "securityPolicyId": "runtime-job-wine-netfx",
       "resolvedVersion": "4.6.2",
       "rid": "linux-x64",
       "architecture": "x64",
@@ -2542,6 +2580,7 @@
       "id": "wine-netfx47-linux-x64",
       "displayName": ".NET Framework 4.7 / Wine x64",
       "family": "netfx-clr-wine",
+      "securityPolicyId": "runtime-job-wine-netfx",
       "resolvedVersion": "4.7",
       "rid": "linux-x64",
       "architecture": "x64",
@@ -2580,6 +2619,7 @@
       "id": "wine-netfx471-linux-x64",
       "displayName": ".NET Framework 4.7.1 / Wine x64",
       "family": "netfx-clr-wine",
+      "securityPolicyId": "runtime-job-wine-netfx",
       "resolvedVersion": "4.7.1",
       "rid": "linux-x64",
       "architecture": "x64",
@@ -2618,6 +2658,7 @@
       "id": "wine-netfx472-linux-x64",
       "displayName": ".NET Framework 4.7.2 / Wine x64",
       "family": "netfx-clr-wine",
+      "securityPolicyId": "runtime-job-wine-netfx",
       "resolvedVersion": "4.7.2",
       "rid": "linux-x64",
       "architecture": "x64",
@@ -2654,6 +2695,7 @@
     },
     {
       "id": "mono-6.12-linux-x64",
+      "securityPolicyId": "runtime-job-default",
       "displayName": "Mono 6.12.0.182 / Linux x64",
       "family": "mono",
       "resolvedVersion": "6.12.0.182",
@@ -2814,6 +2856,7 @@
   "outputs": [
     {
       "id": "compile-check",
+      "requiredLanguageCapabilities": [],
       "displayName": "Compile Check",
       "renderer": "diagnostics",
       "requiresRuntime": false,
@@ -2824,6 +2867,9 @@
     },
     {
       "id": "ast",
+      "requiredLanguageCapabilities": [
+        "ast"
+      ],
       "displayName": "AST",
       "renderer": "ast-tree",
       "requiresRuntime": false,
@@ -2834,6 +2880,7 @@
     },
     {
       "id": "generated-source",
+      "requiredLanguageCapabilities": [],
       "displayName": "Generated Source",
       "renderer": "source",
       "requiresRuntime": false,
@@ -2846,6 +2893,7 @@
     },
     {
       "id": "generated-il",
+      "requiredLanguageCapabilities": [],
       "displayName": "Generated IL",
       "renderer": "il",
       "requiresRuntime": false,
@@ -2858,6 +2906,7 @@
     },
     {
       "id": "il",
+      "requiredLanguageCapabilities": [],
       "displayName": "IL",
       "renderer": "il",
       "requiresRuntime": false,
@@ -2873,6 +2922,7 @@
     },
     {
       "id": "decompiled-csharp",
+      "requiredLanguageCapabilities": [],
       "displayName": "Decompiled C#",
       "renderer": "csharp",
       "requiresRuntime": false,
@@ -2888,6 +2938,7 @@
     },
     {
       "id": "javascript",
+      "requiredLanguageCapabilities": [],
       "displayName": "JavaScript (JSIL)",
       "renderer": "javascript",
       "requiresRuntime": false,
@@ -2902,6 +2953,7 @@
     },
     {
       "id": "il-verify",
+      "requiredLanguageCapabilities": [],
       "displayName": "IL Verify",
       "renderer": "verification",
       "requiresRuntime": false,
@@ -2915,6 +2967,7 @@
     },
     {
       "id": "jit-asm",
+      "requiredLanguageCapabilities": [],
       "displayName": "JIT ASM",
       "renderer": "asm",
       "requiresRuntime": true,
@@ -2929,6 +2982,7 @@
     },
     {
       "id": "run",
+      "requiredLanguageCapabilities": [],
       "displayName": "Run",
       "renderer": "runtime-output",
       "requiresRuntime": true,
@@ -2950,10 +3004,14 @@
       "requiredCapabilities": [
         "explain"
       ],
+      "requiredLanguageCapabilities": [
+        "explain"
+      ],
       "acceptedArtifactFormats": []
     },
     {
       "id": "execution-flow",
+      "requiredLanguageCapabilities": [],
       "displayName": "Execution Flow",
       "renderer": "flow",
       "requiresRuntime": true,
@@ -2969,6 +3027,7 @@
     },
     {
       "id": "run-il",
+      "requiredLanguageCapabilities": [],
       "displayName": "Rewritten Run IL",
       "renderer": "il",
       "requiresRuntime": false,

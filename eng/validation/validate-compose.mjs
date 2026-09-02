@@ -10,6 +10,7 @@ const files = composeFiles.length > 0
   : ['deploy/compose.dev.yaml', 'deploy/compose.prod.yaml']
 const catalog = JSON.parse(fs.readFileSync(path.join(repositoryRoot, 'profiles/catalog/catalog.json'), 'utf8'))
 const deploymentImages = JSON.parse(fs.readFileSync(path.join(repositoryRoot, 'deploy/images.json'), 'utf8')).images
+const runtimeSupervisorSettings = JSON.parse(fs.readFileSync(path.join(repositoryRoot, 'src/Supervisor/SharpLabNext.RuntimeSupervisor/appsettings.json'), 'utf8')).RuntimeSupervisor;
 
 const failures = []
 
@@ -48,38 +49,24 @@ console.log(`Validated ${files.length} Compose configurations and their security
 function validateConfig(config, fileName, isProduction) {
   const services = config.services ?? {}
   const serviceNames = Object.keys(services)
-  const requiredServices = [
-    'gateway',
-    'artifact-store',
-    'runtime-supervisor',
-    'worker-roslyn-stable',
-    'worker-roslyn-netfx48',
-    'worker-artifacts-default',
-  ]
-  const toolchainWorkerServices = [
-    'worker-roslyn-stable',
-    'worker-roslyn-netfx48',
-    'worker-roslyn-main',
-    'worker-roslyn-const-generics',
-    'worker-fsharp',
-    'worker-gsharp',
-    'worker-peachpie',
-    'worker-cppcli',
-    'worker-jsharp',
-    'worker-il',
-    'worker-minilang',
-  ]
+  const requiredServices = deploymentImages
+    .filter(image => image.always && image.composeService)
+    .map(image => image.composeService)
+  const toolchainWorkerImages = deploymentImages.filter(image => image.toolchainId && image.composeService)
 
   for (const serviceName of requiredServices) {
     if (!(serviceName in services)) failures.push(`${fileName}: missing service ${serviceName}`)
   }
-  for (const serviceName of toolchainWorkerServices) {
+  for (const image of toolchainWorkerImages) {
+    const serviceName = image.composeService
     if (!(serviceName in services)) {
       failures.push(`${fileName}: missing toolchain worker service ${serviceName}`)
     } else if (services[serviceName].environment?.ReferenceSetAttestation__Required !== 'true') {
       failures.push(`${fileName}: ${serviceName} must require reference-set attestations`)
     }
   }
+
+  validateCatalogWorkerRegistration(services, fileName)
 
   if (config.networks?.control?.internal !== true) {
     failures.push(`${fileName}: control network must be internal`)
@@ -182,6 +169,9 @@ function validateConfig(config, fileName, isProduction) {
     return volume.source === '/var/run/docker.sock' && volume.target === '/var/run/docker.sock'
   })
   if (!supervisorHasSocket) failures.push(`${fileName}: runtime-supervisor must reserve the Docker socket mount`)
+  const profileDirectory = supervisorVolumes.find(volume => typeof volume !== 'string' && volume.target === '/runtime-profiles')
+  if (!profileDirectory || profileDirectory.read_only !== true) failures.push(`${fileName}: runtime-supervisor must mount /runtime-profiles read-only`)
+  if (services['runtime-supervisor']?.environment?.RuntimeSupervisor__ProfilesDirectory !== '/runtime-profiles') failures.push(`${fileName}: runtime-supervisor must load profiles from /runtime-profiles`)
 
   const forbiddenJobs = serviceNames.filter(name => /^(?:run|runner|jit|jit-inspector|runtime-job)(?:-|$)/i.test(name))
   if (forbiddenJobs.length > 0) {
@@ -191,6 +181,81 @@ function validateConfig(config, fileName, isProduction) {
   validateCppCliNetworkIsolation(services, fileName)
   validateJSharpNetworkIsolation(services, fileName)
   validateRoslynCoreReferenceSetConfiguration(services, fileName, isProduction)
+}
+
+function validateCatalogWorkerRegistration(services, fileName) {
+  const languageWorkers = indexDeploymentWorkers(catalog.toolchains, 'toolchainId', 'language', fileName)
+  const artifactWorkers = indexDeploymentWorkers(catalog.artifactProcessors, 'artifactProcessorId', 'artifact', fileName)
+
+  const expectedLanguageWorkers = new Set(languageWorkers.keys())
+  const expectedArtifactWorkers = new Set(artifactWorkers.keys())
+  for (const [workerId, image] of languageWorkers) validateWorkerBinding(services, fileName, image, workerId, 'LanguageWorkers')
+  for (const [workerId, image] of artifactWorkers) validateWorkerBinding(services, fileName, image, workerId, 'ArtifactWorkers')
+  validateUnknownGatewayWorkers(services, fileName, 'LanguageWorkers', expectedLanguageWorkers)
+  validateUnknownGatewayWorkers(services, fileName, 'ArtifactWorkers', expectedArtifactWorkers)
+
+  for (const serviceName of Object.keys(services).filter(name => name.startsWith('worker-'))) {
+    if (![...languageWorkers.values(), ...artifactWorkers.values()].some(image => image.composeService === serviceName)) {
+      failures.push(`${fileName}: worker service ${serviceName} has no Catalog deployment registration`)
+    }
+  }
+}
+
+function indexDeploymentWorkers(components, selectorProperty, kind, fileName) {
+  const selectable = component => component?.availability?.installed === true && component?.availability?.health === 'healthy'
+  const componentIdsByWorker = new Map()
+  for (const component of components.filter(selectable)) {
+    const ids = componentIdsByWorker.get(component.workerId) ?? new Set()
+    ids.add(component.id)
+    componentIdsByWorker.set(component.workerId, ids)
+  }
+
+  const workers = new Map()
+  for (const [workerId, componentIds] of componentIdsByWorker) {
+    const images = deploymentImages.filter(image => componentIds.has(image[selectorProperty]))
+    if (images.length !== 1) {
+      failures.push(`${fileName}: selectable ${kind} worker ${workerId} must have exactly one deployment image`)
+      continue
+    }
+    workers.set(workerId, images[0])
+  }
+  return workers
+}
+
+function validateWorkerBinding(services, fileName, image, workerId, namespace) {
+  if (typeof image.composeService !== 'string' || typeof image.releaseIdEnvironment !== 'string' || typeof image.imageIdEnvironment !== 'string') {
+    failures.push(`${fileName}: deployment image ${image.id} must declare a Compose service and worker identity environment keys`)
+    return
+  }
+  const service = services[image.composeService]
+  if (!service) {
+    failures.push(`${fileName}: deployment image ${image.id} references missing service ${image.composeService}`)
+    return
+  }
+  const serviceEnvironment = service.environment ?? {}
+  if (serviceEnvironment[image.releaseIdEnvironment] === undefined || serviceEnvironment[image.imageIdEnvironment] === undefined) {
+    failures.push(`${fileName}: ${image.composeService} is missing ${image.releaseIdEnvironment} or ${image.imageIdEnvironment}`)
+  }
+  const gatewayEnvironment = services.gateway?.environment ?? {}
+  const baseKey = `Services__${namespace}__${workerId}__BaseAddress`
+  const expectedKey = `Services__${namespace}__${workerId}__ExpectedWorkerImageId`
+  const expectedBaseAddress = `http://${image.composeService}:8080`
+  if (gatewayEnvironment[baseKey] !== expectedBaseAddress) failures.push(`${fileName}: ${baseKey} must be ${expectedBaseAddress}`)
+  if (gatewayEnvironment[expectedKey] === undefined) failures.push(`${fileName}: gateway is missing ${expectedKey}`)
+}
+
+function validateUnknownGatewayWorkers(services, fileName, namespace, expectedWorkers) {
+  const environment = services.gateway?.environment ?? {}
+  const prefix = `Services__${namespace}__`
+  const configured = new Set()
+  for (const key of Object.keys(environment)) {
+    if (!key.startsWith(prefix)) continue
+    const remainder = key.slice(prefix.length)
+    const separator = remainder.indexOf('__')
+    if (separator <= 0) continue
+    configured.add(remainder.slice(0, separator))
+  }
+  for (const workerId of configured) if (!expectedWorkers.has(workerId)) failures.push(`${fileName}: gateway registers unknown ${namespace} worker ${workerId}`)
 }
 
 function validateRoslynCoreReferenceSetConfiguration(services, fileName, isProduction) {
@@ -287,19 +352,37 @@ function validateCompilerBurstCapacity(services, fileName) {
     failures.push(`${fileName}: gateway must explicitly dispatch eight operations for the release performance gate`)
   }
 
-  const compilerWorkers = [
-    ['worker-roslyn-stable', 'RoslynWorker__BuildProcess__MaximumConcurrentProcesses'],
-    ['worker-roslyn-netfx48', 'RoslynWorker__BuildProcess__MaximumConcurrentProcesses'],
-    ['worker-roslyn-main', 'RoslynWorker__BuildProcess__MaximumConcurrentProcesses'],
-    ['worker-roslyn-const-generics', 'RoslynWorker__BuildProcess__MaximumConcurrentProcesses'],
-    ['worker-fsharp', 'FSharpWorker__BuildProcess__MaximumConcurrentProcesses'],
-    ['worker-peachpie', 'PeachPie__BuildProcess__MaximumConcurrentProcesses'],
-  ]
-  for (const [serviceName, setting] of compilerWorkers) {
-    const value = services[serviceName]?.environment?.[setting]
-    if (value !== gatewayConcurrency) {
-      failures.push(`${fileName}: ${serviceName} compiler capacity must match Gateway operation concurrency (${gatewayConcurrency ?? 'missing'})`)
+  const sandboxById = new Map((runtimeSupervisorSettings.CompilerSandboxes ?? []).map(sandbox => [sandbox.Id, sandbox]))
+  for (const image of deploymentImages.filter(image => image.toolchainId && image.composeService)) {
+    const service = services[image.composeService]
+    const capacitySetting = Object.keys(service?.environment ?? {}).find(key => key.endsWith('__BuildProcess__MaximumConcurrentProcesses'))
+    const sandbox = image.compilerSandboxId ? sandboxById.get(image.compilerSandboxId) : undefined
+    if (image.compilerSandboxId && !sandbox) {
+      failures.push(`${fileName}: deployment image ${image.id} references missing compiler sandbox ${image.compilerSandboxId}`)
+      continue
     }
+    if (!capacitySetting) {
+      if (sandbox) failures.push(`${fileName}: ${image.composeService} compiler sandbox has no process capacity setting`)
+      continue
+    }
+    const expectedCapacity = sandbox ? String(sandbox.MaximumConcurrentJobs) : gatewayConcurrency
+    if (service.environment[capacitySetting] !== expectedCapacity) {
+      failures.push(`${fileName}: ${image.composeService} compiler capacity must match its dispatch limit (${expectedCapacity ?? 'missing'})`)
+    }
+
+    if (!sandbox) continue
+    if (sandbox.Image !== service.image || sandbox.ExpectedImageId !== sandbox.Image) {
+      failures.push(`${fileName}: ${image.composeService} compiler sandbox image identity must match the Supervisor sandbox`)
+    }
+    if (!Array.isArray(sandbox.Command) || sandbox.Command.length === 0 || !sandbox.Command.includes('/workspace/request.json')) {
+      failures.push(`${fileName}: ${image.composeService} compiler sandbox must define a request-file command`)
+    }
+    if (!Number.isInteger(sandbox.MemoryBytes) || sandbox.MemoryBytes <= 0) {
+      failures.push(`${fileName}: ${image.composeService} compiler sandbox must define a positive memory limit`)
+    }
+  }
+  for (const sandbox of sandboxById.values()) {
+    if (!deploymentImages.some(image => image.compilerSandboxId === sandbox.Id)) failures.push(`${fileName}: compiler sandbox ${sandbox.Id} has no deployment image`)
   }
 
   const cppCli = services['worker-cppcli']
@@ -394,25 +477,6 @@ function validateLocalImageIdentityPolicy(services, fileName, isProduction) {
     }
   }
 
-  const supervisorEnvironment = services['runtime-supervisor']?.environment ?? {}
-  for (const [key, runtimeIdentity] of Object.entries(supervisorEnvironment)) {
-    const match = /^RuntimeSupervisor__Profiles__(\d+)__RuntimeImageId$/.exec(key)
-    if (!match) continue
-
-    if (isProduction) {
-      if (runtimeIdentity !== 'unverified') {
-        failures.push(`${fileName}: ${key} must default to unverified; the bundle overlay supplies the immutable ID`)
-      }
-      continue
-    }
-
-    const imageKey = `RuntimeSupervisor__Profiles__${match[1]}__Image`
-    if (runtimeIdentity !== supervisorEnvironment[imageKey] ||
-        typeof runtimeIdentity !== 'string' ||
-        runtimeIdentity.startsWith('sha256:')) {
-      failures.push(`${fileName}: ${key} must match ${imageKey} and use the content image tag`)
-    }
-  }
 }
 
 function validateDefaultGitHubOAuthSecretPlaceholder(config, fileName) {
