@@ -15,6 +15,27 @@ namespace SharpLabNext.ArtifactWorker.Tests;
 public sealed class ProcessorProcessTests
 {
     [Fact]
+    public async Task RenderUsesTheProcessorAssemblyWhenTheArtifactProvidesOne()
+    {
+        var root = TestSettings.CreateRoot();
+        try
+        {
+            var input = Path.Combine(root, "input");
+            Directory.CreateDirectory(input);
+            var entryAssembly = Path.Combine(input, "runtime.dll");
+            var processorAssembly = Path.Combine(input, "dotcl.user.fasl");
+            await File.WriteAllBytesAsync(entryAssembly, [0], TestContext.Current.CancellationToken);
+            File.Copy(typeof(SharpLabNext.ArtifactProcessing.Fixture.Program).Assembly.Location, processorAssembly);
+            var artifact = new MaterializedArtifact(root, entryAssembly, null, null!, new ArtifactReferenceSet("net10-ref", [Path.GetDirectoryName(typeof(object).Assembly.Location)!], "System.Private.CoreLib"), "lease_test", TestSettings.CreateUnusedStoreClient(), processorAssembly);
+            var runner = new ArtifactProcessorProcessRunner(TestSettings.Create(root));
+            var result = await runner.RunAsync(artifact, ProcessorOperation.Il, includeSequencePoints: false, includeCompilerGeneratedMembers: false, includeMetadataTokens: false, maxCharacters: 1_000_000, maxFindings: 1_000, DateTimeOffset.UtcNow.AddSeconds(15), TestContext.Current.CancellationToken);
+            Assert.Equal(ProcessorOutcome.Succeeded, result.Response.Outcome);
+            Assert.Contains("SharpLabNext.ArtifactProcessing.Fixture", await File.ReadAllTextAsync(result.OutputPath, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        }
+        finally { TestSettings.DeleteRoot(root); }
+    }
+
+    [Fact]
     public async Task RuntimeInstrumentationRewritesManagedPeAndPreservesPortablePdb()
     {
         var root = TestSettings.CreateRoot();

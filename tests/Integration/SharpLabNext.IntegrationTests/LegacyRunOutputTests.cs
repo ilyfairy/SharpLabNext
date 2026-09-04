@@ -7,6 +7,62 @@ namespace SharpLabNext.IntegrationTests;
 public sealed class LegacyRunOutputTests
 {
     [Fact]
+    public async Task DotClLauncherFramesTheExplicitWindowsRuntimeAssetOutputAndExit()
+    {
+        var root = FindRepositoryRoot();
+        var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent?.Name ?? throw new InvalidOperationException("The test build configuration could not be resolved.");
+        var helper = Path.Combine(root, "src", "RuntimeJobs", "SharpLabNext.LegacyJitInspector", "bin", configuration, "netcoreapp2.0", "SharpLabNext.LegacyJitInspector.dll");
+        var fixtureDirectory = Path.Combine(root, "tests", "Fixtures", "SharpLabNext.RuntimeCapabilityProbe", "bin", configuration, "netcoreapp2.0");
+        var artifactDirectory = Path.Combine(Path.GetTempPath(), "sharplabnext-dotcl-wine-" + Guid.NewGuid().ToString("N"));
+        var windowsDirectory = Path.Combine(artifactDirectory, "dotcl", "win-x64");
+        Directory.CreateDirectory(windowsDirectory);
+        try
+        {
+            var rootRuntime = Path.Combine(artifactDirectory, "runtime.dll");
+            var windowsRuntime = Path.Combine(windowsDirectory, "runtime.dll");
+            await File.WriteAllBytesAsync(rootRuntime, [], TestContext.Current.CancellationToken);
+            File.Copy(Path.Combine(fixtureDirectory, "SharpLabNext.RuntimeCapabilityProbe.dll"), windowsRuntime);
+            File.Copy(Path.Combine(fixtureDirectory, "SharpLabNext.RuntimeCapabilityProbe.dll"), Path.Combine(windowsDirectory, "SharpLabNext.RuntimeCapabilityProbe.dll"));
+            File.Copy(Path.Combine(fixtureDirectory, "SharpLabNext.RuntimeCapabilityProbe.deps.json"), Path.Combine(windowsDirectory, "runtime.deps.json"));
+            File.Copy(Path.Combine(fixtureDirectory, "SharpLabNext.RuntimeCapabilityProbe.runtimeconfig.json"), Path.Combine(windowsDirectory, "runtime.runtimeconfig.json"));
+            await File.WriteAllBytesAsync(Path.Combine(windowsDirectory, "DotCL.Runtime.dll"), [], TestContext.Current.CancellationToken);
+            await File.WriteAllBytesAsync(Path.Combine(windowsDirectory, "dotcl.core"), [], TestContext.Current.CancellationToken);
+            await File.WriteAllBytesAsync(Path.Combine(artifactDirectory, "dotcl.user.fasl"), [], TestContext.Current.CancellationToken);
+
+            var startInfo = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+            startInfo.ArgumentList.Add(helper);
+            startInfo.ArgumentList.Add("run");
+            startInfo.ArgumentList.Add(rootRuntime);
+            startInfo.ArgumentList.Add("--");
+            startInfo.ArgumentList.Add("stream");
+            startInfo.Environment["SHARPLABNEXT_RUNTIME_LAUNCHER"] = "dotcl-v1";
+            using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("The legacy DotCL launcher process could not be started.");
+            var stderrTask = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+            var reader = new RuntimeFrameLogReader(process.StandardOutput.BaseStream);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            var frames = new List<RuntimeFrame>();
+            while (await reader.ReadAsync(cancellationToken: timeout.Token) is { } frame)
+                frames.Add(frame);
+            await process.WaitForExitAsync(timeout.Token);
+
+            Assert.Equal(2, process.ExitCode);
+            Assert.Empty(await stderrTask);
+            var stderr = Assert.Single(frames, static frame => frame.Kind == RuntimeFrameKind.Stderr);
+            Assert.Equal("unknown capability probe mode", Encoding.UTF8.GetString(stderr.Payload.Span));
+            Assert.DoesNotContain(frames, static frame => frame.Kind == RuntimeFrameKind.Stdout);
+            var exit = Assert.Single(frames, static frame => frame.Kind == RuntimeFrameKind.Exit);
+            using var exitJson = System.Text.Json.JsonDocument.Parse(exit.Payload);
+            Assert.Equal("non-zero-exit", exitJson.RootElement.GetProperty("Status").GetString());
+            Assert.Equal(2, exitJson.RootElement.GetProperty("ExitCode").GetInt32());
+        }
+        finally
+        {
+            Directory.Delete(artifactDirectory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ManagedAndNativeWritesShareOneCapturePosition()
     {
         using var process = StartLegacyRun("interleaved-output", maximumOutputBytes: 1024 * 1024);

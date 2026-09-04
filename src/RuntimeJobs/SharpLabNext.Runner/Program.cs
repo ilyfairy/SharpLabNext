@@ -12,6 +12,10 @@ return await RunnerProgram.RunAsync(args);
 internal static class RunnerProgram
 {
     private const string ChildSwitch = "--runtime-child";
+    private const string DotClLauncher = "dotcl-v1";
+    private const string DotClRuntimeAssembly = "runtime.dll";
+    private const string DotClCore = "dotcl.core";
+    private const string DotClUserFasl = "dotcl.user.fasl";
     private static readonly TimeSpan OutputDrainTimeout = TimeSpan.FromSeconds(2);
     // User code can construct arbitrary exception chains. Keep the diagnostic
     // payload bounded so a malicious chain cannot exhaust the framed protocol
@@ -154,6 +158,14 @@ internal static class RunnerProgram
         var started = DateTimeOffset.UtcNow;
         try
         {
+            var launcher = Environment.GetEnvironmentVariable("SHARPLABNEXT_RUNTIME_LAUNCHER");
+            if (!string.IsNullOrWhiteSpace(launcher))
+            {
+                if (!StringComparer.Ordinal.Equals(launcher, DotClLauncher))
+                    throw new InvalidOperationException($"The runtime launcher '{launcher}' is not supported.");
+                return await RunDotClAsync(parsed, writer, started);
+            }
+
             var loadContext = new RuntimeArtifactLoadContext(parsed.AssemblyPath, typeof(RuntimeServices).Assembly);
             var assembly = loadContext.LoadFromAssemblyPath(parsed.AssemblyPath);
             var entryPoint = assembly.EntryPoint ?? throw new InvalidOperationException("The user assembly does not define an entry point.");
@@ -185,6 +197,70 @@ internal static class RunnerProgram
             await WriteExceptionAsync(writer, exception, started);
             return 1;
         }
+    }
+
+    private static async Task<int> RunDotClAsync(ChildRunnerArguments parsed, RuntimeFrameWriter writer, DateTimeOffset started)
+    {
+        var assemblyPath = Path.GetFullPath(parsed.AssemblyPath);
+        if (!StringComparer.OrdinalIgnoreCase.Equals(Path.GetFileName(assemblyPath), DotClRuntimeAssembly))
+            throw new InvalidOperationException($"The DotCL launcher requires '{DotClRuntimeAssembly}' as the entry assembly.");
+        var directory = Path.GetDirectoryName(assemblyPath) ?? throw new InvalidOperationException("The DotCL entry assembly has no parent directory.");
+        var corePath = Path.Combine(directory, DotClCore);
+        var faslPath = Path.Combine(directory, DotClUserFasl);
+        if (!File.Exists(corePath) || !File.Exists(faslPath))
+            throw new FileNotFoundException("The DotCL runtime assets are incomplete.", !File.Exists(corePath) ? corePath : faslPath);
+        var hostPath = Environment.GetEnvironmentVariable("SHARPLABNEXT_DOTNET_HOST") ?? Environment.ProcessPath ?? throw new InvalidOperationException("The .NET host path is unavailable.");
+        var startInfo = new ProcessStartInfo(hostPath) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, CreateNoWindow = true, WorkingDirectory = directory };
+        foreach (var argument in CreateDotClArguments(assemblyPath, corePath, faslPath, parsed.UserArguments))
+            startInfo.ArgumentList.Add(argument);
+        var oomKillCountBefore = CgroupMemoryEvents.TryReadOomKillCount();
+        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("The DotCL runtime could not be started.");
+        using var outputCancellation = new CancellationTokenSource();
+        var stdin = ForwardInputAsync(process.StandardInput.BaseStream);
+        var stdout = ForwardProcessOutputAsync(process.StandardOutput.BaseStream, Console.OpenStandardOutput(), outputCancellation.Token);
+        var stderr = ForwardProcessOutputAsync(process.StandardError.BaseStream, Console.OpenStandardError(), outputCancellation.Token);
+        await process.WaitForExitAsync();
+        await CompleteTextForwardingAsync(process, stdout, stderr, outputCancellation);
+        try { await stdin.WaitAsync(OutputDrainTimeout); } catch (TimeoutException) { ObserveFault(stdin); }
+        if (CgroupMemoryEvents.OomKillCountIncreased(oomKillCountBefore, CgroupMemoryEvents.TryReadOomKillCount()))
+        {
+            await WriteOutOfMemoryAsync(writer, started);
+            return 137;
+        }
+        await WriteJsonAsync(writer, RuntimeFrameKind.Exit, new { status = process.ExitCode == 0 ? "completed" : "non-zero-exit", exitCode = process.ExitCode, elapsedMilliseconds = (DateTimeOffset.UtcNow - started).TotalMilliseconds });
+        return process.ExitCode;
+    }
+
+    internal static IReadOnlyList<string> CreateDotClArguments(string assemblyPath, string corePath, string faslPath, IReadOnlyList<string> userArguments) => [assemblyPath, "--no-init", "--core", corePath, faslPath, .. userArguments];
+
+    private static async Task ForwardProcessOutputAsync(Stream source, Stream destination, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[16 * 1024];
+        try
+        {
+            while (await source.ReadAsync(buffer, cancellationToken) is var read && read > 0)
+            {
+                await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                await destination.FlushAsync(cancellationToken);
+            }
+        }
+        finally { await source.DisposeAsync(); }
+    }
+
+    private static async Task ForwardInputAsync(Stream destination)
+    {
+        try
+        {
+            var inputPath = Environment.GetEnvironmentVariable("SHARPLABNEXT_STDIN_PATH");
+            if (!string.IsNullOrWhiteSpace(inputPath) && File.Exists(inputPath))
+            {
+                await using var input = new FileStream(inputPath, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 16 * 1024, useAsync: true);
+                await input.CopyToAsync(destination);
+            }
+        }
+        catch (IOException) { }
+        catch (ObjectDisposedException) { }
+        finally { await destination.DisposeAsync(); }
     }
 
     private static async Task<int> AwaitResultAsync(object? result)

@@ -45,6 +45,7 @@ builder.Services.AddSingleton<IDockerEngineClient, DockerEngineClient>();
 builder.Services.AddSingleton<RuntimeSessionRegistry>();
 builder.Services.AddSingleton<RuntimeCapabilityPreflightCoordinator>();
 builder.Services.AddSingleton<RuntimePerformancePreflightCoordinator>();
+builder.Services.AddSingleton<CompilerSandboxExecutor>();
 builder.Services.AddHttpClient<IArtifactStoreClient, ArtifactStoreClient>((services, client) =>
 {
     var options = services.GetRequiredService<IOptions<RuntimeSupervisorOptions>>().Value;
@@ -95,6 +96,19 @@ app.MapGet("/api/v1/runtime/status", (ServiceIdentity service, IOptions<RuntimeS
         profile.Container,
         profile.Operations
     })
+});
+
+app.MapPost("/internal/v1/compiler-sandboxes/{sandboxId}/execute", async (string sandboxId, HttpContext context, CompilerSandboxExecutor executor) =>
+{
+    try
+    {
+        var response = await executor.ExecuteAsync(sandboxId, context.Request.Body, context.Request.ContentLength, context.RequestAborted).ConfigureAwait(false);
+        return Results.Bytes(response, "application/vnd.sharplabnext.compiler-child+json");
+    }
+    catch (CompilerSandboxException exception)
+    {
+        return Results.Json(new { Error = exception.Code, Message = exception.PublicMessage }, ContractJson.CreateSerializerOptions(), statusCode: exception.StatusCode);
+    }
 });
 
 app.MapPost("/internal/v1/jobs/run", (RunRequest request, HttpContext context, OperationStore operations, RuntimeJobExecutor executor) =>

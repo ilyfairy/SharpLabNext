@@ -12,8 +12,8 @@ reference set、运行时和已批准兼容路径的事实来源。精确的上�
 
 ## 主要功能
 
-- 支持 C#、Visual Basic、F#、G#、PeachPie PHP、IL、实验性 x64 C++/CLI 和 J#，
-  以及一个 MiniLang SDK 示例。
+- 支持 C#、Visual Basic、F#、G#、通过 DotCL 实现的 Common Lisp、PeachPie PHP、IL、
+  实验性 x64 C++/CLI 和 J#，以及一个 MiniLang SDK 示例。
 - 提供 Roslyn Stable、从源码构建的 Roslyn Main，以及原子绑定的实验性 C# 常量泛型
   工具链、运行时和 ILSpy 组合。
 - 运行时覆盖 .NET Core 2.0 到 .NET 11 Preview、Wine 下的 Windows .NET 5-11、Wine
@@ -43,6 +43,9 @@ reference set、运行时和已批准兼容路径的事实来源。精确的上�
 .NET Framework 4.8 为止。当前 Catalog 尚未定义 .NET Core/.NET Framework 1.x 或
 .NET Framework 4.8.1 profile。
 
+DotCL 目前使用 .NET 10 reference set，可在 Linux .NET 10 或 Wine 下的 Windows CoreCLR
+.NET 10 中运行；这不意味着它可路由到下文列出的每个 runtime。
+
 ### 语言与工具链
 
 | 语言 | 工具链 | 当前版本与范围 |
@@ -51,6 +54,7 @@ reference set、运行时和已批准兼容路径的事实来源。精确的上�
 | Visual Basic | `roslyn-stable`、`roslyn-main`、`roslyn-stable-netfx48` | Roslyn Stable/Main LSP、AST，以及面向下列 .NET 和 .NET Framework reference set 的 managed PE。 |
 | F# | `fsharp-stable` | FSharp.Compiler.Service 43.12.204、LSP/Build、AST、源码顺序与 managed PE。 |
 | G# | `gsharp-stable`、`gsharp-legacy-0.3.8` | 默认 G# 0.3.33，并保留固定的 0.3.8 兼容 profile；两者均生成 managed PE/PDB。 |
+| Common Lisp | `dotcl-stable` | DotCL 0.1.26 在 .NET 10 上将源码编译为 managed FASL；支持 `dotnet:new` 与 `dotnet:invoke`，不支持动态 NuGet/Quicklisp 加载、LSP、JIT ASM、Execution Flow 和 Rewritten Run IL。 |
 | PHP | `peachpie-stable` | PeachPie 1.1.13 diagnostics 与 managed PE；目前不声明完整 PHP LSP 能力。 |
 | IL | `mobius-ilasm-stable` | ILSense 0.1.0 语义服务和隔离的 Mobius.ILasm 0.1.0 managed PE 编译。 |
 | C++/CLI | `msvc-cppcli-netfx48` | 实验性 x64 MSVC 19.51 `/clr`，生成真实 .NET Framework 4.8 mixed PE；支持 Compile Check、聚焦后的 IL/Decompiled C# 与 Wine Run。 |
@@ -163,7 +167,8 @@ Cancel、State 和可恢复的事件订阅。LSP session 同样使用 WebSocket�
 
 - Gateway 不加载编译器、反编译器、运行时或 Docker SDK 类型。
 - Roslyn、F#、G#、PeachPie、IL、C++/CLI 和 J# 的生产 Build 在各自 Toolchain Worker
-  内受限的短命子进程中执行。
+  内受限的短命子进程中执行。DotCL 的 reader evaluation、宏和编译期 form 则在 Runtime
+  Supervisor 新建的无网络 compiler container 中执行；该容器使用只读根文件系统和固定资源限制。
 - JSIL 在独立的非 root Worker 中读取不可变 managed artifact，并为每次转换启动受限
   的短命 Mono 子进程；服务端不会执行生成的 JavaScript。
 - Run 与 JIT 只能在 Runtime Supervisor 管理的 Linux 容器中执行；容器无网络、使用

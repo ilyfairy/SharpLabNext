@@ -52,6 +52,10 @@ internal sealed class ArtifactJobExecutor(ArtifactBundleMaterializer materialize
                 {
                     execution = UnsupportedTransform(request, "J# CLR 2.0 artifacts cannot be rewritten or instrumented.");
                 }
+                else if (ArtifactFormatContract.IsDotCl(artifact.Manifest))
+                {
+                    execution = UnsupportedTransform(request, "DotCL artifacts cannot be rewritten or instrumented.");
+                }
                 else
                 {
                     var processor = await processorRunner.RunAsync(artifact, ProcessorOperation.RuntimeInstrumentationV1, includeSequencePoints: true, includeCompilerGeneratedMembers: true, includeMetadataTokens: false, settings.Limits.MaxOutputCharacters, settings.Limits.MaxFindings, request.DeadlineUtc, cancellationToken, request.Options.RewriterProfileId);
@@ -112,6 +116,10 @@ internal sealed class ArtifactJobExecutor(ArtifactBundleMaterializer materialize
                 else if (ArtifactFormatContract.IsJSharp(artifact.Manifest) && request.OutputId is not ("il" or "decompiled-csharp"))
                 {
                     execution = UnsupportedRender("J# CLR 2.0 artifacts support only IL and Decompiled C# rendering.");
+                }
+                else if (ArtifactFormatContract.IsDotCl(artifact.Manifest) && request.OutputId == "run-il")
+                {
+                    execution = UnsupportedRender("DotCL artifacts do not support Run IL.");
                 }
                 else
                 {

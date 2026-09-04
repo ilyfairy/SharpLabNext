@@ -1,6 +1,7 @@
 import { php } from '@codemirror/lang-php'
 import { HighlightStyle, StreamLanguage, type StreamParser, type StringStream, syntaxHighlighting } from '@codemirror/language'
 import { cpp, csharp, java } from '@codemirror/legacy-modes/mode/clike'
+import { commonLisp } from '@codemirror/legacy-modes/mode/commonlisp'
 import { javascript } from '@codemirror/legacy-modes/mode/javascript'
 import { fSharp } from '@codemirror/legacy-modes/mode/mllike'
 import { vb } from '@codemirror/legacy-modes/mode/vb'
@@ -79,6 +80,7 @@ export function codeMirrorLanguageExtension(languageId: string): Extension {
     ['fsharp', StreamLanguage.define(withFunctionNames(fSharp, 'fsharp'))],
     ['php', php()],
     ['javascript', StreamLanguage.define(javascript)],
+    ['lisp', StreamLanguage.define(commonLisp)],
     ['asm', StreamLanguage.define(createSimpleParser('asm'))],
     ['il', StreamLanguage.define(createSimpleParser('il'))],
     ['gsharp', StreamLanguage.define(createSimpleParser('gsharp'))],

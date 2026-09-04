@@ -121,7 +121,7 @@ public sealed class GitHubGistClient(HttpClient httpClient) : IGitHubGistClient
     }
 
     private static bool NeedsRawWorkspaceContent(string name) =>
-        name.EndsWith(".sharplab.json", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".vb", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".fs", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".fsx", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".il", StringComparison.OrdinalIgnoreCase);
+        name.EndsWith(".sharplab.json", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".vb", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".fs", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".fsx", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".il", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".lisp", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".cl", StringComparison.OrdinalIgnoreCase);
 
     private static HttpRequestMessage CreateRequest(HttpMethod method, string uri, string? accessToken)
     {

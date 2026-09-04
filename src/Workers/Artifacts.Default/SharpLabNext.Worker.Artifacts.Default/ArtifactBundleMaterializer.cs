@@ -34,6 +34,10 @@ internal static class ArtifactFormatContract
         StringComparer.Ordinal.Equals(manifest.Producer.ToolchainId, JSharpToolchain) ||
         StringComparer.Ordinal.Equals(manifest.ReferenceSetId, JSharpReferenceSet) ||
         manifest.RuntimeRequirement.RequiredRuntimeFeatureTags.Contains(JSharpRuntimeFeature, StringComparer.Ordinal);
+
+    public static bool IsDotCl(ArtifactManifest manifest) => ArtifactRuntimeLaunchers.IsTrustedDotClManifest(manifest);
+
+    public static bool SupportsMetadataFeatures(ArtifactManifest manifest) => manifest.MetadataFeatureTags.Count == 0 || manifest.MetadataFeatureTags.SequenceEqual([ArtifactRuntimeLaunchers.DotClMetadataFeatureTag], StringComparer.Ordinal) && IsDotCl(manifest);
 }
 
 internal sealed record NetFxManagedReferenceSetContract(string ReferenceSetId, string TargetFramework, string FrameworkVersion);
@@ -67,7 +71,8 @@ internal sealed record MaterializedArtifact(
     ArtifactManifest Manifest,
     ArtifactReferenceSet? ReferenceSet,
     string LeaseToken,
-    IArtifactStoreClient StoreClient) : IAsyncDisposable
+    IArtifactStoreClient StoreClient,
+    string? ProcessorAssemblyPath = null) : IAsyncDisposable
 {
     public async ValueTask DisposeAsync()
     {
@@ -99,16 +104,19 @@ internal sealed class ArtifactBundleMaterializer(IArtifactStoreClient storeClien
             var manifestEntries = bundle.Manifest.Files.ToDictionary(static file => file.Path, StringComparer.Ordinal);
             string? assemblyPath = null;
             string? pdbPath = null;
+            string? processorAssemblyPath = null;
             foreach (var entry in bundle.Entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!ShouldMaterialize(entry.Path))
+                if (!ShouldMaterialize(entry))
                     continue;
                 var destination = TemporaryArtifactDirectory.ResolvePath(root, entry.Path);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 await DownloadAndVerifyAsync(artifactRef, entry, destination, manifestEntries[entry.Path], cancellationToken);
                 if (StringComparer.Ordinal.Equals(entry.Path, bundle.Manifest.EntryAssembly))
                     assemblyPath = destination;
+                if (StringComparer.Ordinal.Equals(entry.Role, ArtifactFileRoles.ProcessorAssembly))
+                    processorAssemblyPath = destination;
                 if (entry.Role == "portable-pdb" || Path.GetExtension(entry.Path).Equals(".pdb", StringComparison.OrdinalIgnoreCase))
                 {
                     pdbPath ??= destination;
@@ -120,7 +128,7 @@ internal sealed class ArtifactBundleMaterializer(IArtifactStoreClient storeClien
             if (ArtifactFormatContract.IsJSharp(bundle.Manifest))
                 ValidateMaterializedJSharpPe(bundle.Manifest, assemblyPath);
             settings.ReferenceSets.TryGetValue(bundle.Manifest.ReferenceSetId, out var referenceSet);
-            return new MaterializedArtifact(root, assemblyPath, pdbPath, bundle.Manifest, referenceSet, leaseToken, storeClient);
+            return new MaterializedArtifact(root, assemblyPath, pdbPath, bundle.Manifest, referenceSet, leaseToken, storeClient, processorAssemblyPath);
         }
         catch
         {
@@ -172,8 +180,7 @@ internal sealed class ArtifactBundleMaterializer(IArtifactStoreClient storeClien
         }
     }
 
-    private static bool ShouldMaterialize(string path) =>
-        Path.GetExtension(path).ToLowerInvariant() is ".dll" or ".exe" or ".winmd" or ".pdb";
+    private static bool ShouldMaterialize(ArtifactBundleEntry entry) => entry.Role is ArtifactFileRoles.RuntimeAsset or ArtifactFileRoles.ProcessorAssembly || Path.GetExtension(entry.Path).ToLowerInvariant() is ".dll" or ".exe" or ".winmd" or ".pdb";
 
     private static void ValidateBundle(ArtifactRef requestedRef, ArtifactBundleDescriptor bundle, ArtifactProcessorLimits limits)
     {
@@ -189,7 +196,7 @@ internal sealed class ArtifactBundleMaterializer(IArtifactStoreClient storeClien
             throw new ArtifactRequestValidationException("The artifact manifest identity does not match the request.");
         if (!ArtifactFormatContract.IsSupported(bundle.Manifest.ArtifactFormat))
             throw new ArtifactRequestValidationException("The artifact format is not supported by this processor.");
-        if (bundle.Manifest.MetadataFeatureTags.Count != 0)
+        if (!ArtifactFormatContract.SupportsMetadataFeatures(bundle.Manifest))
             throw new ArtifactRequestValidationException("The artifact requires a specialized metadata processor.");
         if (ArtifactFormatContract.IsNetFx(bundle.Manifest.ArtifactFormat))
             ValidateNetFxManifest(bundle.Manifest);
@@ -212,6 +219,14 @@ internal sealed class ArtifactBundleMaterializer(IArtifactStoreClient storeClien
         }
         if (totalSize > limits.MaxArtifactBytes)
             throw new ArtifactRequestValidationException("The artifact exceeds the configured size limit.");
+
+        var processorAssemblies = bundle.Manifest.Files.Where(static file => StringComparer.Ordinal.Equals(file.Role, ArtifactFileRoles.ProcessorAssembly)).ToArray();
+        if (processorAssemblies.Length > 1)
+            throw new ArtifactRequestValidationException("The artifact contains multiple processor assemblies.");
+        if (processorAssemblies.Length != 0 && !ArtifactFormatContract.IsDotCl(bundle.Manifest))
+            throw new ArtifactRequestValidationException("The artifact processor assembly is not covered by an approved metadata contract.");
+        if (processorAssemblies.Length == 1 && processorAssemblies[0].Size > limits.MaxAssemblyBytes)
+            throw new ArtifactRequestValidationException("The processor assembly is invalid or too large.");
 
         var assembly = bundle.Manifest.Files.FirstOrDefault(file => StringComparer.Ordinal.Equals(file.Path, bundle.Manifest.EntryAssembly));
         if (assembly is null || assembly.Size > limits.MaxAssemblyBytes || Path.GetExtension(assembly.Path).ToLowerInvariant() is not (".dll" or ".exe"))

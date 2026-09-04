@@ -12,6 +12,8 @@
     <PeachPieParserVersion>8.5.17973</PeachPieParserVersion>
     <PeachPiePharVersion>1.0.40</PeachPiePharVersion>
     <PeachPieMicrosoftCodeAnalysisVersion>3.7.4</PeachPieMicrosoftCodeAnalysisVersion>
+    <DotclVersion>0.1.26</DotclVersion>
+    <DotclCommit>01894b57b65959eb6e5317e873c652b542454adc</DotclCommit>
     <ILSpyVersion>10.1.0.8386</ILSpyVersion>
     <ILVerificationVersion>10.0.9</ILVerificationVersion>
     <MobiusILAsmVersion>0.1.0</MobiusILAsmVersion>

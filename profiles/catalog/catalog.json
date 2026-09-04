@@ -140,6 +140,30 @@
       ]
     },
     {
+      "id": "lisp",
+      "displayName": "Common Lisp",
+      "monacoLanguageId": "lisp",
+      "extensions": [
+        ".lisp",
+        ".cl"
+      ],
+      "defaultFileName": "Program.lisp",
+      "defaultSource": "(let ((builder (dotnet:new \"System.Text.StringBuilder\")))\n  (dotnet:invoke builder \"Append\" \"Hello from Common Lisp\")\n  (format t \"~A~%\" (dotnet:invoke builder \"ToString\")))\n",
+      "defaultToolchainId": "dotcl-stable",
+      "capabilities": [
+        "diagnostics",
+        "multi-file"
+      ],
+      "unsupportedOutputIds": [
+        "jit-asm",
+        "execution-flow",
+        "run-il"
+      ],
+      "legacyAliases": [
+        "lisp"
+      ]
+    },
+    {
       "id": "jsharp",
       "displayName": "J#",
       "monacoLanguageId": "java",
@@ -504,6 +528,39 @@
       "metadataFeatureTags": [],
       "legacyAliases": [
         "peachpie"
+      ],
+      "availability": {
+        "installed": true,
+        "health": "healthy"
+      }
+    },
+    {
+      "id": "dotcl-stable",
+      "displayName": "DotCL Stable 0.1.26",
+      "workerId": "dotcl-stable",
+      "releaseTrack": "stable",
+      "resolvedVersion": "0.1.26",
+      "defaultReferenceSetId": "net10-ref",
+      "supportedLanguageIds": [
+        "lisp"
+      ],
+      "allowedReferenceSetIds": [
+        "net10-ref"
+      ],
+      "producesArtifactFormats": [
+        "dotnet-managed-pe-v1"
+      ],
+      "capabilities": [
+        "diagnostics",
+        "compile-check",
+        "managed-pe",
+        "multi-file"
+      ],
+      "metadataFeatureTags": [
+        "artifact.runtime-launcher.dotcl-v1"
+      ],
+      "legacyAliases": [
+        "dotcl"
       ],
       "availability": {
         "installed": true,
@@ -1130,7 +1187,9 @@
       "containerIsolationKind": "standard",
       "containerEnvironmentKind": "coreclr",
       "providedRuntimeFeatureTags": [],
-      "providedMetadataFeatureTags": [],
+      "providedMetadataFeatureTags": [
+        "artifact.runtime-launcher.dotcl-v1"
+      ],
       "availability": {
         "installed": true,
         "health": "healthy"
@@ -2123,7 +2182,9 @@
       "containerIsolationKind": "wine",
       "containerEnvironmentKind": "wine",
       "providedRuntimeFeatureTags": [],
-      "providedMetadataFeatureTags": [],
+      "providedMetadataFeatureTags": [
+        "artifact.runtime-launcher.dotcl-v1"
+      ],
       "availability": {
         "installed": true,
         "health": "healthy"
@@ -2768,7 +2829,9 @@
           "outputArtifactFormat": "dotnet-managed-pe-v1"
         }
       ],
-      "acceptedMetadataFeatureTags": [],
+      "acceptedMetadataFeatureTags": [
+        "artifact.runtime-launcher.dotcl-v1"
+      ],
       "availability": {
         "installed": true,
         "health": "healthy"
@@ -3472,6 +3535,13 @@
       "id": "peachpie-net10",
       "kind": "toolchain-reference-set",
       "fromId": "peachpie-stable",
+      "toId": "net10-ref",
+      "allowed": true
+    },
+    {
+      "id": "dotcl-net10",
+      "kind": "toolchain-reference-set",
+      "fromId": "dotcl-stable",
       "toId": "net10-ref",
       "allowed": true
     },
@@ -4180,6 +4250,23 @@
       "legacyAliases": [
         "php",
         "peachpie"
+      ],
+      "availability": {
+        "installed": true,
+        "health": "healthy"
+      }
+    },
+    {
+      "id": "lisp-dotcl-net10",
+      "displayName": "Common Lisp / DotCL / .NET 10",
+      "languageId": "lisp",
+      "toolchainId": "dotcl-stable",
+      "referenceSetId": "net10-ref",
+      "defaultOutputId": "decompiled-csharp",
+      "defaultRuntimeId": "dotnet-10-linux-x64",
+      "legacyAliases": [
+        "lisp",
+        "dotcl"
       ],
       "availability": {
         "installed": true,

@@ -64,6 +64,22 @@ public sealed class CompilerProcessIsolationTests
     }
 
     [Fact]
+    public async Task CompilerSandboxRunnerUsesTheRegisteredOpaqueChildProtocol()
+    {
+        using var output = new MemoryStream();
+        await CompilerChildProtocol.WriteSuccessAsync(output, new SandboxResponse(42), 1024 * 1024, TestContext.Current.CancellationToken);
+        using var handler = new CompilerSandboxHandler(output.ToArray());
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://runtime-supervisor:8080/") };
+        using var runner = new CompilerSandboxProcessRunner(client, CompilerProcessIsolationOptions.Default with { MaximumConcurrentProcesses = 1 }, "dotcl-stable", "--dotcl-child");
+        var response = await runner.RunAsync<SandboxRequest, SandboxResponse>("--dotcl-child", new SandboxRequest("source"), TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Equal(42, response.Value);
+        Assert.Equal("/internal/v1/compiler-sandboxes/dotcl-stable/execute", handler.RequestUri?.AbsolutePath);
+        var request = await CompilerChildProtocol.ReadRequestAsync<SandboxRequest>(new MemoryStream(handler.RequestBody, writable: false), 1024 * 1024, TestContext.Current.CancellationToken);
+        Assert.Equal("source", request.Source);
+        await Assert.ThrowsAsync<CompilerProcessProtocolException>(() => runner.RunAsync<SandboxRequest, SandboxResponse>("--other-child", new SandboxRequest("source"), TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task PeachPieCompilerChildReturnsSuccessfulCompileCheckResult()
     {
         var root = FindRepositoryRoot();
@@ -268,4 +284,19 @@ public sealed class CompilerProcessIsolationTests
     private sealed record RawBuildExecution(JsonElement Result);
 
     private sealed record RawPeachPieCompilerResponse(int CompilerProcessId, bool CompilationSucceeded, bool EmitSucceeded, byte[] PeImage, IReadOnlyList<JsonElement> Diagnostics);
+
+    private sealed record SandboxRequest(string Source);
+    private sealed record SandboxResponse(int Value);
+
+    private sealed class CompilerSandboxHandler(byte[] responseBody) : HttpMessageHandler
+    {
+        public Uri? RequestUri { get; private set; }
+        public byte[] RequestBody { get; private set; } = [];
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            RequestUri = request.RequestUri;
+            RequestBody = await request.Content!.ReadAsByteArrayAsync(cancellationToken);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(responseBody) };
+        }
+    }
 }

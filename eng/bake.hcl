@@ -315,6 +315,42 @@ variable "PEACHPIE_LICENSE_URL" {
   default = ""
 }
 
+variable "DOTCL_VERSION" {
+  default = ""
+}
+
+variable "DOTCL_URL" {
+  default = ""
+}
+
+variable "DOTCL_SHA512" {
+  default = ""
+}
+
+variable "DOTCL_PACKAGE_CONTENT_HASH" {
+  default = ""
+}
+
+variable "DOTCL_COMMIT" {
+  default = ""
+}
+
+variable "DOTCL_SOURCE_URI" {
+  default = ""
+}
+
+variable "DOTCL_WIN_URL" {
+  default = ""
+}
+
+variable "DOTCL_WIN_SHA512" {
+  default = ""
+}
+
+variable "DOTCL_WIN_PACKAGE_CONTENT_HASH" {
+  default = ""
+}
+
 variable "ILSPY_VERSION" {
   default = ""
 }
@@ -1035,6 +1071,7 @@ group "default" {
     "worker-fsharp",
     "worker-gsharp",
     "worker-peachpie",
+    "worker-lisp",
     "worker-cppcli",
     "worker-jsharp",
     "worker-il",
@@ -1935,6 +1972,42 @@ target "worker-peachpie" {
     "io.sharplabnext.component.peachpie-library.commit" = required(PEACHPIE_COMMIT)
     "io.sharplabnext.component.peachpie-library.package-content-hash" = required(PEACHPIE_LIBRARY_PACKAGE_CONTENT_HASH)
     "io.sharplabnext.component.peachpie-library.source-uri" = required(PEACHPIE_LIBRARY_SOURCE_URI)
+    "io.sharplabnext.reference-set.net10-ref" = required(NET10_REFERENCE_PACKAGE_CONTENT_HASH)
+  }
+}
+
+target "worker-lisp" {
+  inherits = ["common"]
+  dockerfile = "deploy/docker/Dockerfile.worker-lisp"
+  tags = ["${required(IMAGE_PREFIX)}/worker-lisp:${required(RELEASE_ID)}"]
+  args = {
+    VERSION = RELEASE_ID
+    SOURCE_REVISION = SOURCE_REVISION
+    DOTCL_VERSION = required(DOTCL_VERSION)
+    DOTCL_URL = required(DOTCL_URL)
+    DOTCL_SHA512 = required(DOTCL_SHA512)
+    DOTCL_PACKAGE_CONTENT_HASH = required(DOTCL_PACKAGE_CONTENT_HASH)
+    DOTCL_COMMIT = required(DOTCL_COMMIT)
+    DOTCL_SOURCE_URI = required(DOTCL_SOURCE_URI)
+    DOTCL_WIN_URL = required(DOTCL_WIN_URL)
+    DOTCL_WIN_SHA512 = required(DOTCL_WIN_SHA512)
+    DOTCL_WIN_PACKAGE_CONTENT_HASH = required(DOTCL_WIN_PACKAGE_CONTENT_HASH)
+    NET10_REFERENCE_PACK_VERSION = required(NET10_REFERENCE_PACK_VERSION)
+    NET10_REFERENCE_URL = required(NET10_REFERENCE_URL)
+    NET10_REFERENCE_SHA512 = required(NET10_REFERENCE_SHA512)
+    NET10_REFERENCE_PACKAGE_CONTENT_HASH = required(NET10_REFERENCE_PACKAGE_CONTENT_HASH)
+  }
+  labels = {
+    "io.sharplabnext.base-image.dotnet-sdk" = required(BASE_DOTNET_SDK_IMAGE)
+    "io.sharplabnext.base-image.dotnet-aspnet" = required(BASE_DOTNET_ASPNET_IMAGE)
+    "io.sharplabnext.component.dotcl-stable.version" = required(DOTCL_VERSION)
+    "io.sharplabnext.component.dotcl-stable.commit" = required(DOTCL_COMMIT)
+    "io.sharplabnext.component.dotcl-stable.package-content-hash" = required(DOTCL_PACKAGE_CONTENT_HASH)
+    "io.sharplabnext.component.dotcl-stable.source-uri" = required(DOTCL_SOURCE_URI)
+    "io.sharplabnext.component.dotcl-win-x64.version" = required(DOTCL_VERSION)
+    "io.sharplabnext.component.dotcl-win-x64.commit" = required(DOTCL_COMMIT)
+    "io.sharplabnext.component.dotcl-win-x64.package-content-hash" = required(DOTCL_WIN_PACKAGE_CONTENT_HASH)
+    "io.sharplabnext.component.dotcl-win-x64.source-uri" = required(DOTCL_WIN_URL)
     "io.sharplabnext.reference-set.net10-ref" = required(NET10_REFERENCE_PACKAGE_CONTENT_HASH)
   }
 }

@@ -30,11 +30,13 @@ internal sealed class ArtifactProcessorProcessRunner(ArtifactWorkerSettings sett
         var outputPath = TemporaryArtifactDirectory.ResolvePath(artifact.RootPath, isTransform ? "processor-output.dll" : "processor-output.txt");
         var portablePdbOutputPath = isTransform && artifact.PortablePdbPath is not null
             ? TemporaryArtifactDirectory.ResolvePath(artifact.RootPath, "processor-output.pdb") : null;
+        var processorAssemblyPath = isTransform ? artifact.AssemblyPath : artifact.ProcessorAssemblyPath ?? artifact.AssemblyPath;
+        var processorPdbPath = StringComparer.Ordinal.Equals(processorAssemblyPath, artifact.AssemblyPath) ? artifact.PortablePdbPath : null;
         var request = new ProcessorRequest(
             ProcessorProtocol.Version,
             operation,
-            artifact.AssemblyPath,
-            artifact.PortablePdbPath,
+            processorAssemblyPath,
+            processorPdbPath,
             outputPath,
             artifact.ReferenceSet?.Paths ?? [],
             artifact.ReferenceSet?.SystemModuleName,

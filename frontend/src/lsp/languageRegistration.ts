@@ -3,6 +3,8 @@ import { conf as csharpConfiguration, language as csharpTokens } from 'monaco-ed
 import { conf as fsharpConfiguration, language as fsharpTokens } from 'monaco-editor/esm/vs/basic-languages/fsharp/fsharp.js'
 import { conf as javaConfiguration, language as javaTokens } from 'monaco-editor/esm/vs/basic-languages/java/java.js'
 import { conf as phpConfiguration, language as phpTokens } from 'monaco-editor/esm/vs/basic-languages/php/php.js'
+// @ts-expect-error Monaco ships Scheme source without declarations; its tokenizer covers shared Lisp syntax.
+import { conf as schemeConfiguration, language as schemeTokens } from 'monaco-editor/esm/vs/basic-languages/scheme/scheme.js'
 import { conf as visualBasicConfiguration, language as visualBasicTokens } from 'monaco-editor/esm/vs/basic-languages/vb/vb.js'
 import { ilKeywords, ilOpcodes, ilPrimitiveTypes, ilStandaloneAssemblyIdentityPattern } from '../editor/ilLanguageTokens'
 import * as monaco from '../editor/monacoCore'
@@ -22,6 +24,32 @@ const registeredLanguageIds: Readonly<Record<string, string>> = {
   il: 'il',
   asm: 'asm',
   minilang: 'minilang',
+  lisp: 'lisp',
+}
+
+const dotclKeywords = ['defun', 'defmacro', 'lambda', 'let', 'let*', 'if', 'when', 'unless', 'cond', 'and', 'or', 'not', 'progn', 'quote', 'function', 'setf', 'setq', 'multiple-value-bind', 'handler-case', 'dotnet:new', 'dotnet:invoke', 'dotnet:static', 'dotnet:type', 'dotnet:cast', 'dotnet:field', 'dotnet:property', 'dotnet:array', 'dotnet:ref', 'dotnet:out', 'dotnet:using', 'format'] as const
+const dotclPackageForms = /\bdotnet:(?:new|invoke|static|type|cast|field|property|array|ref|out|using)\b/i
+
+export const lispTokens: monaco.languages.IMonarchLanguage = {
+  ...schemeTokens,
+  tokenPostfix: '.lisp',
+  keywords: [...new Set([...(schemeTokens.keywords ?? []), ...dotclKeywords])],
+  constants: [...new Set([...(schemeTokens.constants ?? []), 'nil', 't'])],
+  operators: [...new Set([...(schemeTokens.operators ?? []), '+', '-', '*', '/', '=', '<', '>', '<=', '>='])],
+  tokenizer: {
+    ...schemeTokens.tokenizer,
+    root: [
+      [/#(?:[xXoObB][+-]?[0-9a-fA-F]+|[0-9]+(?:#[0-9]+)+)/, 'number.hex'],
+      [/[+-]?(?:\d+(?:(?:\.\d*)?(?:[eE][+-]?\d+)?)?|\d+\/[+-]?\d+)/, 'number'],
+      { include: '@whitespace' },
+      { include: '@strings' },
+      [dotclPackageForms, 'keyword'],
+      [/:+[A-Za-z_][A-Za-z0-9_#!?*+<>=\-/:]*/, 'constant'],
+      [/[A-Za-z_#][A-Za-z0-9_#!?*+<>=\-/:]*/, { cases: { '@keywords': 'keyword', '@constants': 'constant', '@operators': 'operator', '@default': 'identifier' } }],
+      [/['`,]/, 'delimiter'],
+      [/[()[\]{}]/, '@brackets'],
+    ],
+  },
 }
 
 const modernCsharpKeywords = [
@@ -120,6 +148,7 @@ export function registerSourceLanguages(): void {
   registerLanguage('il', ['.il'], ['IL', 'il'], ilConfiguration, ilTokens)
   registerLanguage('asm', [], ['Assembly', 'asm'], assemblyConfiguration, assemblyTokens)
   registerLanguage('minilang', ['.mini'], ['MiniLang', 'minilang'], minilangConfiguration, minilangTokens)
+  registerLanguage('lisp', ['.lisp', '.cl'], ['Common Lisp', 'lisp'], schemeConfiguration, lispTokens)
 
   monaco.editor.defineTheme(sourceEditorTheme, {
     base: 'vs',

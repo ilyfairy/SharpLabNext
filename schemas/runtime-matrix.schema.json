@@ -220,6 +220,7 @@
           "items": { "enum": ["inspection", "execution-flow"] },
           "description": "Instrumentation capabilities with independent retained-image evidence. This field is required before a blocked capability can be promoted."
         },
+        "providedMetadataFeatureTags": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
         "promotionState": { "const": "blocked" },
         "blockedReason": { "$ref": "#/$defs/nonEmpty" }
       }
@@ -236,6 +237,7 @@
           "items": { "enum": ["inspection", "execution-flow"] },
           "description": "Instrumentation capabilities with independent retained-image evidence. This field is required before a blocked capability can be promoted."
         },
+        "providedMetadataFeatureTags": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
         "promotionState": { "const": "verified" },
         "promotionReceipt": { "$ref": "#/$defs/promotionReceiptReference" }
       }
@@ -253,6 +255,7 @@
           "items": { "enum": ["inspection", "execution-flow"] },
           "description": "Instrumentation capabilities with independent retained-image evidence. This field is required before a blocked capability can be promoted."
         },
+        "providedMetadataFeatureTags": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
         "promotionState": { "const": "blocked" },
         "blockedReason": { "$ref": "#/$defs/nonEmpty" }
       }
@@ -270,6 +273,7 @@
           "items": { "enum": ["inspection", "execution-flow"] },
           "description": "Instrumentation capabilities with independent retained-image evidence. This field is required before a blocked capability can be promoted."
         },
+        "providedMetadataFeatureTags": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
         "promotionState": { "const": "verified" },
         "promotionReceipt": { "$ref": "#/$defs/promotionReceiptReference" }
       }

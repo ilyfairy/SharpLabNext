@@ -4,6 +4,9 @@ releaseInputs:
   - id: peachpie
     version: 1.1.13
     provenanceCommit: 608bf30cf3f43f97e32825076a2cfdaa25043e50
+  - id: dotcl
+    version: 0.1.26
+    provenanceCommit: 01894b57b65959eb6e5317e873c652b542454adc
 channels:
   - id: roslyn-stable
     kind: toolchain
@@ -34,6 +37,14 @@ channels:
     kind: runtime-dependency
     releaseInput: peachpie
     source: { type: nuget, package: Peachpie.Library, policy: exact }
+  - id: dotcl-stable
+    kind: toolchain
+    releaseInput: dotcl
+    source: { type: nuget, package: dotcl.linux-x64, policy: exact }
+  - id: dotcl-win-x64
+    kind: runtime-dependency
+    releaseInput: dotcl
+    source: { type: nuget, package: dotcl.win-x64, policy: exact }
   - id: mobius-ilasm-stable
     kind: toolchain
     source: { type: nuget, package: Mobius.ILasm, policy: exact, version: 0.1.0 }

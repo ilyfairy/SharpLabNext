@@ -6,6 +6,48 @@ namespace SharpLabNext.UnitTests;
 public sealed class LegacyJitInspectorTests
 {
     [Fact]
+    public void DotClLauncherUsesFixedAssetsAndSafelyQuotedUserArguments()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "sharplabnext-dotcl-launcher-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var runtime = Path.Combine(directory, "runtime.dll");
+            var windowsDirectory = Path.Combine(directory, "dotcl", "win-x64");
+            var windowsRuntime = Path.Combine(windowsDirectory, "runtime.dll");
+            var core = Path.Combine(windowsDirectory, "dotcl.core");
+            var fasl = Path.Combine(directory, "dotcl.user.fasl");
+            Directory.CreateDirectory(windowsDirectory);
+            File.WriteAllBytes(runtime, []);
+            File.WriteAllBytes(windowsRuntime, []);
+            File.WriteAllBytes(Path.Combine(windowsDirectory, "runtime.deps.json"), []);
+            File.WriteAllBytes(Path.Combine(windowsDirectory, "runtime.runtimeconfig.json"), []);
+            File.WriteAllBytes(Path.Combine(windowsDirectory, "DotCL.Runtime.dll"), []);
+            File.WriteAllBytes(core, []);
+            File.WriteAllBytes(fasl, []);
+
+            var startInfo = DotClRuntimeLauncher.CreateStartInfo(runtime, ["plain", "with space", "quoted\"value", "trailing slash\\"], @"C:\dotnet\dotnet.exe");
+
+            Assert.Equal(@"C:\dotnet\dotnet.exe", startInfo.FileName);
+            Assert.Equal(windowsDirectory, startInfo.WorkingDirectory);
+            Assert.False(startInfo.UseShellExecute);
+            Assert.True(startInfo.RedirectStandardInput);
+            Assert.False(startInfo.RedirectStandardOutput);
+            Assert.False(startInfo.RedirectStandardError);
+            Assert.Equal([windowsRuntime, "--no-init", "--core", core, fasl, "plain", "with space", "quoted\"value", "trailing slash\\"], DotClRuntimeLauncher.CreateArguments(windowsRuntime, core, fasl, ["plain", "with space", "quoted\"value", "trailing slash\\"]));
+            Assert.Equal(windowsRuntime + " --no-init --core " + core + " " + fasl + " plain \"with space\" \"quoted\\\"value\" \"trailing slash\\\\\"", startInfo.Arguments);
+
+            File.Delete(windowsRuntime);
+            var missingRuntime = Assert.Throws<FileNotFoundException>(() => DotClRuntimeLauncher.CreateStartInfo(runtime, [], @"C:\dotnet\dotnet.exe"));
+            Assert.Equal(windowsRuntime, missingRuntime.FileName);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void RuntimeVersionSwitchIsRemovedBeforeCommandParsing()
     {
         var args = new[]

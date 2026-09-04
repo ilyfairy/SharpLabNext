@@ -23,7 +23,7 @@ public sealed class RuntimeCapabilityProbeTests
 
         Assert.Contains("RuntimeCapabilityProbeContract.ExecutionFlowOptionsDigest", source, StringComparison.Ordinal);
         Assert.Contains("profiles/runtimes/candidates/{context.ProfileId}.json", source, StringComparison.Ordinal);
-        Assert.Contains("profilePath,\n            $\"profiles/runtimes/candidates/{context.ProfileId}.json\",", source, StringComparison.Ordinal);
+        Assert.Contains("RequireBoundInputPath(repositoryRoot, profilePath", source, StringComparison.Ordinal);
     }
 
     [Fact]

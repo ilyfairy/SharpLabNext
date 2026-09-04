@@ -69,6 +69,12 @@ Initial implementation references:
 - Peachpie.Library's Zlib implementation includes ComponentAce code under the
   BSD 3-Clause License. The exact notice from the pinned PeachPie commit is
   retained in the PeachPie worker image and offline bundle.
+- DotCL 0.1.26, MIT, copyright SANO Masatoshi. The `dotcl.linux-x64` package
+  is consumed at locked commit `01894b57b65959eb6e5317e873c652b542454adc`;
+  only its compiler runtime, managed support assembly, core image, and required
+  host files are copied into the isolated Lisp worker and artifact bundles. The
+  exact upstream MIT text is retained as
+  `deploy/security/licenses/dotcl-MIT.txt` and included in every offline bundle.
 - JSIL 0.8.2, MIT. The JavaScript artifact worker builds original `sq/JSIL`
   commit `1d57d5427c87ab92ffa3ca4b82429cd7509796ba` from its verified source
   archive. `wherewhere/JSIL` was compared as a requested fork; its additional

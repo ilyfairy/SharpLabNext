@@ -29,7 +29,6 @@ function writeFixture(root) {
       imageId: `sha256:${'a'.repeat(64)}`,
       containerName: 'sharplabnext-release-registry',
       host: '127.0.0.1',
-      port: 5000,
     },
     downloads: [{
       kind: 'file',

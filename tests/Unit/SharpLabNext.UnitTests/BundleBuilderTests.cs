@@ -105,6 +105,7 @@ public sealed class BundleBuilderTests
             Assert.Contains(result.Images, static image => image.Id == "worker-fsharp");
             Assert.Contains(result.Images, static image => image.Id == "worker-gsharp");
             Assert.Contains(result.Images, static image => image.Id == "worker-peachpie");
+            Assert.Contains(result.Images, static image => image.Id == "worker-lisp");
             Assert.Contains(result.Images, static image => image.Id == "worker-cppcli");
             Assert.Contains(result.Images, static image => image.Id == "worker-jsharp");
             Assert.Contains(result.Images, static image => image.Id == "dotnet-11-preview-linux-x64");
@@ -114,7 +115,7 @@ public sealed class BundleBuilderTests
             Assert.Contains(result.Images, static image => image.Id == "const-generics-linux-x64");
             Assert.Contains(result.Images, static image => image.Id == "wine-netfx48-linux-x64");
             Assert.Contains(result.Images, static image => image.Id == "wine-jsharp20-linux-x64");
-            Assert.Equal(54, result.Images.Count);
+            Assert.Equal(55, result.Images.Count);
             Assert.True(File.Exists(Path.Combine(output, "images.tar")));
             Assert.True(File.Exists(Path.Combine(output, "checksums.sha256")));
             var composeEnvironmentPath = Path.Combine(output, ReleaseBundleBuilder.ComposeEnvironmentFileName);
@@ -251,12 +252,18 @@ public sealed class BundleBuilderTests
             Assert.Contains("Creative Commons Attribution 4.0 International Public License", creativeCommonsLicense, StringComparison.Ordinal);
             Assert.Contains("Section 8 -- Interpretation.", creativeCommonsLicense, StringComparison.Ordinal);
             Assert.True(creativeCommonsLicense.Length >= 18_000);
+            var dotClLicensePath = Path.Combine(output, "security", "licenses", "dotcl-MIT.txt");
+            Assert.True(File.Exists(dotClLicensePath));
+            var dotClLicense = await File.ReadAllTextAsync(dotClLicensePath, TestContext.Current.CancellationToken);
+            Assert.Contains("Copyright (c) 2026 SANO,Masatoshi", dotClLicense, StringComparison.Ordinal);
+            Assert.Contains("Permission is hereby granted, free of charge", dotClLicense, StringComparison.Ordinal);
 
             var checksums = await File.ReadAllLinesAsync(Path.Combine(output, "checksums.sha256"), TestContext.Current.CancellationToken);
             Assert.Contains(checksums, static line => line.EndsWith("  security/sharplabnext-runtime-job-v1.apparmor", StringComparison.Ordinal));
             Assert.Contains(checksums, static line => line.EndsWith("  security/inventory.json", StringComparison.Ordinal));
             Assert.Contains(checksums, static line => line.EndsWith("  security/licenses/moby-profiles-Apache-2.0.txt", StringComparison.Ordinal));
             Assert.Contains(checksums, static line => line.EndsWith("  security/licenses/CC-BY-4.0.txt", StringComparison.Ordinal));
+            Assert.Contains(checksums, static line => line.EndsWith("  security/licenses/dotcl-MIT.txt", StringComparison.Ordinal));
 
             var statusJson = await File.ReadAllTextAsync(Path.Combine(output, "profile-update-status.json"), TestContext.Current.CancellationToken);
             Assert.DoesNotContain("candidatePath", statusJson, StringComparison.Ordinal);
@@ -331,6 +338,7 @@ public sealed class BundleBuilderTests
             AssertToolchainWorkerIdentityOverlay(compose, activeReleaseId, "worker-fsharp", "FSharpWorker__ReleaseId", "FSharpWorker__WorkerImageId", "fsharp-stable", FakeDockerCli.FSharpImageId, FakeDockerCli.IlImageId);
             AssertToolchainWorkerIdentityOverlay(compose, activeReleaseId, "worker-gsharp", "GSharp__ReleaseId", "GSharp__WorkerImageId", "gsharp-stable", FakeDockerCli.GSharpImageId, FakeDockerCli.FSharpImageId);
             AssertToolchainWorkerIdentityOverlay(compose, activeReleaseId, "worker-peachpie", "PeachPie__ReleaseId", "PeachPie__WorkerImageId", "peachpie-stable", FakeDockerCli.PeachPieImageId, FakeDockerCli.GSharpImageId);
+            AssertToolchainWorkerIdentityOverlay(compose, activeReleaseId, "worker-lisp", "Lisp__ReleaseId", "Lisp__WorkerImageId", "dotcl-stable", FakeDockerCli.LispImageId, FakeDockerCli.PeachPieImageId);
             AssertToolchainWorkerIdentityOverlay(compose, activeReleaseId, "worker-cppcli", "CppCli__ReleaseId", "CppCli__WorkerImageId", "msvc-cppcli-netfx48", FakeDockerCli.CppCliImageId, FakeDockerCli.PeachPieImageId);
             AssertToolchainWorkerIdentityOverlay(compose, activeReleaseId, "worker-jsharp", "JSharp__ReleaseId", "JSharp__WorkerImageId", "vjc-jsharp20", FakeDockerCli.JSharpImageId, FakeDockerCli.CppCliImageId);
             AssertToolchainWorkerIdentityOverlay(compose, activeReleaseId, "worker-il", "IlWorker__ReleaseId", "IlWorker__WorkerImageId", "mobius-ilasm-stable", FakeDockerCli.IlImageId, FakeDockerCli.FSharpImageId);
@@ -341,6 +349,9 @@ public sealed class BundleBuilderTests
             AssertArtifactWorkerIdentityOverlay(compose, activeReleaseId, "worker-artifacts-il-assembler", "ArtifactAssembler__ReleaseId", "ArtifactAssembler__WorkerImageId", "il-assembler", FakeDockerCli.ArtifactsIlAssemblerImageId, FakeDockerCli.ArtifactsDefaultImageId, FakeDockerCli.ArtifactsConstGenericsImageId);
             Assert.Contains("RuntimeSupervisor__RequireDigestPinnedImages: \"true\"", compose, StringComparison.Ordinal);
             Assert.DoesNotContain("RuntimeSupervisorProfileOverlay", compose, StringComparison.Ordinal);
+            Assert.Contains("RuntimeSupervisor__CompilerSandboxes__0__Id: \"dotcl-stable\"", compose, StringComparison.Ordinal);
+            Assert.Contains($"RuntimeSupervisor__CompilerSandboxes__0__Image: \"{FakeDockerCli.LispImageId}\"", compose, StringComparison.Ordinal);
+            Assert.Contains($"RuntimeSupervisor__CompilerSandboxes__0__ExpectedImageId: \"{FakeDockerCli.LispImageId}\"", compose, StringComparison.Ordinal);
             Assert.DoesNotContain("RuntimeSupervisor__Profiles__", compose, StringComparison.Ordinal);
             var generatedConfiguration = new ConfigurationBuilder().AddJsonFile(Path.Combine(repositoryRoot, "src", "Supervisor", "SharpLabNext.RuntimeSupervisor", "appsettings.json")).AddInMemoryCollection(ReadComposeEnvironment(compose, "runtime-supervisor")).Build();
             var configuredSupervisor = new RuntimeSupervisorOptions();
@@ -380,6 +391,11 @@ public sealed class BundleBuilderTests
             Assert.Equal("not-applicable", jsharpProfile.JitCommit);
             var supervisorValidation = new RuntimeSupervisorOptionsValidator().Validate(null, configuredSupervisor);
             Assert.True(supervisorValidation.Succeeded, string.Join(Environment.NewLine, supervisorValidation.Failures ?? []));
+            var configuredCompilerSandbox = Assert.Single(configuredSupervisor.CompilerSandboxes);
+            Assert.Equal("dotcl-stable", configuredCompilerSandbox.Id);
+            Assert.Equal(FakeDockerCli.LispImageId, configuredCompilerSandbox.Image);
+            Assert.Equal(configuredCompilerSandbox.Image, configuredCompilerSandbox.ExpectedImageId);
+            Assert.Equal(["--sharplabnext-lisp-compiler-child", "/workspace/request.json"], configuredCompilerSandbox.Command);
             Assert.DoesNotContain(":latest", compose, StringComparison.OrdinalIgnoreCase);
             Assert.Equal(1, compose.Split("  runtime-supervisor:", StringSplitOptions.None).Length - 1);
 
@@ -393,6 +409,7 @@ public sealed class BundleBuilderTests
             Assert.Equal(FakeDockerCli.ArtifactsConstGenericsImageId, lockedComponents.GetProperty("artifacts-const-generics").GetProperty("imageId").GetString());
             Assert.Equal(FakeDockerCli.GSharpImageId, lockedComponents.GetProperty("gsharp-stable").GetProperty("imageId").GetString());
             Assert.Equal(FakeDockerCli.PeachPieImageId, lockedComponents.GetProperty("peachpie-stable").GetProperty("imageId").GetString());
+            Assert.Equal(FakeDockerCli.LispImageId, lockedComponents.GetProperty("dotcl-stable").GetProperty("imageId").GetString());
             Assert.Equal(FakeDockerCli.CppCliImageId, lockedComponents.GetProperty("msvc-cppcli-netfx48").GetProperty("imageId").GetString());
             Assert.Equal(FakeDockerCli.JSharpImageId, lockedComponents.GetProperty("vjc-jsharp20").GetProperty("imageId").GetString());
             Assert.Equal(FakeDockerCli.WineNetFxRuntimeImageId, lockedComponents.GetProperty("wine-netfx48-linux-x64").GetProperty("imageId").GetString());
@@ -469,7 +486,7 @@ public sealed class BundleBuilderTests
             Assert.All(result.Images.Where(static image => image.SourceReference.Contains('@')), image => Assert.Equal(PromotionFixtures.Value.ImagesByReference[image.SourceReference].Reference, image.SourceReference));
             using var bundle = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(output, "bundle.json"), TestContext.Current.CancellationToken));
             Assert.False(bundle.RootElement.GetProperty("containsImages").GetBoolean());
-            Assert.Equal(54, bundle.RootElement.GetProperty("images").GetArrayLength());
+            Assert.Equal(55, bundle.RootElement.GetProperty("images").GetArrayLength());
         }
         finally
         {
@@ -1062,10 +1079,10 @@ public sealed class BundleBuilderTests
 
         Assert.Equal(1, plan.SchemaVersion);
         Assert.Equal("content", plan.ReleaseId);
-        Assert.Equal(54, plan.Images.Count);
+        Assert.Equal(55, plan.Images.Count);
         Assert.Equal(plan.Images.Count, plan.Images.Select(static image => image.Id).Distinct().Count());
         Assert.Equal(plan.Images.Count, plan.Images.Select(static image => image.Reference).Distinct().Count());
-        Assert.Equal(20, plan.Images.Count(static image => image.Producer.Kind == "bake"));
+        Assert.Equal(21, plan.Images.Count(static image => image.Producer.Kind == "bake"));
         Assert.Equal(33, plan.Images.Count(static image => image.Producer.Kind == "runtime-candidate"));
         Assert.Single(plan.Images, static image => image.Producer.Kind == "pull");
         Assert.All(plan.Images.Where(static image => image.Producer.Kind != "pull"), static image => Assert.StartsWith("example/sharplabnext/", image.Reference, StringComparison.Ordinal));
@@ -1215,6 +1232,7 @@ public sealed class BundleBuilderTests
         Assert.Equal(1, compose.Split(expectation, StringSplitOptions.None).Length - 1);
         Assert.Contains($"      {expectation}: \"{worker.ImageId}\"", compose, StringComparison.Ordinal);
         Assert.DoesNotContain("Services__LanguageWorkers__gsharp-legacy__ExpectedWorkerImageId", compose, StringComparison.Ordinal);
+        AssertGatewayCatalogOverlay(compose);
     }
 
     [Fact]
@@ -2244,6 +2262,16 @@ public sealed class BundleBuilderTests
         foreach (var unexpectedImageId in unexpectedImageIds) Assert.DoesNotContain($"      {gatewayImageIdEnvironment}: \"{unexpectedImageId}\"", gatewayBlock, StringComparison.Ordinal);
     }
 
+    private static void AssertGatewayCatalogOverlay(string compose)
+    {
+        var gatewayBlock = GetComposeServiceBlock(compose, "gateway");
+        var configuration = ReadComposeEnvironment(compose, "gateway");
+        Assert.Equal("/app/config/catalog.json", configuration["Catalog:Path"]);
+        Assert.Equal("/app/config/lock.json", configuration["Catalog:LockPath"]);
+        Assert.Contains("    volumes:\n      - type: bind\n        source: ./catalog.json\n        target: /app/config/catalog.json\n        read_only: true\n        bind:\n          create_host_path: false", gatewayBlock, StringComparison.Ordinal);
+        Assert.Contains("      - type: bind\n        source: ./lock.json\n        target: /app/config/lock.json\n        read_only: true\n        bind:\n          create_host_path: false", gatewayBlock, StringComparison.Ordinal);
+    }
+
     private static string GetComposeServiceBlock(string compose, string composeService)
     {
         var lines = compose.Split('\n');
@@ -2542,6 +2570,7 @@ public sealed class BundleBuilderTests
         public const string FSharpImageId = "sha256:7777777777777777777777777777777777777777777777777777777777777777";
         public const string GSharpImageId = "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
         public const string PeachPieImageId = "sha256:abababababababababababababababababababababababababababababababab";
+        public const string LispImageId = "sha256:acacacacacacacacacacacacacacacacacacacacacacacacacacacacacacacac";
         public const string CppCliImageId = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
         public const string WineNetFxRuntimeImageId = "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd";
         public const string JSharpImageId = "sha256:f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1";
@@ -2640,6 +2669,7 @@ public sealed class BundleBuilderTests
                 var value when value.Contains("worker-fsharp:", StringComparison.Ordinal) => FSharpImageId,
                 var value when value.Contains("worker-gsharp:", StringComparison.Ordinal) => GSharpImageId,
                 var value when value.Contains("worker-peachpie:", StringComparison.Ordinal) => PeachPieImageId,
+                var value when value.Contains("worker-lisp:", StringComparison.Ordinal) => LispImageId,
                 var value when value.Contains("worker-cppcli:", StringComparison.Ordinal) => CppCliImageId,
                 var value when value.Contains("worker-jsharp:", StringComparison.Ordinal) => JSharpImageId,
                 var value when value.Contains("runtime-wine-netfx48", StringComparison.Ordinal) =>

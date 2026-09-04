@@ -22,7 +22,7 @@ public sealed class ProfileCandidateDeploymentVerifierTests
         var result = await verifier.VerifyAsync(fixture.Options, TestContext.Current.CancellationToken);
 
         Assert.Equal("candidate-test", result.ReleaseId);
-        Assert.Equal(15, result.WorkersVerified);
+        Assert.Equal(16, result.WorkersVerified);
         Assert.Equal(5, result.RuntimesVerified);
     }
 
@@ -160,6 +160,7 @@ public sealed class ProfileCandidateDeploymentVerifierTests
             "worker-fsharp",
             "worker-gsharp",
             "worker-peachpie",
+            "worker-lisp",
             "worker-cppcli",
             "worker-jsharp",
             "worker-il",
@@ -300,6 +301,14 @@ public sealed class ProfileCandidateDeploymentVerifierTests
                     {
                         ["compilerVersion"] = "1.1.13",
                         ["compilerCommit"] = "608bf30cf3f43f97e32825076a2cfdaa25043e50"
+                    })),
+                [WorkerUri("dotcl-stable")] = Serialize(Worker(
+                    "dotcl-stable",
+                    "worker-lisp",
+                    new Dictionary<string, string>
+                    {
+                        ["compilerVersion"] = "0.1.26",
+                        ["compilerCommit"] = "01894b57b65959eb6e5317e873c652b542454adc"
                     })),
                 [WorkerUri("msvc-cppcli-netfx48")] = Serialize(Worker("msvc-cppcli-netfx48", "worker-cppcli", new Dictionary<string, string>())),
                 [WorkerUri("vjc-jsharp20")] = Serialize(Worker(
@@ -494,6 +503,10 @@ public sealed class ProfileCandidateDeploymentVerifierTests
                 ["peachpie-library"] = Package("runtime-dependency", "1.1.13", "Peachpie.Library") with
                 {
                     Commit = "608bf30cf3f43f97e32825076a2cfdaa25043e50"
+                },
+                ["dotcl-stable"] = Package("toolchain", "0.1.26", "dotcl.linux-x64") with
+                {
+                    Commit = "01894b57b65959eb6e5317e873c652b542454adc"
                 },
                 ["msvc-cppcli-netfx48"] = OperatorImageComponent("toolchain", "19.51.36248"),
                 ["jsharp20"] = JSharpOperatorComponent("operator-image", "2.0.50727.937-clr2-x64"),

@@ -351,6 +351,7 @@ public sealed partial class GistShareService(IGitHubGistClient github)
         if (path.EndsWith(".fs", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".fsx", StringComparison.OrdinalIgnoreCase)) return "fsharp";
         if (path.EndsWith(".php", StringComparison.OrdinalIgnoreCase)) return "php";
         if (path.EndsWith(".il", StringComparison.OrdinalIgnoreCase)) return "il";
+        if (path.EndsWith(".lisp", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".cl", StringComparison.OrdinalIgnoreCase)) return "lisp";
         return "csharp";
     }
 
@@ -377,7 +378,7 @@ public sealed partial class GistShareService(IGitHubGistClient github)
             return false;
         if (path.EndsWith(".decompiled.cs", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".explained.json", StringComparison.OrdinalIgnoreCase))
             return false;
-        return path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".vb", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".fs", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".fsx", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".php", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".il", StringComparison.OrdinalIgnoreCase);
+        return path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".vb", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".fs", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".fsx", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".php", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".il", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".lisp", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".cl", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string? StringProperty(JsonElement root, string name) =>

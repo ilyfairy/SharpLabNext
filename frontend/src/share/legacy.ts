@@ -10,6 +10,8 @@ const languageIds: Readonly<Record<string, string>> = {
   fs: 'fsharp',
   php: 'php',
   il: 'il',
+  lisp: 'lisp',
+  cl: 'lisp',
 }
 
 const outputIds: Readonly<Record<string, string>> = {
@@ -30,6 +32,7 @@ const defaultFileNames: Readonly<Record<string, string>> = {
   fsharp: 'Program.fs',
   php: 'index.php',
   il: 'Program.il',
+  lisp: 'Program.lisp',
 }
 
 interface LzStringApi {

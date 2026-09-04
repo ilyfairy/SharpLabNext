@@ -60,6 +60,31 @@ public sealed class ArtifactStoreIntegrationTests
     }
 
     [Fact]
+    public async Task DotClArtifactUsesItsCompiledModuleAndRejectsExecutionTransforms()
+    {
+        var root = TestSettings.CreateRoot();
+        try
+        {
+            var bytes = await File.ReadAllBytesAsync(typeof(SharpLabNext.ArtifactProcessing.Fixture.Program).Assembly.Location, TestContext.Current.CancellationToken);
+            var handler = new ArtifactStoreHandler(bytes, bytes, dotcl: true);
+            var storeClient = CreateClient(handler);
+            var settings = TestSettings.Create(root);
+            var runner = new RecordingProcessorRunner();
+            using var executor = new ArtifactJobExecutor(new ArtifactBundleMaterializer(storeClient, settings), runner, storeClient, settings);
+            var il = await executor.RenderAsync(Request("request-dotcl-il", "key-dotcl-il", handler.ArtifactRef, new RenderArtifactOptions(MaxCharacters: 10_000)), "op_dotcl_il", TestContext.Current.CancellationToken);
+            var runIl = await executor.RenderAsync(Request("request-dotcl-run-il", "key-dotcl-run-il", handler.ArtifactRef, new RenderArtifactOptions(MaxCharacters: 10_000), "run-il"), "op_dotcl_run_il", TestContext.Current.CancellationToken);
+            var transform = await executor.TransformAsync(new TransformArtifactRequest("request-dotcl-transform", "key-dotcl-transform", "pipeline-test", handler.ArtifactRef, "artifacts-default", "runtime-instrumentation-v1", new TransformArtifactOptions(RewriterProfileId: ProcessorProtocol.RuntimeInstrumentationProfileId), DateTimeOffset.UtcNow.AddSeconds(30)), "op_dotcl_transform", TestContext.Current.CancellationToken);
+            Assert.Equal(ArtifactJobOutcome.Succeeded, Assert.IsType<RenderArtifactResult>(il.Result).Outcome);
+            Assert.Equal(ArtifactJobOutcome.UnsupportedArtifact, Assert.IsType<RenderArtifactResult>(runIl.Result).Outcome);
+            Assert.Equal(ArtifactJobOutcome.UnsupportedArtifact, Assert.IsType<TransformArtifactResult>(transform.Result).Outcome);
+            Assert.Equal("dotcl.user.fasl", Path.GetFileName(runner.ProcessorAssemblyPath));
+            Assert.Equal(1, runner.RunCount);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+        }
+        finally { TestSettings.DeleteRoot(root); }
+    }
+
+    [Fact]
     public async Task RenderReprocessesArtifactWhenCachedContentHasExpired()
     {
         var root = TestSettings.CreateRoot();
@@ -413,9 +438,12 @@ public sealed class ArtifactStoreIntegrationTests
 
         public int RunCount => Volatile.Read(ref _runCount);
 
+        public string? ProcessorAssemblyPath { get; private set; }
+
         public async Task<ProcessorRunResult> RunAsync(MaterializedArtifact artifact, ProcessorOperation operation, bool includeSequencePoints, bool includeCompilerGeneratedMembers, bool includeMetadataTokens, int maxCharacters, int maxFindings, DateTimeOffset deadlineUtc, CancellationToken cancellationToken, string? rewriterProfileId = null)
         {
             Interlocked.Increment(ref _runCount);
+            ProcessorAssemblyPath = artifact.ProcessorAssemblyPath;
             var outputPath = TemporaryArtifactDirectory.ResolvePath(artifact.RootPath, "test-output.txt");
             await File.WriteAllTextAsync(outputPath, Output, new UTF8Encoding(false), cancellationToken);
             return new ProcessorRunResult(new ProcessorResponse(ProcessorProtocol.Version, ProcessorOutcome.Succeeded, "ilspy-reflection-disassembler", ProcessorProtocol.IlSpyVersion, "text/plain; charset=utf-8", Output.Length, [], [], false, null), outputPath);
@@ -426,7 +454,7 @@ public sealed class ArtifactStoreIntegrationTests
     {
         private static readonly JsonSerializerOptions JsonOptions = ContractJson.CreateSerializerOptions();
         private readonly ArtifactBundleDescriptor _bundle;
-        private readonly byte[] _servedAssembly;
+        private readonly Dictionary<string, byte[]> _servedFiles;
         private readonly string _entryAssembly;
         private int _contentUploadCount;
         private int _contentReadCount;
@@ -435,9 +463,21 @@ public sealed class ArtifactStoreIntegrationTests
         private int _leaseReleaseCount;
         private byte[]? _uploadedContent;
 
-        public ArtifactStoreHandler(byte[] expectedAssembly, byte[] servedAssembly, bool contentRefUsesServedAssembly = false, string artifactFormat = ArtifactFormatContract.ManagedPe, bool jsharp = false, string? referenceSetId = null, string? targetFramework = null, string? runtimeArchitecture = null, string? runtimeFeatureTag = null, string? runtimeFrameworkVersion = null)
+        public ArtifactStoreHandler(byte[] expectedAssembly, byte[] servedAssembly, bool contentRefUsesServedAssembly = false, string artifactFormat = ArtifactFormatContract.ManagedPe, bool jsharp = false, string? referenceSetId = null, string? targetFramework = null, string? runtimeArchitecture = null, string? runtimeFeatureTag = null, string? runtimeFrameworkVersion = null, bool dotcl = false)
         {
-            _servedAssembly = servedAssembly;
+            if (dotcl)
+            {
+                _entryAssembly = ArtifactRuntimeLaunchers.DotClEntryAssembly;
+                var contentRef = ContentIdentity.Compute(expectedAssembly);
+                var files = new[] { new ArtifactFileDescriptor(ArtifactFileRoles.PrimaryAssembly, ArtifactRuntimeLaunchers.DotClEntryAssembly, expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.ProcessorAssembly, ArtifactRuntimeLaunchers.DotClProcessorAssembly, expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, "DotCL.Runtime.dll", expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, "runtime.deps.json", expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, "runtime.runtimeconfig.json", expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, "dotcl.core", expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsEntryAssembly, expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsRuntimeDependencies, expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsRuntimeConfig, expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsRuntimeSupportAssembly, expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsCore, expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.License, ArtifactRuntimeLaunchers.DotClLicense, expectedAssembly.LongLength, contentRef.Value) };
+                var dotClPlaceholder = new ArtifactRef($"sha256:{new string('0', ArtifactStoreProtocol.Sha256HexLength)}");
+                var dotClManifest = ArtifactIdentity.WithComputedId(new ArtifactManifest(ArtifactStoreProtocol.ArtifactManifestVersion, dotClPlaceholder, new ArtifactProducer("test-release", ArtifactRuntimeLaunchers.DotClLanguageId, ArtifactRuntimeLaunchers.DotClToolchainId, "0.1.26", null, $"sha256:{new string('1', ArtifactStoreProtocol.Sha256HexLength)}"), "net10-ref", "net10.0", ArtifactFormatContract.ManagedPe, new ArtifactRuntimeRequirement("coreclr", [new FrameworkRequirement("Microsoft.NETCore.App", "10.0.9")], "x64", []), [ArtifactRuntimeLaunchers.DotClMetadataFeatureTag], BuildOutputKind.Console, _entryAssembly, "DotCL.Program::Main", files, Metadata: new Dictionary<string, string>(StringComparer.Ordinal) { ["runtimeLauncher"] = ArtifactRuntimeLaunchers.DotCl }));
+                _bundle = new ArtifactBundleDescriptor(dotClManifest, files.Select(file => new ArtifactBundleEntry(file.Path, file.Size, file.Digest, file.Role, contentRef)).ToArray());
+                _servedFiles = files.ToDictionary(static file => file.Path, _ => servedAssembly, StringComparer.Ordinal);
+                return;
+            }
+
+            _servedFiles = new Dictionary<string, byte[]>(StringComparer.Ordinal);
             var netFx = ArtifactFormatContract.IsNetFx(artifactFormat);
             var mixedPe = ArtifactFormatContract.IsNetFxMixedPe(artifactFormat);
             _entryAssembly = netFx ? "SharpLabNext.User.exe" : "app.dll";
@@ -479,6 +519,7 @@ public sealed class ArtifactStoreIntegrationTests
                         }
                     : null));
             _bundle = new ArtifactBundleDescriptor(manifest, [new ArtifactBundleEntry(_entryAssembly, expectedAssembly.LongLength, manifestContentRef.Value, "primary-assembly", bundleContentRef)]);
+            _servedFiles[_entryAssembly] = servedAssembly;
         }
 
         public ArtifactRef ArtifactRef => _bundle.Manifest.ArtifactId;
@@ -504,12 +545,13 @@ public sealed class ArtifactStoreIntegrationTests
             if (request.Method == HttpMethod.Get && path == artifactPath)
                 return Json(_bundle);
 
-            if (request.Method == HttpMethod.Get && path == $"{artifactPath}/files/{_entryAssembly}")
+            var filePrefix = $"{artifactPath}/files/";
+            if (request.Method == HttpMethod.Get && path.StartsWith(filePrefix, StringComparison.Ordinal) && _servedFiles.TryGetValue(path[filePrefix.Length..], out var servedFile))
             {
                 Interlocked.Increment(ref _fileDownloadCount);
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new ByteArrayContent(_servedAssembly)
+                    Content = new ByteArrayContent(servedFile)
                 };
             }
 

@@ -4,8 +4,7 @@
     "image": "registry@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373",
     "imageId": "sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373",
     "containerName": "sharplabnext-release-registry",
-    "host": "127.0.0.1",
-    "port": 5000
+    "host": "127.0.0.1"
   },
   "downloads": [
     {

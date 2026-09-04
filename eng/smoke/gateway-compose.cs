@@ -113,6 +113,17 @@ var languages = new[]
         SupportsAst: false,
         LanguageVersion: "8.5"),
     new LanguageCase(
+        "lisp",
+        "dotcl-stable",
+        "Program.lisp",
+        """
+        (let ((builder (dotnet:new "System.Text.StringBuilder")))
+          (dotnet:invoke builder "Append" "compose-lisp")
+          (format t "~A~%" (dotnet:invoke builder "ToString")))
+        """,
+        "compose-lisp",
+        SupportsAst: false),
+    new LanguageCase(
         "il",
         "mobius-ilasm-stable",
         "Program.il",

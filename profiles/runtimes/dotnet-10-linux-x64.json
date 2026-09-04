@@ -30,7 +30,7 @@
     "execution-flow"
   ],
   "providedRuntimeFeatureTags": [],
-  "providedMetadataFeatureTags": [],
+  "providedMetadataFeatureTags": ["artifact.runtime-launcher.dotcl-v1"],
   "allowedSecurityPolicyIds": [
     "runtime-job-default"
   ],

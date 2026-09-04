@@ -510,12 +510,14 @@
       },
       "linuxCapability": {
         "capabilities": ["run", "jit-asm", "inspection", "execution-flow"],
+        "providedMetadataFeatureTags": ["artifact.runtime-launcher.dotcl-v1"],
         "promotionState": "blocked",
         "blockedReason": "The current product image is 10.0.9; 10.0.10 requires the normal candidate build and JIT source-map promotion gate."
       },
       "wineCapability": {
         "executionUser": "1654:1654",
         "capabilities": ["run", "jit-asm"],
+        "providedMetadataFeatureTags": ["artifact.runtime-launcher.dotcl-v1"],
         "promotionState": "blocked",
         "blockedReason": "Run and method-level JIT work in the audit image, but the shared product Wine image has not passed release preflight."
       }

@@ -66,6 +66,13 @@ test('net30 composition generates its reference, presets, compatibility, and ful
   const generatedProfileBytes = fs.readFileSync(path.join(profileDirectory, 'dotnet-10-linux-x64.json'));
   assert.equal(generatedProfileBytes.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])), false)
   assert.equal(generatedProfileBytes.includes(0x0d), false)
+  const generatedProfile = JSON.parse(generatedProfileBytes.toString('utf8'));
+  assert.deepEqual(generatedProfile.providedMetadataFeatureTags, ['artifact.runtime-launcher.dotcl-v1']);
+  assert.deepEqual(generated.runtimes.find(candidate => candidate.id === 'dotnet-10-linux-x64').providedMetadataFeatureTags, ['artifact.runtime-launcher.dotcl-v1']);
+  assert.deepEqual(generated.runtimes.find(candidate => candidate.id === 'wine-dotnet-10-linux-x64').providedMetadataFeatureTags, ['artifact.runtime-launcher.dotcl-v1']);
+  assert.deepEqual(generated.runtimes.filter(candidate => candidate.providedMetadataFeatureTags.includes('artifact.runtime-launcher.dotcl-v1')).map(candidate => candidate.id), ['dotnet-10-linux-x64', 'wine-dotnet-10-linux-x64']);
+  const dotClProfileIds = fs.readdirSync(profileDirectory).filter(file => file.endsWith('.json')).map(file => JSON.parse(fs.readFileSync(path.join(profileDirectory, file), 'utf8'))).filter(profile => profile.providedMetadataFeatureTags.includes('artifact.runtime-launcher.dotcl-v1')).map(profile => profile.id).sort();
+  assert.deepEqual(dotClProfileIds, ['dotnet-10-linux-x64', 'wine-dotnet-10-linux-x64']);
   const target = matrix.framework.targets.find(candidate => candidate.id === 'netfx30')
   const reference = generated.referenceSets.find(candidate => candidate.id === target.referenceSetId)
   assert.equal(reference.targetFramework, 'net30')

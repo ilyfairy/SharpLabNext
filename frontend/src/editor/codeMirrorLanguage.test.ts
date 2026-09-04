@@ -286,6 +286,28 @@ describe('CodeMirror semantic token palette', () => {
     )
   })
 
+  it('uses the bundled Common Lisp mode for Lisp source documents', () => {
+    const state = EditorState.create({
+      doc: ['; greeting', '(defun greet (name)', '  (format t "Hello ~A" name))', '(greet 42)'].join('\n'),
+      extensions: [codeMirrorLanguageExtension('lisp')],
+    })
+    const tree = ensureSyntaxTree(state, state.doc.length, 100)
+    const tokens: Array<{ name: string; text: string }> = []
+    tree?.iterate({
+      enter: (node) => {
+        if (node.from === node.to) return
+        tokens.push({ name: node.name, text: state.doc.sliceString(node.from, node.to) })
+      },
+    })
+
+    expect(tokens).toEqual(expect.arrayContaining([
+      { name: 'comment', text: '; greeting' },
+      { name: 'keyword', text: 'defun' },
+      { name: 'string', text: '"Hello ~A"' },
+      { name: 'number', text: '42' },
+    ]))
+  })
+
   it('uses the C++ mode for C++/CLI keywords, types, and managed handles', () => {
     const state = EditorState.create({
       doc: ['using namespace System;', 'int main(array<String^>^ args) {', '    Object^ value = gcnew Object();', '    Console::WriteLine(value);', '}'].join('\n'),

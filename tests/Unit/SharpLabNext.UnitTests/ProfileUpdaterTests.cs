@@ -469,6 +469,12 @@ public sealed class ProfileUpdaterTests
         Assert.Equal("608bf30cf3f43f97e32825076a2cfdaa25043e50", result.Candidate.Components["peachpie-stable"].Commit);
         Assert.Equal("Peachpie.Runtime", result.Candidate.Components["peachpie-runtime"].Package);
         Assert.Equal("Peachpie.Library", result.Candidate.Components["peachpie-library"].Package);
+        Assert.Equal("0.1.26", result.Candidate.Components["dotcl-stable"].ResolvedVersion);
+        Assert.Equal("01894b57b65959eb6e5317e873c652b542454adc", result.Candidate.Components["dotcl-stable"].Commit);
+        Assert.Equal("dotcl.linux-x64", result.Candidate.Components["dotcl-stable"].Package);
+        Assert.Equal("0.1.26", result.Candidate.Components["dotcl-win-x64"].ResolvedVersion);
+        Assert.Equal("01894b57b65959eb6e5317e873c652b542454adc", result.Candidate.Components["dotcl-win-x64"].Commit);
+        Assert.Equal("dotcl.win-x64", result.Candidate.Components["dotcl-win-x64"].Package);
         Assert.Equal("Microsoft.ILVerification", result.Candidate.Components["dotnet-ilverify"].Package);
         Assert.Equal("0.3.33", result.Candidate.Components["gsharp-stable"].ResolvedVersion);
         Assert.Equal("aaf35bb8d5e1e8704e982ad0ab95263451bd2d3d", result.Candidate.Components["gsharp-stable"].Commit);
@@ -538,6 +544,8 @@ public sealed class ProfileUpdaterTests
         Assert.Equal(resolvedLock.Components["const-generics-ref"].ResolvedVersion, properties["ConstGenericsReferenceVersion"]);
         Assert.Equal(resolvedLock.Components["peachpie-stable"].ResolvedVersion, properties["PeachPieVersion"]);
         Assert.Equal(resolvedLock.Components["peachpie-stable"].Commit, properties["PeachPieCommit"]);
+        Assert.Equal(resolvedLock.Components["dotcl-stable"].ResolvedVersion, properties["DotclVersion"]);
+        Assert.Equal(resolvedLock.Components["dotcl-stable"].Commit, properties["DotclCommit"]);
         Assert.Equal("$(ConstGenericsIlSpyCommit)", properties["ConstGenericsIlSpyProcessorVersion"]);
         var artifactProcessorVersion = resolvedLock.Components["artifacts-const-generics"].ResolvedVersion;
         var processorVersionPrefix =
@@ -666,6 +674,12 @@ public sealed class ProfileUpdaterTests
         Assert.EndsWith("/608bf30cf3f43f97e32825076a2cfdaa25043e50/LICENSE.txt", bake.Environment["PEACHPIE_LICENSE_URL"], StringComparison.Ordinal);
         Assert.Equal("sha512-Q1XzhqGM3cR1FW5hWh7JIfjCCNtmNM1u0HW1nM0UCyl4X5MM7cM9dxeBjmWETIumKpP/8yj19WXF0wRmfQgaew==", bake.Environment["PEACHPIE_CODEANALYSIS_PACKAGE_CONTENT_HASH"]);
         Assert.Equal(new string('e', 128), bake.Environment["PEACHPIE_RUNTIME_SHA512"]);
+        Assert.Equal("0.1.26", bake.Environment["DOTCL_VERSION"]);
+        Assert.Equal("01894b57b65959eb6e5317e873c652b542454adc", bake.Environment["DOTCL_COMMIT"]);
+        Assert.Equal("https://example.test/dotcl.linux-x64/0.1.26.nupkg", bake.Environment["DOTCL_URL"]);
+        Assert.Equal("https://example.test/dotcl.win-x64/0.1.26.nupkg", bake.Environment["DOTCL_WIN_URL"]);
+        Assert.Equal(new string('e', 128), bake.Environment["DOTCL_WIN_SHA512"]);
+        Assert.Equal("sha512-test-content-hash", bake.Environment["DOTCL_WIN_PACKAGE_CONTENT_HASH"]);
         Assert.DoesNotContain("CPPCLI_PREPARED_BASE_IMAGE", bake.Environment.Keys);
         var jsharpSource = resolvedLock.Components["jsharp20"];
         var jsharpCompiler = resolvedLock.Components["vjc-jsharp20"];

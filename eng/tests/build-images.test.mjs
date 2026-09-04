@@ -11,8 +11,10 @@ import {
   applySourceVerificationMarker,
   createBakeChildEnvironment,
   parseBakeEnvironmentSnapshot,
+  registryImageTag,
   resolveOrdinaryBakeTarget,
   resolveBuildCapabilities,
+  resolveRegistryEndpoint,
   resolveRuntimeArguments,
   runParallel,
   validateReleaseImagePlan,
@@ -72,7 +74,7 @@ test('deployment image schema distinguishes generated and immutable pull produce
   assert.notDeepEqual(validateJsonSchemaInstance(unsafeBake, schema), []);
 });
 
-function container() {
+function container({ hostPort = '', publishedPort = '55000', running = true } = {}) {
   return {
     Image: configuration.imageId,
     Config: { Image: configuration.image },
@@ -81,21 +83,27 @@ function container() {
       PortBindings: {
         '5000/tcp': [{
           HostIp: configuration.host,
-          HostPort: String(configuration.port),
+          HostPort: hostPort,
         }],
       },
     },
-    State: { Running: true },
+    NetworkSettings: { Ports: running ? { '5000/tcp': [{ HostIp: configuration.host, HostPort: publishedPort }] } : {} },
+    Mounts: [{ Destination: '/var/lib/registry', Type: 'volume', Name: 'registry-data' }],
+    State: { Running: running },
   }
 }
 
-test('managed release registry is bound to one pinned image and loopback port', () => {
+test('managed release registry uses one Docker-assigned loopback port', () => {
   assert.doesNotThrow(() => validateRegistryContainer(container(), configuration));
+  const endpoint = resolveRegistryEndpoint(container(), configuration);
+  assert.deepEqual(endpoint, { host: '127.0.0.1', port: 55000, authority: 'localhost:55000' });
+  assert.equal(registryImageTag({ imagePrefix: 'sharplabnext', releaseId: 'test', localRegistry: endpoint }, 'operator'), 'localhost:55000/sharplabnext/operator:test');
 
-  const compatibleExisting = container();
-  compatibleExisting.HostConfig.RestartPolicy.Name = 'no';
-  assert.doesNotThrow(() => validateRegistryContainer(compatibleExisting, configuration, false));
-  assert.throws(() => validateRegistryContainer(compatibleExisting, configuration), /restart policy/);
+  const wrongRestartPolicy = container();
+  wrongRestartPolicy.HostConfig.RestartPolicy.Name = 'no';
+  assert.throws(() => validateRegistryContainer(wrongRestartPolicy, configuration), /restart policy/);
+
+  assert.doesNotThrow(() => validateRegistryContainer(container({ hostPort: '5000', publishedPort: '5000', running: false }), configuration));
 
   const wrongImage = container();
   wrongImage.Image = `sha256:${'f'.repeat(64)}`;
@@ -103,7 +111,11 @@ test('managed release registry is bound to one pinned image and loopback port', 
 
   const publicPort = container();
   publicPort.HostConfig.PortBindings['5000/tcp'][0].HostIp = '0.0.0.0';
-  assert.throws(() => validateRegistryContainer(publicPort, configuration), /must bind only 127\.0\.0\.1:5000/);
+  assert.throws(() => validateRegistryContainer(publicPort, configuration), /must bind only 127\.0\.0\.1/);
+
+  const bindMount = container();
+  bindMount.Mounts[0].Type = 'bind';
+  assert.throws(() => validateRegistryContainer(bindMount, configuration), /Docker volume/);
 });
 
 test('complete image build requires the host-image-aware Docker driver', () => {

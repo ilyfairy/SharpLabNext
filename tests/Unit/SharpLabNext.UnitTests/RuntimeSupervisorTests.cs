@@ -166,6 +166,13 @@ public sealed class RuntimeSupervisorTests
         Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Failures ?? []));
         Assert.False(options.RequireDigestPinnedImages);
         Assert.True(options.SessionReuseEnabled);
+        var compilerSandbox = Assert.Single(options.CompilerSandboxes);
+        Assert.Equal("dotcl-stable", compilerSandbox.Id);
+        Assert.Equal("sharplabnext/worker-lisp:content", compilerSandbox.Image);
+        Assert.Equal(compilerSandbox.Image, compilerSandbox.ExpectedImageId);
+        Assert.Equal(["--sharplabnext-lisp-compiler-child", "/workspace/request.json"], compilerSandbox.Command);
+        Assert.Equal(2, compilerSandbox.MaximumConcurrentJobs);
+        Assert.Equal(512L * 1024 * 1024, compilerSandbox.MemoryBytes);
         var wine = Assert.Single(options.Profiles, static profile => profile.Id == "wine-netfx48-linux-x64");
         Assert.Equal("netfx-clr-wine", wine.Family);
         Assert.Equal("wine-9.0+netfx48", wine.RuntimeVersion);
@@ -214,6 +221,44 @@ public sealed class RuntimeSupervisorTests
     }
 
     [Fact]
+    public async Task CompilerSandboxUsesOneShotNetworklessContainerAndCleansEveryResource()
+    {
+        var response = Encoding.UTF8.GetBytes("{\"SchemaVersion\":1,\"Result\":{\"Value\":42},\"Failure\":null}");
+        var docker = new SessionDockerClient { ContainerLogBytes = response };
+        var options = ValidOptions();
+        options.CompilerSandboxes = [new CompilerSandboxOptions { Id = "dotcl-stable", Image = "sharplabnext/worker-lisp:content", ExpectedImageId = "sharplabnext/worker-lisp:content", Command = ["--sharplabnext-lisp-compiler-child", "/workspace/request.json"] }];
+        var identity = new ServiceIdentity("runtime-supervisor", ServiceKind.RuntimeSupervisor, "content", ProtocolVersion.WorkerV1, [], "ready");
+        using var executor = new CompilerSandboxExecutor(docker, Options.Create(options), identity);
+        var request = Encoding.UTF8.GetBytes("{\"SchemaVersion\":1,\"Request\":{}}");
+        var actual = await executor.ExecuteAsync("dotcl-stable", new MemoryStream(request, writable: false), request.Length, TestContext.Current.CancellationToken);
+        Assert.Equal(response, actual);
+        var spec = Assert.Single(docker.CreatedSpecs);
+        Assert.Equal("sharplabnext/worker-lisp:content", spec.Image);
+        Assert.Equal(options.CompilerSandboxes[0].Command, spec.Command);
+        Assert.Equal(RuntimeContainerIsolationKind.Standard, spec.IsolationKind);
+        Assert.Equal(512L * 1024 * 1024, spec.SecurityPolicy.MemoryBytes);
+        Assert.Contains("request.json", Assert.Single(docker.UploadedArchives), StringComparison.Ordinal);
+        Assert.Contains("materializer-1", docker.RemovedContainers);
+        Assert.Contains("runtime-1", docker.RemovedContainers);
+        Assert.Contains("workspace-1", docker.RemovedVolumes);
+    }
+
+    [Fact]
+    public async Task CompilerSandboxCleansEveryResourceWhenTheCompilerFails()
+    {
+        var docker = new SessionDockerClient { ContainerLogBytes = "failure"u8.ToArray(), NextWaitContainerExit = new RuntimeContainerExit(1, false, "compiler failed") };
+        var options = ValidOptions();
+        options.CompilerSandboxes = [new CompilerSandboxOptions { Id = "dotcl-stable", Image = "sharplabnext/worker-lisp:content", ExpectedImageId = "sharplabnext/worker-lisp:content", Command = ["--sharplabnext-lisp-compiler-child", "/workspace/request.json"] }];
+        var identity = new ServiceIdentity("runtime-supervisor", ServiceKind.RuntimeSupervisor, "content", ProtocolVersion.WorkerV1, [], "ready");
+        using var executor = new CompilerSandboxExecutor(docker, Options.Create(options), identity);
+        var exception = await Assert.ThrowsAsync<CompilerSandboxException>(() => executor.ExecuteAsync("dotcl-stable", new MemoryStream("request"u8.ToArray(), writable: false), 7, TestContext.Current.CancellationToken));
+        Assert.Equal("compiler-sandbox-process-failed", exception.Code);
+        Assert.Contains("materializer-1", docker.RemovedContainers);
+        Assert.Contains("runtime-1", docker.RemovedContainers);
+        Assert.Contains("workspace-1", docker.RemovedVolumes);
+    }
+
+    [Fact]
     public void OptionsAcceptAnImmutableOfflineImageId()
     {
         var options = ValidOptions();
@@ -225,6 +270,39 @@ public sealed class RuntimeSupervisorTests
         var result = new RuntimeSupervisorOptionsValidator().Validate(null, options);
 
         Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public void CoreClrRunEnvironmentPassesOnlyTheCompleteDotClLauncherContract()
+    {
+        var profile = Assert.Single(ValidOptions().Profiles);
+        var manifest = DotClManifest();
+        var descriptor = new ArtifactBundleDescriptor(manifest, []);
+        var environment = RuntimeJobExecutor.CreateRunEnvironment(profile, RunInstrumentation.None, descriptor);
+        Assert.Equal(ArtifactRuntimeLaunchers.DotCl, environment["SHARPLABNEXT_RUNTIME_LAUNCHER"]);
+        Assert.Equal(profile.Layout.DotNetHostPath, environment["SHARPLABNEXT_DOTNET_HOST"]);
+        var invalid = descriptor with { Manifest = manifest with { Producer = manifest.Producer with { ToolchainId = "untrusted" } } };
+        var exception = Assert.Throws<RuntimeJobFailureException>(() => RuntimeJobExecutor.CreateRunEnvironment(profile, RunInstrumentation.None, invalid));
+        Assert.Equal("incompatible-runtime-launcher", exception.Code);
+        var missingLauncher = descriptor with { Manifest = manifest with { Metadata = new Dictionary<string, string>(StringComparer.Ordinal) } };
+        Assert.Throws<RuntimeJobFailureException>(() => RuntimeJobExecutor.CreateRunEnvironment(profile, RunInstrumentation.None, missingLauncher));
+    }
+
+    [Fact]
+    public void WineRunEnvironmentUsesTheSameTrustedDotClLauncherContract()
+    {
+        var profile = Assert.Single(ValidOptions().Profiles);
+        profile.Container = new RuntimeContainerDefinition { IsolationKind = RuntimeContainerIsolationKinds.Wine, EnvironmentKind = RuntimeContainerEnvironmentKinds.Wine, ExecutionUser = RuntimeContainerExecutionUsers.NonRoot, WinePrefixPath = "/opt/wine-dotnet" };
+        var manifest = DotClManifest();
+
+        var environment = RuntimeJobExecutor.CreateRunEnvironment(profile, RunInstrumentation.None, new ArtifactBundleDescriptor(manifest, []));
+
+        Assert.Equal(ArtifactRuntimeLaunchers.DotCl, environment["SHARPLABNEXT_RUNTIME_LAUNCHER"]);
+        Assert.DoesNotContain("SHARPLABNEXT_DOTNET_HOST", environment);
+        Assert.Equal(@"Z:\workspace\.sharplabnext\stdin.txt", environment["SHARPLABNEXT_STDIN_PATH"]);
+        var invalid = manifest with { Files = manifest.Files.Where(static file => file.Path != ArtifactRuntimeLaunchers.DotClWindowsCore).ToArray() };
+        var exception = Assert.Throws<RuntimeJobFailureException>(() => RuntimeJobExecutor.CreateRunEnvironment(profile, RunInstrumentation.None, new ArtifactBundleDescriptor(invalid, [])));
+        Assert.Equal("incompatible-runtime-launcher", exception.Code);
     }
 
     [Fact]
@@ -2813,6 +2891,28 @@ public sealed class RuntimeSupervisorTests
             "Program::main",
             []);
     }
+
+    private static ArtifactManifest DotClManifest() => Manifest(new Dictionary<string, string>(StringComparer.Ordinal) { ["runtimeLauncher"] = ArtifactRuntimeLaunchers.DotCl }, derived: false) with
+    {
+        Producer = new ArtifactProducer("release", ArtifactRuntimeLaunchers.DotClLanguageId, ArtifactRuntimeLaunchers.DotClToolchainId, "0.1.0", null, "image"),
+        EntryAssembly = ArtifactRuntimeLaunchers.DotClEntryAssembly,
+        MetadataFeatureTags = [ArtifactRuntimeLaunchers.DotClMetadataFeatureTag],
+        Files =
+        [
+            new(ArtifactFileRoles.PrimaryAssembly, ArtifactRuntimeLaunchers.DotClEntryAssembly, 1, "sha256:runtime"),
+            new(ArtifactFileRoles.ProcessorAssembly, ArtifactRuntimeLaunchers.DotClProcessorAssembly, 1, "sha256:fasl"),
+            new(ArtifactFileRoles.RuntimeAsset, "DotCL.Runtime.dll", 1, "sha256:support"),
+            new(ArtifactFileRoles.RuntimeAsset, "runtime.deps.json", 1, "sha256:deps"),
+            new(ArtifactFileRoles.RuntimeAsset, "runtime.runtimeconfig.json", 1, "sha256:runtimeconfig"),
+            new(ArtifactFileRoles.RuntimeAsset, "dotcl.core", 1, "sha256:core"),
+            new(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsEntryAssembly, 1, "sha256:win-runtime"),
+            new(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsRuntimeDependencies, 1, "sha256:win-deps"),
+            new(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsRuntimeConfig, 1, "sha256:win-runtimeconfig"),
+            new(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsRuntimeSupportAssembly, 1, "sha256:win-support"),
+            new(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsCore, 1, "sha256:win-core"),
+            new(ArtifactFileRoles.License, ArtifactRuntimeLaunchers.DotClLicense, 1, "sha256:license")
+        ]
+    };
 
     private static SharpLabNext.Artifacts.Contracts.ArtifactManifest Manifest(IReadOnlyDictionary<string, string>? metadata, bool derived)
     {

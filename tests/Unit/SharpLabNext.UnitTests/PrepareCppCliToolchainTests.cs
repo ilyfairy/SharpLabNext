@@ -210,7 +210,7 @@ public sealed class PrepareCppCliToolchainTests
             var manifest = new
             {
                 schemaVersion = 3,
-                localRegistry = new { image = $"registry@sha256:{new string('c', 64)}", imageId = $"sha256:{new string('c', 64)}", containerName = "sharplabnext-release-registry", host = "127.0.0.1", port = 5000 },
+                localRegistry = new { image = $"registry@sha256:{new string('c', 64)}", imageId = $"sha256:{new string('c', 64)}", containerName = "sharplabnext-release-registry", host = "127.0.0.1" },
                 downloads = new[]
                 {
                     Download("msvc-wine-source", MsvcWinePath),

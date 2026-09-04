@@ -14,8 +14,8 @@ are recorded in [profiles/lock.json](profiles/lock.json).
 
 ## Highlights
 
-- C#, Visual Basic, F#, G#, PeachPie PHP, IL, experimental x64 C++/CLI and J#,
-  and a MiniLang SDK sample.
+- C#, Visual Basic, F#, G#, Common Lisp through DotCL, PeachPie PHP, IL,
+  experimental x64 C++/CLI and J#, and a MiniLang SDK sample.
 - Roslyn Stable, source-built Roslyn Main, and an atomic experimental C# const
   generics toolchain/runtime/ILSpy combination.
 - Runtime coverage from .NET Core 2.0 through .NET 11 Preview, Windows .NET
@@ -50,6 +50,10 @@ Current coverage starts at .NET Core 2.0 and .NET Framework 2.0 and ends at
 .NET 11 Preview and .NET Framework 4.8. The current Catalog does not define
 .NET Core/.NET Framework 1.x or .NET Framework 4.8.1 profiles.
 
+DotCL currently uses the .NET 10 reference set and runs on .NET 10 for Linux
+or Windows CoreCLR under Wine; it does not imply a route to every runtime
+listed below.
+
 ### Languages And Toolchains
 
 | Language | Toolchains | Current version and scope |
@@ -58,6 +62,7 @@ Current coverage starts at .NET Core 2.0 and .NET Framework 2.0 and ends at
 | Visual Basic | `roslyn-stable`, `roslyn-main`, `roslyn-stable-netfx48` | Roslyn Stable/Main LSP, AST and managed PE across the listed .NET and .NET Framework reference sets. |
 | F# | `fsharp-stable` | FSharp.Compiler.Service 43.12.204, LSP/build, AST, source ordering and managed PE. |
 | G# | `gsharp-stable`, `gsharp-legacy-0.3.8` | G# 0.3.33 by default and pinned 0.3.8 compatibility; both profiles produce managed PE/PDB artifacts. |
+| Common Lisp | `dotcl-stable` | DotCL 0.1.26 compiles source to a managed FASL on .NET 10. `dotnet:new` and `dotnet:invoke` are supported; dynamic NuGet/Quicklisp loading, LSP, JIT ASM, Execution Flow, and Rewritten Run IL are not. |
 | PHP | `peachpie-stable` | PeachPie 1.1.13 diagnostics and managed PE. Full PHP LSP capability is not claimed. |
 | IL | `mobius-ilasm-stable` | ILSense 0.1.0 semantic services and isolated Mobius.ILasm 0.1.0 compilation to managed PE. |
 | C++/CLI | `msvc-cppcli-netfx48` | Experimental x64 MSVC 19.51 `/clr` compilation to a real .NET Framework 4.8 mixed PE; Compile Check, focused IL/Decompiled C# and Wine Run. |
@@ -181,7 +186,10 @@ HTTP downloads.
 
 - Gateway does not load compiler, decompiler, runtime, or Docker SDK types.
 - Production builds for Roslyn, F#, G#, PeachPie, IL, C++/CLI, and J# run in
-  bounded short-lived child processes inside their toolchain workers.
+  bounded short-lived child processes inside their toolchain workers. DotCL
+  reader evaluation, macros, and compile-time forms instead run in a fresh
+  Runtime Supervisor-managed compiler container with no network, a read-only
+  root filesystem, and fixed resource limits.
 - JSIL reads immutable managed artifacts in its dedicated non-root worker and
   performs each translation in a bounded short-lived Mono child process. The
   generated JavaScript is not executed by the service.

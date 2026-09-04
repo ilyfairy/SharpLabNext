@@ -77,12 +77,12 @@ export function readPrerequisiteManifest(filename = defaultManifestPath) {
   if (value.schemaVersion !== 3) fail('prerequisite manifest schemaVersion must be 3')
   exactKeys(
     value.localRegistry,
-    ['image', 'imageId', 'containerName', 'host', 'port'],
+    ['image', 'imageId', 'containerName', 'host'],
     'localRegistry',
   )
   if (!/^registry@sha256:[0-9a-f]{64}$/.test(value.localRegistry.image) ||
       !imageIdPattern.test(value.localRegistry.imageId) ||
-      value.localRegistry.host !== '127.0.0.1' || value.localRegistry.port !== 5000 ||
+      value.localRegistry.host !== '127.0.0.1' ||
       value.localRegistry.containerName !== 'sharplabnext-release-registry') {
     fail('localRegistry must use the pinned loopback release registry contract')
   }

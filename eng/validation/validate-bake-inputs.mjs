@@ -209,6 +209,16 @@ const expectedComponentLabels = new Map([
     'peachpie-library.package-content-hash',
     'peachpie-library.source-uri',
   ]],
+  ['worker-lisp', [
+    'dotcl-stable.version',
+    'dotcl-stable.commit',
+    'dotcl-stable.package-content-hash',
+    'dotcl-stable.source-uri',
+    'dotcl-win-x64.version',
+    'dotcl-win-x64.commit',
+    'dotcl-win-x64.package-content-hash',
+    'dotcl-win-x64.source-uri',
+  ]],
   ['worker-cppcli', [
     'msvc-cppcli-netfx48.version',
     'msvc-cppcli-netfx48.digest',

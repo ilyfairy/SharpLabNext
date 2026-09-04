@@ -26,6 +26,13 @@ public sealed class RunnerProtocolTests
     }
 
     [Fact]
+    public void DotClLauncherRunsCompiledModuleAsThePositionalScript()
+    {
+        var arguments = RunnerProgram.CreateDotClArguments("/workspace/runtime.dll", "/workspace/dotcl.core", "/workspace/dotcl.user.fasl", ["first", "--second"]);
+        Assert.Equal(["/workspace/runtime.dll", "--no-init", "--core", "/workspace/dotcl.core", "/workspace/dotcl.user.fasl", "first", "--second"], arguments);
+    }
+
+    [Fact]
     public void CgroupMemoryEventsToleratesMissingAndMalformedInput()
     {
         var missingPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "memory.events");

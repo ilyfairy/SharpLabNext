@@ -208,7 +208,7 @@ test('Docker inspection rejects missing, non-integral and unsafe Size values', (
   }
 })
 
-test('Git source binding requires exact HEAD and a clean tree unless explicitly development-only', () => {
+test('Git source binding requires exact HEAD and a clean tree for promotion', () => {
   assert.deepEqual(validateGitSourceState({
     headRevision: sourceRevision,
     isDirty: false,
@@ -223,12 +223,12 @@ test('Git source binding requires exact HEAD and a clean tree unless explicitly 
   assert.match(dirty.failures.join('\n'), /worktree is dirty/)
   assert.equal(dirty.promotionEligible, false)
 
-  const development = validateGitSourceState({
+  const nonPromotion = validateGitSourceState({
     headRevision: sourceRevision,
     isDirty: true,
-  }, sourceRevision, { allowUncommittedSourceForDevelopment: true })
-  assert.deepEqual(development.failures, [])
-  assert.equal(development.promotionEligible, false)
+  }, sourceRevision, { promotionMode: false })
+  assert.deepEqual(nonPromotion.failures, [])
+  assert.equal(nonPromotion.promotionEligible, false)
 
   const mismatch = validateGitSourceState({
     headRevision: 'f'.repeat(40),

@@ -206,7 +206,7 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
             request.DeadlineUtc,
             RuntimeJobKind.Run,
             (profile, descriptor) => CreateRunCommand(profile, request, descriptor.Manifest.EntryAssembly),
-            (profile, _) => CreateRunEnvironment(profile, request.Options.Instrumentation),
+            (profile, descriptor) => CreateRunEnvironment(profile, request.Options.Instrumentation, descriptor),
             (capture, exit, elapsed, profile, outputTruncated) =>
                 CreateRunResult(capture, exit, elapsed, profile, outputTruncated),
             request.Options.Stdin,
@@ -1108,7 +1108,7 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
     private static IReadOnlyList<string> CreateJitCommand(RuntimeProfileOptions profile, JitRequest request, string entryAssembly) =>
         RuntimeProfileCommandBuilder.CreateJitCommand(profile, ArtifactPath.Normalize(entryAssembly), request.Options.MethodFilter);
 
-    internal static Dictionary<string, string> CreateRunEnvironment(RuntimeProfileOptions profile, RunInstrumentation instrumentation)
+    internal static Dictionary<string, string> CreateRunEnvironment(RuntimeProfileOptions profile, RunInstrumentation instrumentation, ArtifactBundleDescriptor? descriptor = null)
     {
         var environment = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -1120,6 +1120,10 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
                 _ => "none"
             }
         };
+
+        var supportsTrustedLauncher = profile.Container.EnvironmentKind is RuntimeContainerEnvironmentKinds.CoreClr or RuntimeContainerEnvironmentKinds.Wine;
+        if (supportsTrustedLauncher)
+            ConfigureTrustedRuntimeLauncher(profile, descriptor?.Manifest, environment);
 
         if (profile.Container.EnvironmentKind == RuntimeContainerEnvironmentKinds.CoreClr)
         {
@@ -1142,6 +1146,22 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
         }
 
         return environment;
+    }
+
+    private static void ConfigureTrustedRuntimeLauncher(RuntimeProfileOptions profile, ArtifactManifest? manifest, Dictionary<string, string> environment)
+    {
+        string? launcher = null;
+        var hasLauncher = manifest?.Metadata?.TryGetValue("runtimeLauncher", out launcher) == true;
+        if (!hasLauncher && (manifest is null || !ArtifactRuntimeLaunchers.IsDotClProducer(manifest)))
+            return;
+        if (!hasLauncher || !StringComparer.Ordinal.Equals(launcher, ArtifactRuntimeLaunchers.DotCl) || !ArtifactRuntimeLaunchers.IsTrustedDotClManifest(manifest!))
+            throw new RuntimeJobFailureException("incompatible-runtime-launcher", WorkerErrorCategory.IncompatibleArtifact, "The artifact runtime launcher does not match an approved manifest contract.", retryable: false);
+
+        environment["SHARPLABNEXT_RUNTIME_LAUNCHER"] = launcher;
+        if (profile.Container.EnvironmentKind == RuntimeContainerEnvironmentKinds.CoreClr)
+            environment["SHARPLABNEXT_DOTNET_HOST"] = profile.Layout.DotNetHostPath;
+        else
+            environment["SHARPLABNEXT_STDIN_PATH"] = @"Z:\workspace\.sharplabnext\stdin.txt";
     }
 
     private static void ValidateJSharp20Compatibility(ArtifactManifest manifest, RuntimeProfileOptions profile)

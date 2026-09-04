@@ -77,15 +77,26 @@ namespace SharpLabNext.LegacyJitInspector
             try
             {
                 capture = RunOutputCapture.Start(writer);
-                using (var loader = new UserAssemblyLoader(options.AssemblyPath))
+                string launcher = Environment.GetEnvironmentVariable("SHARPLABNEXT_RUNTIME_LAUNCHER");
+                int exitCode;
+                if (!string.IsNullOrWhiteSpace(launcher))
                 {
-                    Assembly assembly = loader.Load();
-                    ConfigureStandardInput();
-                    int exitCode = UserEntryPointRunner.Run(assembly, options.UserArguments);
-                    capture.Emit(writer);
-                    writer.Write(RuntimeFrameKind.Exit, JsonPayloadWriter.WriteExit(exitCode == 0 ? "completed" : "non-zero-exit", exitCode, started.Elapsed.TotalMilliseconds));
-                    return exitCode;
+                    if (!string.Equals(launcher, DotClRuntimeLauncher.Id, StringComparison.Ordinal))
+                        throw new InvalidOperationException("The runtime launcher '" + launcher + "' is not supported.");
+                    exitCode = DotClRuntimeLauncher.Run(options.AssemblyPath, options.UserArguments);
                 }
+                else
+                {
+                    using (var loader = new UserAssemblyLoader(options.AssemblyPath))
+                    {
+                        Assembly assembly = loader.Load();
+                        ConfigureStandardInput();
+                        exitCode = UserEntryPointRunner.Run(assembly, options.UserArguments);
+                    }
+                }
+                capture.Emit(writer);
+                writer.Write(RuntimeFrameKind.Exit, JsonPayloadWriter.WriteExit(exitCode == 0 ? "completed" : "non-zero-exit", exitCode, started.Elapsed.TotalMilliseconds));
+                return exitCode;
             }
             catch (OutOfMemoryException)
             {

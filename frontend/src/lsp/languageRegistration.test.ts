@@ -47,12 +47,16 @@ vi.mock('monaco-editor/esm/vs/basic-languages/php/php.js', () => ({
   conf: {},
   language: { tokenizer: { root: [] } },
 }))
+vi.mock('monaco-editor/esm/vs/basic-languages/scheme/scheme.js', () => ({
+  conf: { comments: { lineComment: ';', blockComment: ['#|', '|#'] } },
+  language: { keywords: ['let'], tokenizer: { root: [], whitespace: [], strings: [] } },
+}))
 vi.mock('monaco-editor/esm/vs/basic-languages/vb/vb.js', () => ({
   conf: {},
   language: { tokenizer: { root: [] } },
 }))
 
-import { assemblyTokens, cppCliTokens, csharpVsTokens, editorLanguageId, ilTokens, javascriptTokens, registerSourceLanguages, sourceEditorTheme } from './languageRegistration'
+import { assemblyTokens, cppCliTokens, csharpVsTokens, editorLanguageId, ilTokens, javascriptTokens, lispTokens, registerSourceLanguages, sourceEditorTheme } from './languageRegistration'
 
 describe('Monaco language registration', () => {
   beforeAll(() => registerSourceLanguages())
@@ -69,6 +73,13 @@ describe('Monaco language registration', () => {
         tokenizer: expect.objectContaining({ string: expect.any(Array) }),
       }),
     )
+  })
+
+  it('registers Common Lisp for Lisp and CL files with DotCL keywords', () => {
+    expect(mocks.register).toHaveBeenCalledWith({ id: 'lisp', extensions: ['.lisp', '.cl'], aliases: ['Common Lisp', 'lisp'] })
+    expect(mocks.setMonarchTokensProvider).toHaveBeenCalledWith('lisp', lispTokens)
+    expect(lispTokens.keywords).toEqual(expect.arrayContaining(['defun', 'dotnet:invoke', 'format']))
+    expect(editorLanguageId('lisp', 'plaintext')).toBe('lisp')
   })
 
   it('registers the built-in C++ tokenizer for C++/CLI source files', () => {
@@ -162,6 +173,7 @@ describe('Monaco language registration', () => {
     ['il', 'il'],
     ['asm', 'asm'],
     ['minilang', 'minilang'],
+    ['lisp', 'lisp'],
   ])('keeps the built-in %s model on its registered language', (languageId, expected) => {
     expect(editorLanguageId(languageId, 'plaintext')).toBe(expected)
   })

@@ -63,6 +63,40 @@ public sealed class GitHubGistClientTests
         Assert.Single(handler.RequestUris);
     }
 
+    [Fact]
+    public async Task TruncatedCommonLispSourceUsesPinnedRawGitHubHost()
+    {
+        var handler = new GistRecordingHandler(request =>
+        {
+            if (request.RequestUri!.Host == "gist.githubusercontent.com")
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("(format t \"Hello~%\")", Encoding.UTF8) };
+
+            return JsonResponse("""
+                {
+                  "id":"abcde1",
+                  "html_url":"https://gist.github.com/abcde1",
+                  "public":true,
+                  "files":{
+                    "Program.lisp":{
+                      "filename":"Program.lisp",
+                      "content":null,
+                      "truncated":true,
+                      "raw_url":"https://gist.githubusercontent.com/owner/abcde1/raw/Program.lisp",
+                      "size":20
+                    }
+                  }
+                }
+                """);
+        });
+        var client = new GitHubGistClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.github.test/") });
+
+        var gist = await client.GetAsync("abcde1", null, TestContext.Current.CancellationToken);
+
+        Assert.Equal("(format t \"Hello~%\")", gist.Files["Program.lisp"].Content);
+        Assert.Equal(2, handler.RequestUris.Count);
+        Assert.Equal("gist.githubusercontent.com", handler.RequestUris[1].Host);
+    }
+
     private static HttpResponseMessage JsonResponse(string json) => new(HttpStatusCode.OK)
     {
         Content = new StringContent(json, Encoding.UTF8, "application/json")

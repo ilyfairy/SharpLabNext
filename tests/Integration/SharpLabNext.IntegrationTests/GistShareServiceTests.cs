@@ -96,6 +96,31 @@ public sealed class GistShareServiceTests
     }
 
     [Fact]
+    public async Task LegacyCommonLispGistRestoresLispLanguageAndSourceFiles()
+    {
+        var github = new FakeGitHubGistClient();
+        github.Seed(new GitHubGist(
+            "abcde54322",
+            "https://gist.github.com/abcde54322",
+            "legacy-owner",
+            true,
+            "legacy Common Lisp",
+            DateTimeOffset.UtcNow,
+            new Dictionary<string, GitHubGistFile>(StringComparer.Ordinal)
+            {
+                ["Program.cl"] = File("Program.cl", "(format t \"Hello~%\")"),
+                ["Helper.lisp"] = File("Helper.lisp", "(defun helper () 42)")
+            }));
+        var service = new GistShareService(github);
+
+        var document = await service.GetAsync("abcde54322", new GistLoadOverrides(null, null, null), null, TestContext.Current.CancellationToken);
+
+        Assert.Equal("lisp", document.Workspace.LanguageId);
+        Assert.Equal("Program.cl", document.Workspace.ActiveFile);
+        Assert.Equal(["Program.cl", "Helper.lisp"], document.Workspace.SourceOrder);
+    }
+
+    [Fact]
     public async Task ExplicitUpdateDeletesOnlyPriorWorkspaceFilesAndPreservesUnrelatedFiles()
     {
         var github = new FakeGitHubGistClient();

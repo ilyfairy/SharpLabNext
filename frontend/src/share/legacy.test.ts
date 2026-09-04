@@ -34,6 +34,7 @@ describe('SharpLab legacy URL import', () => {
       ['fs', 'fsharp', 'run', 'run'],
       ['php', 'php', 'cs', 'decompiled-csharp'],
       ['il', 'il', 'run-il', 'run-il'],
+      ['cl', 'lisp', 'run', 'run'],
     ] as const
 
     for (const [languageKey, languageId, targetKey, outputId] of cases) {
@@ -58,6 +59,18 @@ describe('SharpLab legacy URL import', () => {
       activeFile: 'index.php',
       sourceOrder: ['index.php'],
       files: [{ path: 'index.php', text: source }],
+    })
+  })
+
+  it('restores Common Lisp aliases with the canonical Program.lisp workspace path', async () => {
+    const source = '(format t "Hello~%")'
+    const result = await importSharpLabLegacy(createV2('l:cl,t:run,d:+', source, 'lisp'))
+
+    expect(result.workspace).toEqual({
+      languageId: 'lisp',
+      activeFile: 'Program.lisp',
+      sourceOrder: ['Program.lisp'],
+      files: [{ path: 'Program.lisp', text: source }],
     })
   })
 

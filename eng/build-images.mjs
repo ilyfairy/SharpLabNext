@@ -505,9 +505,9 @@ export function createBakeChildEnvironment(snapshot, options, parentEnvironment 
   return environment;
 }
 
-function registryResponds() {
+function registryResponds(endpoint) {
   return new Promise(resolve => {
-    const request = http.get('http://127.0.0.1:5000/v2/', response => {
+    const request = http.get(`http://${endpoint.host}:${endpoint.port}/v2/`, response => {
       response.resume();
       resolve(response.statusCode === 200);
     });
@@ -534,11 +534,10 @@ function inspectContainer(name, repositoryRoot) {
   return document[0];
 }
 
-export function validateRegistryContainer(container, configuration, requireManagedRestartPolicy = true) {
+export function validateRegistryContainer(container, configuration) {
   if (container?.Image !== configuration.imageId ||
       container?.Config?.Image !== configuration.image ||
-      (requireManagedRestartPolicy &&
-       container?.HostConfig?.RestartPolicy?.Name !== 'unless-stopped')) {
+      container?.HostConfig?.RestartPolicy?.Name !== 'unless-stopped') {
     fail(
       `Container '${configuration.containerName}' does not match the pinned release ` +
       'registry image and restart policy',
@@ -547,85 +546,83 @@ export function validateRegistryContainer(container, configuration, requireManag
   const bindings = container?.HostConfig?.PortBindings?.['5000/tcp'];
   if (!Array.isArray(bindings) || bindings.length !== 1 ||
       bindings[0]?.HostIp !== configuration.host ||
-      bindings[0]?.HostPort !== String(configuration.port)) {
+      (bindings[0]?.HostPort !== '' && !isRegistryPort(bindings[0]?.HostPort))) {
     fail(
       `Container '${configuration.containerName}' must bind only ` +
-      `${configuration.host}:${configuration.port} to registry port 5000`,
+      `${configuration.host} with one Docker-assigned port to registry port 5000`,
     );
   }
+  registryDataVolume(container, configuration);
 }
 
-function containersPublishingRegistryPort(configuration, repositoryRoot) {
-  const result = spawnSync('docker', [
-    'container', 'ls', '--all',
-    '--filter', `publish=${configuration.port}`,
-    '--format', '{{.ID}}',
-  ], {
-    cwd: repositoryRoot,
-    encoding: 'utf8',
-    shell: false,
-    stdio: ['ignore', 'pipe', 'ignore'],
-  });
-  if (result.error !== undefined || result.status !== 0) {
-    fail('Could not inspect containers publishing the local registry port');
-  }
-  return String(result.stdout ?? '')
-    .split(/\r?\n/)
-    .map(value => value.trim())
-    .filter(value => value.length > 0)
-    .map(id => inspectContainer(id, repositoryRoot))
-    .filter(container => container !== undefined)
-    .filter(container => {
-      const bindings = container?.HostConfig?.PortBindings?.['5000/tcp'];
-      return Array.isArray(bindings) && bindings.some(binding =>
-        binding?.HostIp === configuration.host &&
-        binding?.HostPort === String(configuration.port));
-    });
+function isRegistryPort(value) { const port = Number(value); return Number.isSafeInteger(port) && port >= 1 && port <= 65535; }
+
+function registryDataVolume(container, configuration) {
+  const mounts = container?.Mounts?.filter(mount => mount?.Destination === '/var/lib/registry');
+  if (!Array.isArray(mounts) || mounts.length !== 1 || mounts[0]?.Type !== 'volume' || !/^[A-Za-z0-9_.-]+$/.test(mounts[0]?.Name ?? ''))
+    fail(`Container '${configuration.containerName}' must use one Docker volume for registry data`);
+  return mounts[0].Name;
+}
+
+export function resolveRegistryEndpoint(container, configuration) {
+  const bindings = container?.NetworkSettings?.Ports?.['5000/tcp'];
+  if (!Array.isArray(bindings) || bindings.length !== 1 || bindings[0]?.HostIp !== configuration.host || !isRegistryPort(bindings[0]?.HostPort))
+    fail(`Container '${configuration.containerName}' has no active loopback registry port`);
+  const port = Number(bindings[0].HostPort);
+  return Object.freeze({ host: configuration.host, port, authority: `localhost:${port}` });
+}
+
+function startRegistryContainer(configuration, repositoryRoot, hostPort, dataVolume) {
+  const arguments_ = [
+    'container', 'run', '--detach', '--restart', 'unless-stopped',
+    '--name', configuration.containerName,
+    '--publish', `${configuration.host}:${hostPort}:5000`,
+  ];
+  if (dataVolume !== undefined) arguments_.push('--mount', `type=volume,source=${dataVolume},target=/var/lib/registry`);
+  arguments_.push(configuration.image);
+  run('docker', arguments_, { cwd: repositoryRoot });
+  return inspectContainer(configuration.containerName, repositoryRoot);
 }
 
 export async function ensureLocalRegistry(configuration, repositoryRoot) {
   let container = inspectContainer(configuration.containerName, repositoryRoot);
-  let managed = container !== undefined;
-  const responding = await registryResponds();
-  if (container === undefined) {
-    const compatible = containersPublishingRegistryPort(configuration, repositoryRoot);
-    if (compatible.length > 1) {
-      fail(`More than one container claims ${configuration.host}:${configuration.port}`);
-    }
-    if (compatible.length === 1) {
-      container = compatible[0];
-      validateRegistryContainer(container, configuration, false);
-    } else if (responding) {
-      fail(
-        `${configuration.host}:${configuration.port} is occupied by a service that is not ` +
-        'the pinned release registry container',
-      );
+  let retainedDataVolume;
+  let selectedPort;
+  if (container !== undefined) {
+    validateRegistryContainer(container, configuration);
+    const hostPort = container.HostConfig.PortBindings['5000/tcp'][0].HostPort;
+    if (container.State?.Running === true && hostPort !== '') {
+      selectedPort = Number(hostPort);
+    } else {
+      if (container.State?.Running === true) selectedPort = resolveRegistryEndpoint(container, configuration).port;
+      retainedDataVolume = registryDataVolume(container, configuration);
+      if (container.State?.Running === true) run('docker', ['container', 'stop', container.Id], { cwd: repositoryRoot });
+      run('docker', ['container', 'rm', container.Id], { cwd: repositoryRoot });
+      container = undefined;
     }
   }
-  if (container !== undefined) validateRegistryContainer(container, configuration, managed);
-  if (container?.State?.Running !== true && container !== undefined) {
-    if (responding) fail('The managed release registry is stopped while its loopback port is occupied');
-    run('docker', ['container', 'start', container.Id], { cwd: repositoryRoot });
-  } else if (container === undefined) {
-    run('docker', [
-      'container', 'run', '--detach', '--restart', 'unless-stopped',
-      '--name', configuration.containerName,
-      '--publish', `${configuration.host}:${configuration.port}:5000`,
-      configuration.image,
-    ], { cwd: repositoryRoot });
-    managed = true;
-    container = inspectContainer(configuration.containerName, repositoryRoot);
+  if (container === undefined) {
+    if (selectedPort === undefined) {
+      container = startRegistryContainer(configuration, repositoryRoot, '', retainedDataVolume);
+      if (container === undefined) fail('Docker did not retain the temporary release registry container');
+      selectedPort = resolveRegistryEndpoint(container, configuration).port;
+      retainedDataVolume = registryDataVolume(container, configuration);
+      run('docker', ['container', 'stop', container.Id], { cwd: repositoryRoot });
+      run('docker', ['container', 'rm', container.Id], { cwd: repositoryRoot });
+    }
+    container = startRegistryContainer(configuration, repositoryRoot, String(selectedPort), retainedDataVolume);
   }
   if (container === undefined) fail('Docker did not retain the managed release registry container');
   container = inspectContainer(container.Id, repositoryRoot);
   if (container === undefined) fail('Docker lost the selected release registry container');
-  validateRegistryContainer(container, configuration, managed);
+  validateRegistryContainer(container, configuration);
   if (container.State?.Running !== true) fail('The managed release registry container is not running');
+  const endpoint = resolveRegistryEndpoint(container, configuration);
   for (let attempt = 0; attempt < 20; attempt++) {
-    if (await registryResponds()) return;
+    if (await registryResponds(endpoint)) return endpoint;
     await new Promise(resolve => setTimeout(resolve, 250));
   }
-  fail('Local release registry did not become ready on 127.0.0.1:5000');
+  fail(`Local release registry did not become ready on ${endpoint.authority}`);
 }
 
 function inspectImage(reference, repositoryRoot) {
@@ -694,11 +691,10 @@ function tryInspectImage(reference, repositoryRoot) {
   try { return inspectImage(reference, repositoryRoot); } catch { return undefined; }
 }
 
-function registryImageTag(options, name) {
-  const prefix = String(options.imagePrefix).startsWith('localhost:5000/')
-    ? String(options.imagePrefix)
-    : `localhost:5000/${options.imagePrefix}`;
-  return `${prefix}/${name}:${options.releaseId}`;
+export function registryImageTag(options, name) {
+  const authority = options.localRegistry?.authority;
+  if (typeof authority !== 'string' || authority.length === 0) fail('Local release registry is not initialized');
+  return `${authority}/${options.imagePrefix}/${name}:${options.releaseId}`;
 }
 
 // Publish only the immutable identity required by a digest-pinned named
@@ -1426,7 +1422,8 @@ export async function runBuildImages(argv, output = console) {
       prerequisiteState = JSON.parse(prerequisiteOutput.logs.at(-1));
     }
     if (needsRegistry) {
-      await ensureLocalRegistry(prerequisiteState?.localRegistry ?? prerequisiteManifest?.value.localRegistry, options.repositoryRoot);
+      options.localRegistry = await ensureLocalRegistry(prerequisiteState?.localRegistry ?? prerequisiteManifest?.value.localRegistry, options.repositoryRoot);
+      output.log(`Local release registry ready at ${options.localRegistry.authority}.`);
     }
 
     // Resolve the lock/catalog environment once. Every later build receives

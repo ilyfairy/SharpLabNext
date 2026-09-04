@@ -198,6 +198,24 @@
       "sha512": "cfbeec3a3a1d3ad3e168e37a77c4cc26c23125acd84a86d014047da3ecffce4c368a9acac4d7c950a047fa3d98989ce8aea69f8e5842cb6d330e8911e1c335a7",
       "releaseDate": "2026-06-09"
     },
+    "dotcl-stable": {
+      "kind": "toolchain",
+      "resolvedVersion": "0.1.26",
+      "commit": "01894b57b65959eb6e5317e873c652b542454adc",
+      "sourceUri": "https://api.nuget.org/v3-flatcontainer/dotcl.linux-x64/0.1.26/dotcl.linux-x64.0.1.26.nupkg",
+      "package": "dotcl.linux-x64",
+      "packageContentHash": "sha512-qyj2AREoJZWrr8hV90gu3OwawiGhQn+KKb8wCa6tCp+DtW2FNRzAl1J2CMzDsPBKa56i/yMciQ3q4C6Jv6jH1w==",
+      "sha512": "ab28f60111282595abafc855f7482edcec1ac221a1427f8a29bf3009aead0a9f83b56d85351cc097527608ccc3b0f04a6b9ea2ff231c890deae02e89bfa8c7d7"
+    },
+    "dotcl-win-x64": {
+      "kind": "runtime-dependency",
+      "resolvedVersion": "0.1.26",
+      "commit": "01894b57b65959eb6e5317e873c652b542454adc",
+      "sourceUri": "https://api.nuget.org/v3-flatcontainer/dotcl.win-x64/0.1.26/dotcl.win-x64.0.1.26.nupkg",
+      "package": "dotcl.win-x64",
+      "packageContentHash": "sha512-f0/7UQSgL0mSI/qbguIARD4bu4PMIR3jvqM7UunFvXaTAGCGCMRzrqZ4hr7jdFQHvZYliXlVU50Q6tr4v/x7yQ==",
+      "sha512": "7f4ffb5104a02f499223fa9b82e200443e1bbb83cc211de3bea33b52e9c5bd769300608608c473aea67886bee3745407bd9625897955539d10eadaf8bffc7bc9"
+    },
     "fsharp-core": {
       "kind": "runtime-dependency",
       "resolvedVersion": "10.1.204",

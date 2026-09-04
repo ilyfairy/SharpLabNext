@@ -176,6 +176,8 @@ public static class CandidateReleaseMaterializer
             ["FSharpCoreVersion"] = Version(candidate, "fsharp-core"),
             ["PeachPieVersion"] = Version(candidate, "peachpie-stable"),
             ["PeachPieCommit"] = RequiredCommit(Component(candidate, "peachpie-stable"), "peachpie-stable"),
+            ["DotclVersion"] = Version(candidate, "dotcl-stable"),
+            ["DotclCommit"] = RequiredCommit(Component(candidate, "dotcl-stable"), "dotcl-stable"),
             ["ILSpyVersion"] = Version(candidate, "ilspy"),
             ["ILVerificationVersion"] = Version(candidate, "dotnet-ilverify"),
             ["MobiusILAsmVersion"] = Version(candidate, "mobius-ilasm-stable"),

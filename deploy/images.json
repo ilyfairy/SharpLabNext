@@ -177,6 +177,17 @@
       "imageIdEnvironment": "PeachPie__WorkerImageId"
     },
     {
+      "id": "worker-lisp",
+      "repository": "sharplabnext/worker-lisp",
+      "ordinaryBakeTarget": "worker-lisp",
+      "toolchainId": "dotcl-stable",
+      "lockComponentIds": ["dotcl-win-x64"],
+      "compilerSandboxId": "dotcl-stable",
+      "composeService": "worker-lisp",
+      "releaseIdEnvironment": "Lisp__ReleaseId",
+      "imageIdEnvironment": "Lisp__WorkerImageId"
+    },
+    {
       "id": "worker-cppcli",
       "repository": "sharplabnext/worker-cppcli",
       "toolchainId": "msvc-cppcli-netfx48",

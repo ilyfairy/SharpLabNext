@@ -59,6 +59,8 @@ services:
         condition: service_started
       worker-peachpie:
         condition: service_started
+      worker-lisp:
+        condition: service_started
       worker-cppcli:
         condition: service_started
       worker-jsharp:
@@ -97,6 +99,8 @@ services:
       Services__LanguageWorkers__gsharp-stable__ExpectedWorkerImageId: ${SHARPLABNEXT_GSHARP_IMAGE_ID:-bundle-overlay-required}
       Services__LanguageWorkers__peachpie-stable__BaseAddress: http://worker-peachpie:8080
       Services__LanguageWorkers__peachpie-stable__ExpectedWorkerImageId: ${SHARPLABNEXT_PEACHPIE_IMAGE_ID:-bundle-overlay-required}
+      Services__LanguageWorkers__dotcl-stable__BaseAddress: http://worker-lisp:8080
+      Services__LanguageWorkers__dotcl-stable__ExpectedWorkerImageId: ${SHARPLABNEXT_LISP_IMAGE_ID:-bundle-overlay-required}
       Services__LanguageWorkers__msvc-cppcli-netfx48__BaseAddress: http://worker-cppcli:8080
       Services__LanguageWorkers__msvc-cppcli-netfx48__ExpectedWorkerImageId: ${SHARPLABNEXT_CPPCLI_IMAGE_ID:-bundle-overlay-required}
       Services__LanguageWorkers__vjc-jsharp20__BaseAddress: http://worker-jsharp:8080
@@ -291,6 +295,17 @@ services:
       PeachPie__ReleaseId: ${SHARPLABNEXT_RELEASE_ID:-content}
       PeachPie__WorkerImageId: ${SHARPLABNEXT_PEACHPIE_IMAGE_ID:-unverified}
       PeachPie__BuildProcess__MaximumConcurrentProcesses: "8"
+      ReferenceSets__net10-ref__Path: /reference-sets/net10-ref
+
+  worker-lisp:
+    <<: *service-defaults
+    image: ${SHARPLABNEXT_LISP_IMAGE:-sharplabnext/worker-lisp:content}
+    environment:
+      <<: *service-environment
+      ReferenceSetAttestation__Required: "true"
+      Lisp__ReleaseId: ${SHARPLABNEXT_RELEASE_ID:-content}
+      Lisp__WorkerImageId: ${SHARPLABNEXT_LISP_IMAGE_ID:-unverified}
+      Lisp__BuildProcess__MaximumConcurrentProcesses: "2"
       ReferenceSets__net10-ref__Path: /reference-sets/net10-ref
 
   worker-cppcli:

@@ -687,6 +687,30 @@ public sealed class PipelineResolverTests
         Assert.Throws<SelectionResolutionException>(() => Resolver.Resolve(catalog, request, DateTimeOffset.UnixEpoch));
     }
 
+    [Fact]
+    public async Task LispExcludesOutputsThatRequireUserAssemblyInstrumentation()
+    {
+        var catalog = await LoadCatalogAsync();
+        var request = new ResolveSelectionRequest("lisp", null, null, "compile-check", null, BuildConfiguration.Release, catalog.Revision, 26);
+
+        var result = Resolver.Resolve(catalog, request, DateTimeOffset.UnixEpoch);
+
+        Assert.Contains("run", result.EffectiveCapabilities.OutputCapabilities);
+        Assert.DoesNotContain("jit-asm", result.EffectiveCapabilities.OutputCapabilities);
+        Assert.DoesNotContain("execution-flow", result.EffectiveCapabilities.OutputCapabilities);
+        Assert.DoesNotContain("run-il", result.EffectiveCapabilities.OutputCapabilities);
+
+        var run = Resolver.Resolve(catalog, request with { OutputId = "run", RuntimeId = "dotnet-10-linux-x64" }, DateTimeOffset.UnixEpoch);
+        Assert.Equal("dotnet-10-linux-x64", run.EffectiveSelection.RuntimeId);
+        var wineRun = Resolver.Resolve(catalog, request with { OutputId = "run", RuntimeId = "wine-dotnet-10-linux-x64" }, DateTimeOffset.UnixEpoch);
+        Assert.Equal("wine-dotnet-10-linux-x64", wineRun.EffectiveSelection.RuntimeId);
+        Assert.Throws<SelectionResolutionException>(() => Resolver.Resolve(catalog, request with { OutputId = "run", RuntimeId = "dotnet-11-preview-linux-x64" }, DateTimeOffset.UnixEpoch));
+
+        var exception = Assert.Throws<SelectionResolutionException>(() => Resolver.Resolve(catalog, request with { OutputId = "jit-asm" }, DateTimeOffset.UnixEpoch));
+
+        Assert.Equal(SelectionField.Output, exception.Field);
+    }
+
     private static Task<CatalogDocument> LoadCatalogAsync()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "catalog.json");

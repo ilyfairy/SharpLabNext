@@ -57,7 +57,7 @@ RUN --mount=type=cache,id=sharplabnext-const-runtime-nuget,target=/root/.nuget/p
       /p:PreReleaseVersionIteration=1 \
       /p:SourceRevisionId=${CONST_GENERICS_RUNTIME_COMMIT} \
       /p:MicrosoftDotNetVersionToolsTasksVersion=${CONST_GENERICS_VERSIONTOOLS_VERSION} \
-      /p:RestoreDisableParallel=true \
+      /p:RestoreDisableParallel=false \
       /p:RestoreRetryCount=5 \
       /p:RestoreRetryDelayMilliseconds=5000 \
       /p:EnableSourceLink=false \
@@ -76,7 +76,6 @@ RUN --mount=type=cache,id=sharplabnext-const-runtime-nuget,target=/root/.nuget/p
       if ./dotnet.sh restore \
         src/libraries/System.Reflection.Metadata/src/System.Reflection.Metadata.csproj \
         --locked-mode \
-        --disable-parallel \
         /p:MicrosoftDotNetVersionToolsTasksVersion=${CONST_GENERICS_VERSIONTOOLS_VERSION}; then \
         restored=1; \
         break; \

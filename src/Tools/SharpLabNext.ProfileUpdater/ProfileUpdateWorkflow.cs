@@ -950,6 +950,7 @@ public static class BakeEnvironmentResolver
         AddPackage(environment, RequiredComponent(releaseLock, "fsharp-core"), "fsharp-core", "FSHARP_CORE_VERSION", "FSHARP_CORE_SOURCE_URI");
         AddGSharp(environment, releaseLock);
         AddPeachPie(environment, releaseLock);
+        AddDotcl(environment, releaseLock);
         AddJsil(environment, releaseLock);
         AddPackage(environment, RequiredComponent(releaseLock, "ilspy"), "ilspy", "ILSPY_VERSION", "ILSPY_SOURCE_URI");
         AddPackage(environment, RequiredComponent(releaseLock, "dotnet-ilverify"), "dotnet-ilverify", "ILVERIFICATION_VERSION", "ILVERIFICATION_SOURCE_URI");
@@ -1169,6 +1170,24 @@ public static class BakeEnvironmentResolver
         environment["PEACHPIE_COMMIT"] = commit;
         environment["PEACHPIE_LICENSE_URL"] =
             $"https://raw.githubusercontent.com/peachpiecompiler/peachpie/{commit}/LICENSE.txt";
+    }
+
+    private static void AddDotcl(Dictionary<string, string> environment, ReleaseLockDocument releaseLock)
+    {
+        var component = RequiredComponent(releaseLock, "dotcl-stable");
+        var windowsComponent = RequiredComponent(releaseLock, "dotcl-win-x64");
+        RequireEqual(component.ResolvedVersion, windowsComponent.ResolvedVersion, "DotCL Windows runtime version");
+        RequireEqual(component.Commit, windowsComponent.Commit, "DotCL Windows runtime commit");
+        var sourceUri = RequiredValue(component.SourceUri, "dotcl-stable.sourceUri");
+        environment["DOTCL_VERSION"] = RequiredVersion(component, "dotcl-stable");
+        environment["DOTCL_COMMIT"] = RequiredValue(component.Commit, "dotcl-stable.commit");
+        environment["DOTCL_URL"] = sourceUri;
+        environment["DOTCL_SOURCE_URI"] = sourceUri;
+        environment["DOTCL_SHA512"] = RequiredValue(component.Sha512, "dotcl-stable.sha512");
+        environment["DOTCL_PACKAGE_CONTENT_HASH"] = RequiredValue(component.PackageContentHash, "dotcl-stable.packageContentHash");
+        environment["DOTCL_WIN_URL"] = RequiredValue(windowsComponent.SourceUri, "dotcl-win-x64.sourceUri");
+        environment["DOTCL_WIN_SHA512"] = RequiredValue(windowsComponent.Sha512, "dotcl-win-x64.sha512");
+        environment["DOTCL_WIN_PACKAGE_CONTENT_HASH"] = RequiredValue(windowsComponent.PackageContentHash, "dotcl-win-x64.packageContentHash");
     }
 
     private static void AddJsil(Dictionary<string, string> environment, ReleaseLockDocument releaseLock)

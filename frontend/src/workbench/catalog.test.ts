@@ -120,6 +120,17 @@ describe('catalog selector filtering', () => {
     ])
   })
 
+  it('keeps DotCL on its approved output and runtime surface', () => {
+    const catalog = JSON.parse(readFileSync(resolve(process.cwd(), '..', 'profiles/catalog/catalog.json'), 'utf8')) as CatalogDocument
+    const outputIds = outputOptionsFor(catalog, 'lisp', 'dotcl-stable', 'net10-ref').map((output) => output.id)
+
+    expect(outputIds).toContain('run')
+    expect(outputIds).not.toContain('jit-asm')
+    expect(outputIds).not.toContain('execution-flow')
+    expect(outputIds).not.toContain('run-il')
+    expect(runtimeOptionsFor(catalog, 'dotcl-stable', 'net10-ref', 'run').map((runtime) => runtime.id)).toEqual(['dotnet-10-linux-x64', 'wine-dotnet-10-linux-x64'])
+  })
+
   it('filters toolchains by language and outputs by effective capabilities', () => {
     const catalog = createCatalogFixture()
 

@@ -42,6 +42,8 @@ public sealed class ConstGenericsRuntimeTests
         Assert.Contains("sha256sum --check --strict", dockerfile, StringComparison.Ordinal);
         Assert.Contains("clr+libs+host.native+host.tools+host.pkg+packs.product", dockerfile, StringComparison.Ordinal);
         Assert.Contains("/p:EnableSourceLink=false", dockerfile, StringComparison.Ordinal);
+        Assert.Contains("/p:RestoreDisableParallel=false", dockerfile, StringComparison.Ordinal);
+        Assert.DoesNotContain("--disable-parallel", dockerfile, StringComparison.Ordinal);
         Assert.Contains("Microsoft.NETCore.App.Ref.${CONST_GENERICS_REFERENCE_VERSION}.nupkg", dockerfile, StringComparison.Ordinal);
         Assert.Contains("FROM runtime-source-build-base AS runtime-assets", dockerfile, StringComparison.Ordinal);
         Assert.Contains("ConstGenerics reference source identity digest mismatch", dockerfile, StringComparison.Ordinal);
@@ -49,6 +51,8 @@ public sealed class ConstGenericsRuntimeTests
         Assert.Contains("referenceContentDigest", dockerfile, StringComparison.Ordinal);
         Assert.Contains("ARG CONST_GENERICS_REFERENCE_DIGEST", workerDockerfile, StringComparison.Ordinal);
         Assert.Contains("--digest \"${CONST_GENERICS_REFERENCE_DIGEST}\"", workerDockerfile, StringComparison.Ordinal);
+        Assert.Contains("/p:RestoreDisableParallel=false", workerDockerfile, StringComparison.Ordinal);
+        Assert.DoesNotContain("/p:RestoreDisableParallel=true", workerDockerfile, StringComparison.Ordinal);
 
         var source = releaseLock.Components["const-generics-runtime-source"];
         Assert.Equal(Commit, source.Commit);

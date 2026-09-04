@@ -99,6 +99,10 @@
     <Project Path="src/Workers/PeachPie/SharpLabNext.Worker.PeachPie.Tests/SharpLabNext.Worker.PeachPie.Tests.csproj" />
     <Project Path="src/Workers/PeachPie/SharpLabNext.Worker.PeachPie/SharpLabNext.Worker.PeachPie.csproj" />
   </Folder>
+  <Folder Name="/src/Workers/Lisp/">
+    <Project Path="src/Workers/Lisp/SharpLabNext.Worker.Lisp.Tests/SharpLabNext.Worker.Lisp.Tests.csproj" />
+    <Project Path="src/Workers/Lisp/SharpLabNext.Worker.Lisp/SharpLabNext.Worker.Lisp.csproj" />
+  </Folder>
   <Folder Name="/src/Workers/Roslyn.ConstGenerics/">
     <Project Path="src/Workers/Roslyn.ConstGenerics/SharpLabNext.Worker.Roslyn.ConstGenerics.Tests/SharpLabNext.Worker.Roslyn.ConstGenerics.Tests.csproj" />
     <Project Path="src/Workers/Roslyn.ConstGenerics/SharpLabNext.Worker.Roslyn.ConstGenerics/SharpLabNext.Worker.Roslyn.ConstGenerics.csproj" />

@@ -65,6 +65,17 @@ describe('Monaco lexical fallback', () => {
     expect(tokenTypeAt(lines[3] ?? [], arrayLine, '0...')).not.toBe('macro.il')
     expect(lines[4]?.some((token) => token.type === 'macro.il')).toBe(false)
   })
+
+  it('highlights Common Lisp comments, strings, forms, and DotCL package symbols', () => {
+    const line = '(let ((sb (dotnet:new "System.Text.StringBuilder"))) nil 42) ; comment'
+    const [tokens = []] = monaco.editor.tokenize(line, 'lisp')
+    expect(tokenTypeAt(tokens, line, 'let')).toBe('keyword.lisp')
+    expect(tokenTypeAt(tokens, line, 'dotnet:new')).toBe('keyword.lisp')
+    expect(tokenTypeAt(tokens, line, '"System.Text.StringBuilder"')).toBe('string.lisp')
+    expect(tokenTypeAt(tokens, line, 'nil')).toBe('constant.lisp')
+    expect(tokenTypeAt(tokens, line, '42')).toBe('number.lisp')
+    expect(tokenTypeAt(tokens, line, '; comment')).toBe('comment.lisp')
+  })
 })
 
 function tokenTypeAt(tokens: monaco.Token[], line: string, text: string): string | undefined {

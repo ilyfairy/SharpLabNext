@@ -421,7 +421,7 @@ public sealed class ReleaseBundleBuilder
             builder.Append("    image: \"").Append(image.ImageId).AppendLine("\"");
             builder.AppendLine("    pull_policy: never");
             var isGateway = string.Equals(image.ComposeService, "gateway", StringComparison.Ordinal);
-            if (image.ReleaseIdEnvironment is not null || image.ImageIdEnvironment is not null || isGateway && (toolchainWorkerExpectations.Length > 0 || artifactWorkerExpectations.Length > 0))
+            if (image.ReleaseIdEnvironment is not null || image.ImageIdEnvironment is not null || isGateway)
             {
                 builder.AppendLine("    environment:");
                 if (image.ReleaseIdEnvironment is not null)
@@ -434,6 +434,8 @@ public sealed class ReleaseBundleBuilder
                 }
                 if (isGateway)
                 {
+                    builder.AppendLine("      Catalog__Path: \"/app/config/catalog.json\"");
+                    builder.AppendLine("      Catalog__LockPath: \"/app/config/lock.json\"");
                     foreach (var expectation in toolchainWorkerExpectations)
                     {
                         builder.Append("      Services__LanguageWorkers__").Append(expectation.WorkerId).Append("__ExpectedWorkerImageId: \"").Append(expectation.ImageId).AppendLine("\"");
@@ -443,6 +445,22 @@ public sealed class ReleaseBundleBuilder
                         builder.Append("      Services__ArtifactWorkers__").Append(expectation.WorkerId).Append("__ExpectedWorkerImageId: \"").Append(expectation.ImageId).AppendLine("\"");
                     }
                 }
+            }
+            if (isGateway)
+            {
+                builder.AppendLine("    volumes:");
+                builder.AppendLine("      - type: bind");
+                builder.AppendLine("        source: ./catalog.json");
+                builder.AppendLine("        target: /app/config/catalog.json");
+                builder.AppendLine("        read_only: true");
+                builder.AppendLine("        bind:");
+                builder.AppendLine("          create_host_path: false");
+                builder.AppendLine("      - type: bind");
+                builder.AppendLine("        source: ./lock.json");
+                builder.AppendLine("        target: /app/config/lock.json");
+                builder.AppendLine("        read_only: true");
+                builder.AppendLine("        bind:");
+                builder.AppendLine("          create_host_path: false");
             }
         }
 
