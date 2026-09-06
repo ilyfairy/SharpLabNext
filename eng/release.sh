@@ -75,3 +75,4 @@ if [[ "$bundle_only" == false ]]; then
   bash "$repository_root/eng/build-images.sh" "${build_arguments[@]}"
 fi
 bash "$repository_root/eng/bundle.sh" "${bundle_arguments[@]}"
+bash "$repository_root/eng/build-images.sh" --cleanup-registry

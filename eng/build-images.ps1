@@ -8,25 +8,31 @@ param(
     [switch]$AcceptMicrosoftLicenses,
     [switch]$Offline,
     [switch]$PlanOnly,
-    [switch]$All
+    [switch]$All,
+    [switch]$CleanupRegistry
 )
 
 $ErrorActionPreference = "Stop"
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $arguments = @(
     (Join-Path $repositoryRoot "eng/build-images.mjs"),
-    "--repository-root", $repositoryRoot,
-    "--image-prefix", $ImagePrefix,
-    "--max-parallel", [string]$MaxParallel
+    "--repository-root", $repositoryRoot
 )
-if (-not [string]::IsNullOrWhiteSpace($SourceRevision)) {
-    $arguments += @("--source-revision", $SourceRevision)
+if ($CleanupRegistry) {
+    $arguments += "--cleanup-registry"
 }
-if (-not [string]::IsNullOrWhiteSpace($Target)) { $arguments += @("--target", $Target) }
-if ($AcceptMicrosoftLicenses) { $arguments += "--accept-microsoft-licenses" }
-if ($Offline) { $arguments += "--offline" }
-if ($PlanOnly) { $arguments += "--plan-only" }
-if ($All) { $arguments += "--all" }
+else {
+    $arguments += @("--image-prefix", $ImagePrefix, "--max-parallel", [string]$MaxParallel)
+    if (-not [string]::IsNullOrWhiteSpace($SourceRevision)) { $arguments += @("--source-revision", $SourceRevision) }
+    if (-not [string]::IsNullOrWhiteSpace($Target)) { $arguments += @("--target", $Target) }
+    if ($AcceptMicrosoftLicenses) { $arguments += "--accept-microsoft-licenses" }
+    if ($Offline) { $arguments += "--offline" }
+    if ($PlanOnly) { $arguments += "--plan-only" }
+    if ($All) { $arguments += "--all" }
+}
 
 & node @arguments
-if ($LASTEXITCODE -ne 0) { throw "SharpLabNext image build failed." }
+if ($LASTEXITCODE -ne 0) {
+    if ($CleanupRegistry) { throw "SharpLabNext local release registry cleanup failed." }
+    throw "SharpLabNext image build failed."
+}

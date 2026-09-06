@@ -51,3 +51,6 @@ if ($MetadataOnly) { $bundleArguments.MetadataOnly = $true }
 
 & (Join-Path $PSScriptRoot "bundle.ps1") @bundleArguments
 if ($LASTEXITCODE -ne 0) { throw "SharpLabNext bundle creation failed." }
+
+& (Join-Path $PSScriptRoot "build-images.ps1") -CleanupRegistry
+if ($LASTEXITCODE -ne 0) { throw "SharpLabNext local release registry cleanup failed." }

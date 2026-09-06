@@ -17,6 +17,7 @@ import {
   resolveRegistryEndpoint,
   resolveRuntimeArguments,
   runParallel,
+  localRegistryVolumeName,
   validateReleaseImagePlan,
   validateLocalImageBuildDriverInspection,
   validateRegistryContainer,
@@ -94,6 +95,10 @@ function container({ hostPort = '', publishedPort = '55000', running = true } = 
 }
 
 test('managed release registry uses one Docker-assigned loopback port', () => {
+  assert.equal(localRegistryVolumeName, 'sharplabnext-release-registry-data');
+  const orchestrator = fs.readFileSync(path.join(repositoryRoot, 'eng', 'build-images.mjs'), 'utf8');
+  assert.match(orchestrator, /type=volume,source=\$\{localRegistryVolumeName\},target=\/var\/lib\/registry/);
+  assert.match(orchestrator, /'container', 'rm', '--volumes'/);
   assert.doesNotThrow(() => validateRegistryContainer(container(), configuration));
   const endpoint = resolveRegistryEndpoint(container(), configuration);
   assert.deepEqual(endpoint, { host: '127.0.0.1', port: 55000, authority: 'localhost:55000' });
@@ -322,8 +327,13 @@ test('build, image build, bundle, and release entry points keep distinct respons
     assert.match(release, /build-images/)
     assert.match(release, /bundle/)
     assert.match(release, extension === 'ps1' ? /All\s*=\s*\$true/ : /build_arguments=\(--all\)/)
-    assert.ok(release.lastIndexOf(`build.${extension}`) < release.lastIndexOf(`build-images.${extension}`))
-    assert.ok(release.lastIndexOf(`build-images.${extension}`) < release.lastIndexOf(`bundle.${extension}`))
+    const buildIndex = release.indexOf(`build.${extension}`)
+    const imageBuildIndex = release.indexOf(`build-images.${extension}`)
+    const bundleIndex = release.indexOf(`bundle.${extension}`)
+    assert.ok(buildIndex < imageBuildIndex)
+    assert.ok(imageBuildIndex < bundleIndex)
+    const cleanupIndex = Math.max(release.lastIndexOf('cleanup-registry'), release.lastIndexOf('CleanupRegistry'))
+    assert.ok(bundleIndex < cleanupIndex)
   }
 });
 

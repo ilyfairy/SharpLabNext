@@ -30,6 +30,7 @@ const capabilityIdPattern = /^[a-z0-9][a-z0-9._-]*$/;
 const sourceRevisionLabel = 'io.sharplabnext.source.revision';
 const versionLabel = 'org.opencontainers.image.version';
 const bakeEnvironmentJsonPrefix = 'SHARPLABNEXT_BAKE_ENVIRONMENT_JSON=';
+export const localRegistryVolumeName = 'sharplabnext-release-registry-data';
 // A retry is for transient Docker/restore failures only.  BuildKit reuses
 // completed layers, so one bounded retry is enough without hiding real errors.
 const buildRetryAttempts = 2;
@@ -534,6 +535,24 @@ function inspectContainer(name, repositoryRoot) {
   return document[0];
 }
 
+function inspectVolume(name, repositoryRoot) {
+  const result = spawnSync('docker', ['volume', 'inspect', name], {
+    cwd: repositoryRoot,
+    encoding: 'utf8',
+    shell: false,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  if (result.error !== undefined) fail(`Could not inspect Docker volume '${name}': ${result.error.message}`);
+  if (result.status !== 0 && String(result.stdout ?? '').trim() === '[]') return undefined;
+  if (result.status !== 0) fail(`Could not inspect Docker volume '${name}': ${String(result.stderr ?? '').trim()}`);
+  let document;
+  try { document = JSON.parse(String(result.stdout ?? '')); } catch {
+    fail(`Docker returned invalid volume inspection JSON for '${name}'`);
+  }
+  if (!Array.isArray(document) || document.length !== 1) fail(`Docker did not resolve exactly one volume for '${name}'`);
+  return document[0];
+}
+
 export function validateRegistryContainer(container, configuration) {
   if (container?.Image !== configuration.imageId ||
       container?.Config?.Image !== configuration.image ||
@@ -572,13 +591,13 @@ export function resolveRegistryEndpoint(container, configuration) {
   return Object.freeze({ host: configuration.host, port, authority: `localhost:${port}` });
 }
 
-function startRegistryContainer(configuration, repositoryRoot, hostPort, dataVolume) {
+function startRegistryContainer(configuration, repositoryRoot, hostPort) {
   const arguments_ = [
     'container', 'run', '--detach', '--restart', 'unless-stopped',
     '--name', configuration.containerName,
     '--publish', `${configuration.host}:${hostPort}:5000`,
+    '--mount', `type=volume,source=${localRegistryVolumeName},target=/var/lib/registry`,
   ];
-  if (dataVolume !== undefined) arguments_.push('--mount', `type=volume,source=${dataVolume},target=/var/lib/registry`);
   arguments_.push(configuration.image);
   run('docker', arguments_, { cwd: repositoryRoot });
   return inspectContainer(configuration.containerName, repositoryRoot);
@@ -586,31 +605,29 @@ function startRegistryContainer(configuration, repositoryRoot, hostPort, dataVol
 
 export async function ensureLocalRegistry(configuration, repositoryRoot) {
   let container = inspectContainer(configuration.containerName, repositoryRoot);
-  let retainedDataVolume;
   let selectedPort;
   if (container !== undefined) {
     validateRegistryContainer(container, configuration);
+    const dataVolume = registryDataVolume(container, configuration);
     const hostPort = container.HostConfig.PortBindings['5000/tcp'][0].HostPort;
-    if (container.State?.Running === true && hostPort !== '') {
+    if (container.State?.Running === true && hostPort !== '' && dataVolume === localRegistryVolumeName) {
       selectedPort = Number(hostPort);
     } else {
       if (container.State?.Running === true) selectedPort = resolveRegistryEndpoint(container, configuration).port;
-      retainedDataVolume = registryDataVolume(container, configuration);
       if (container.State?.Running === true) run('docker', ['container', 'stop', container.Id], { cwd: repositoryRoot });
-      run('docker', ['container', 'rm', container.Id], { cwd: repositoryRoot });
+      run('docker', ['container', 'rm', '--volumes', container.Id], { cwd: repositoryRoot });
       container = undefined;
     }
   }
   if (container === undefined) {
     if (selectedPort === undefined) {
-      container = startRegistryContainer(configuration, repositoryRoot, '', retainedDataVolume);
+      container = startRegistryContainer(configuration, repositoryRoot, '');
       if (container === undefined) fail('Docker did not retain the temporary release registry container');
       selectedPort = resolveRegistryEndpoint(container, configuration).port;
-      retainedDataVolume = registryDataVolume(container, configuration);
       run('docker', ['container', 'stop', container.Id], { cwd: repositoryRoot });
-      run('docker', ['container', 'rm', container.Id], { cwd: repositoryRoot });
+      run('docker', ['container', 'rm', '--volumes', container.Id], { cwd: repositoryRoot });
     }
-    container = startRegistryContainer(configuration, repositoryRoot, String(selectedPort), retainedDataVolume);
+    container = startRegistryContainer(configuration, repositoryRoot, String(selectedPort));
   }
   if (container === undefined) fail('Docker did not retain the managed release registry container');
   container = inspectContainer(container.Id, repositoryRoot);
@@ -623,6 +640,21 @@ export async function ensureLocalRegistry(configuration, repositoryRoot) {
     await new Promise(resolve => setTimeout(resolve, 250));
   }
   fail(`Local release registry did not become ready on ${endpoint.authority}`);
+}
+
+export function cleanupLocalRegistry(configuration, repositoryRoot, output = console) {
+  const container = inspectContainer(configuration.containerName, repositoryRoot);
+  const volumeNames = new Set([localRegistryVolumeName]);
+  if (container !== undefined) {
+    validateRegistryContainer(container, configuration);
+    volumeNames.add(registryDataVolume(container, configuration));
+    if (container.State?.Running === true) run('docker', ['container', 'stop', container.Id], { cwd: repositoryRoot });
+    run('docker', ['container', 'rm', container.Id], { cwd: repositoryRoot });
+  }
+  for (const volumeName of volumeNames) {
+    if (inspectVolume(volumeName, repositoryRoot) !== undefined) run('docker', ['volume', 'rm', volumeName], { cwd: repositoryRoot });
+  }
+  output.log(`Local release registry cleaned: ${configuration.containerName}`);
 }
 
 function inspectImage(reference, repositoryRoot) {
@@ -1275,6 +1307,7 @@ function parseArguments(argv) {
     planOnly: false,
     target: 'gateway',
     all: false,
+    cleanupRegistry: false,
     targetSpecified: false,
   };
   for (let index = 0; index < argv.length; index++) {
@@ -1282,6 +1315,7 @@ function parseArguments(argv) {
     if (argument === '--accept-microsoft-licenses') { result.acceptMicrosoftLicenses = true; continue; }
     if (argument === '--offline') { result.offline = true; continue; }
     if (argument === '--plan-only') { result.planOnly = true; continue; }
+    if (argument === '--cleanup-registry') { result.cleanupRegistry = true; continue; }
     if (argument === '--all') {
       if (result.targetSpecified) fail('--target and --all cannot be used together');
       result.all = true;
@@ -1308,6 +1342,7 @@ function parseArguments(argv) {
   if (result.sourceRevision !== undefined && !sourceRevisionPattern.test(result.sourceRevision)) fail('--source-revision must be a 40- or 64-character source identity');
   if (!Number.isSafeInteger(result.maximumParallel) || result.maximumParallel < 1 || result.maximumParallel > 8) fail('--max-parallel must be an integer from 1 through 8');
   if (result.targetSpecified && result.all) fail('--target and --all cannot be used together');
+  if (result.cleanupRegistry && (result.targetSpecified || result.all)) fail('--cleanup-registry cannot be combined with --target or --all');
   delete result.targetSpecified;
   return result;
 }
@@ -1317,6 +1352,7 @@ function usage() {
     `  [--source-revision COMMIT] [--max-parallel 1..8] [--offline]\n` +
     `  [--target TARGET | --all]\n` +
     `  [--plan-only]\n` +
+    `  [--cleanup-registry]\n` +
     `  [--accept-microsoft-licenses]\n` +
     `  (default target: gateway; default parallelism: 5; --all selects the complete image graph)`;
 }
@@ -1364,6 +1400,11 @@ export async function runBuildImages(argv, output = console) {
   try {
     const options = parseArguments(argv);
     if (options.help) { output.log(usage()); return 0; }
+    if (options.cleanupRegistry) {
+      const manifest = readPrerequisiteManifest(path.join(options.repositoryRoot, 'eng', 'release-prerequisites.json'));
+      cleanupLocalRegistry(manifest.value.localRegistry, options.repositoryRoot, output);
+      return 0;
+    }
     // Local builds use a stable non-Git label; Docker/BuildKit owns cache
     // invalidation from the actual Dockerfile, context, and build arguments.
     options.sourceIdentityMode = contentSourceIdentityMode;
