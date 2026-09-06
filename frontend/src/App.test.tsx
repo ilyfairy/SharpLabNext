@@ -981,7 +981,7 @@ describe('SharpLabNext workbench', () => {
     expect(document.querySelector('.app-bar')).toHaveAttribute('data-health-state', 'error')
     expect(screen.queryByText('Selection temporarily unavailable.')).not.toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Diagnostics' })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Decompiled C#' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'C#' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.queryByText('Selection could not be resolved')).not.toBeInTheDocument()
   })
 

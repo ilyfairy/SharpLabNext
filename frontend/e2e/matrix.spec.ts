@@ -290,7 +290,7 @@ test.describe('SharpLabNext desktop capability matrix', () => {
     await expect(page.getByLabel('Output', { exact: true }).locator('option[value="execution-flow"]')).toHaveCount(0)
 
     await runOperation(page, 'Decompile')
-    await expect(page.getByRole('tab', { name: 'Decompiled C#', exact: true })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: 'C#', exact: true })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('textbox', { name: 'Decompiled C sharp', exact: true })).toContainText('square')
     await assertIdentity(page, {
       Toolchain: 'PeachPie Stable 1.1.13',

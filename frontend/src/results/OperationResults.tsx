@@ -842,7 +842,7 @@ export function OperationResults({
     if (output?.id === 'decompiled-csharp') {
       items.push({
         id: 'decompiled-csharp',
-        label: 'Decompiled C#',
+        label: 'C#',
         content: <ContentTextView content={content} pending={pending} resultGenerationKey={resultGenerationKey} languageId="csharp" ariaLabel="Decompiled C sharp" fontSize={codeFontSize} editorKind={editorKind} />,
         copyText: content?.error?.message ?? content?.text ?? '',
       })

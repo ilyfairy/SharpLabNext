@@ -135,7 +135,7 @@ describe('catalog selector filtering', () => {
     const catalog = createCatalogFixture()
 
     expect(toolchainOptionsFor(catalog, 'fsharp').map((item) => item.id)).toEqual(['fsharp-stable'])
-    expect(outputOptionsFor(catalog, 'csharp', 'roslyn-stable').map((item) => item.id)).toEqual(['compile-check', 'ast', 'il', 'decompiled-csharp', 'run', 'explain'])
+    expect(outputOptionsFor(catalog, 'csharp', 'roslyn-stable').map((item) => item.id)).toEqual(['run', 'decompiled-csharp', 'il', 'compile-check', 'ast', 'explain'])
     expect(outputOptionsFor(catalog, 'fsharp', 'fsharp-stable').map((item) => item.id)).not.toContain('explain')
     const roslyn = catalog.toolchains.find((toolchain) => toolchain.id === 'roslyn-stable')
     if (!roslyn) throw new Error('Missing Roslyn fixture toolchain.')
@@ -391,7 +391,7 @@ describe('catalog selector filtering', () => {
     processor.capabilities.push('decompiled-csharp', 'execution-flow')
     catalog.outputs.push({
       id: 'decompiled-csharp',
-      displayName: 'Decompiled C#',
+      displayName: 'C#',
       renderer: 'csharp',
       requiresRuntime: false,
       requiredCapabilities: ['managed-pe', 'decompiled-csharp'],
@@ -448,7 +448,7 @@ describe('catalog selector filtering', () => {
     expect(outputOptionsFor(catalog, 'php', 'peachpie-stable', 'net10-ref').map((output) => output.id)).not.toContain('execution-flow')
   })
 
-  it('uses the catalog-gated J# workspace and defaults to Decompiled C#', () => {
+  it('uses the catalog-gated J# workspace and defaults to C#', () => {
     const catalog = createCatalogFixture()
     catalog.languages.push({
       id: 'jsharp',
@@ -674,7 +674,7 @@ describe('catalog selector filtering', () => {
       },
     )
 
-    expect(outputOptionsFor(catalog, 'cppcli', 'msvc-cppcli-netfx48', 'netfx48-ref').map((output) => output.id)).toEqual(['compile-check', 'il', 'decompiled-csharp', 'run'])
+    expect(outputOptionsFor(catalog, 'cppcli', 'msvc-cppcli-netfx48', 'netfx48-ref').map((output) => output.id)).toEqual(['run', 'decompiled-csharp', 'il', 'compile-check'])
     expect(runtimeOptionsFor(catalog, 'msvc-cppcli-netfx48', 'netfx48-ref', 'run').map((runtime) => runtime.id)).toEqual(['wine-netfx48-linux-x64'])
     expect(catalog.runtimes.find((runtime) => runtime.id === 'wine-netfx48-linux-x64')?.acceptedArtifactFormats).toEqual(['dotnet-framework-managed-pe-v1', 'dotnet-framework-mixed-pe-v1'])
     expect(catalog.toolchains.some((toolchain) => toolchain.producesArtifactFormats.includes('dotnet-framework-managed-pe-v1'))).toBe(false)

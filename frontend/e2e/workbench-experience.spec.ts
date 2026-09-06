@@ -192,7 +192,7 @@ test.describe('workbench experience contract', () => {
     const coreTabs = page.getByRole('tablist', { name: 'Result views' }).getByRole('tab')
     await expect(coreTabs).toHaveCount(2)
     await expect(coreTabs.nth(0)).toContainText('Diagnostics')
-    await expect(coreTabs.nth(1)).toHaveText('Decompiled C#')
+    await expect(coreTabs.nth(1)).toHaveText('C#')
     const tabRectsBefore = await coreTabs.evaluateAll((tabs) =>
       tabs.map((tab) => {
         const rect = tab.getBoundingClientRect()
@@ -225,7 +225,7 @@ test.describe('workbench experience contract', () => {
     })
     await expect(page.getByRole('tabpanel').getByRole('alert')).toContainText(/Compilation failed|not produced/)
     await expect(coreTabs).toHaveCount(2)
-    await expect(coreTabs.nth(1)).toHaveText('Decompiled C#')
+    await expect(coreTabs.nth(1)).toHaveText('C#')
     const tabRectsFailed = await coreTabs.evaluateAll((tabs) =>
       tabs.map((tab) => {
         const rect = tab.getBoundingClientRect()
@@ -252,7 +252,7 @@ test.describe('workbench experience contract', () => {
     await replaceSource(page, 'using System;\nConsole.WriteLine(Repaired.Value());\npublic static class Repaired { public static int Value() => 42; }')
     await expect(page.locator('.result-state-spinner')).toBeVisible()
     await expect(diagnosticsTab).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByRole('tab', { name: 'Decompiled C#' })).toHaveAttribute('aria-selected', 'true', { timeout: 90_000 })
+    await expect(page.getByRole('tab', { name: 'C#' })).toHaveAttribute('aria-selected', 'true', { timeout: 90_000 })
     await expect(stableOutput).toContainText('Repaired')
   })
 
@@ -423,7 +423,7 @@ test.describe('workbench experience contract', () => {
     await expectNoDocumentOverflow(page)
   })
 
-  test('fills a short desktop result pane with unwrapped Decompiled C#', async ({ page, isMobile }) => {
+  test('fills a short desktop result pane with unwrapped C#', async ({ page, isMobile }) => {
     test.skip(isMobile, 'Compact-height desktop result coverage.')
     await page.setViewportSize({ width: 1106, height: 498 })
     await openWorkbench(page)
@@ -536,7 +536,7 @@ test.describe('workbench experience contract', () => {
       name: 'Decompiled C sharp',
     })
     await expect(resultCode).toBeVisible()
-    const resultTab = page.getByRole('tab', { name: 'Decompiled C#' })
+    const resultTab = page.getByRole('tab', { name: 'C#' })
     const editorSettings = page.getByRole('button', {
       name: 'Editor settings',
     })

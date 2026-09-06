@@ -164,7 +164,7 @@ test.describe('SharpLabNext workbench', () => {
     await page.getByRole('button', { name: 'Decompile', exact: true }).click()
 
     await waitForCompletedOperation(page)
-    await expect(page.getByRole('tab', { name: 'Decompiled C#', exact: true })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: 'C#', exact: true })).toHaveAttribute('aria-selected', 'true')
     const resultPanel = page.getByRole('tabpanel')
     await expect(resultPanel.locator('.monaco-editor .view-lines')).toContainText('Method')
     await expect(resultPanel).not.toContainText('No entry point found')

@@ -581,14 +581,14 @@ describe('OperationResults', () => {
       loading: false,
       error: null,
     }
-    const view = render(<OperationResults output={outputManifest('decompiled-csharp', 'Decompiled C#', 'csharp')} results={[]} events={[]} content={stableContent} pending={false} />)
+    const view = render(<OperationResults output={outputManifest('decompiled-csharp', 'C#', 'csharp')} results={[]} events={[]} content={stableContent} pending={false} />)
     const resultTabs = screen.getByRole('tablist', { name: 'Result views' })
-    expect(within(resultTabs).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Diagnostics', 'Decompiled C#'])
+    expect(within(resultTabs).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Diagnostics', 'C#'])
     expect(screen.getByRole('textbox', { name: 'Decompiled C sharp' })).toHaveTextContent('PreviousResult')
 
-    view.rerender(<OperationResults output={outputManifest('decompiled-csharp', 'Decompiled C#', 'csharp')} results={[]} events={[]} activityResults={[]} activityEvents={[]} content={stableContent} pending />)
+    view.rerender(<OperationResults output={outputManifest('decompiled-csharp', 'C#', 'csharp')} results={[]} events={[]} activityResults={[]} activityEvents={[]} content={stableContent} pending />)
     expect(screen.getByRole('textbox', { name: 'Decompiled C sharp' })).toHaveTextContent('PreviousResult')
-    expect(within(resultTabs).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Diagnostics', 'Decompiled C#'])
+    expect(within(resultTabs).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Diagnostics', 'C#'])
 
     const diagnostic: OperationEvent = {
       operationId: 'op-latest',
@@ -618,7 +618,7 @@ describe('OperationResults', () => {
     }
     view.rerender(
       <OperationResults
-        output={outputManifest('decompiled-csharp', 'Decompiled C#', 'csharp')}
+        output={outputManifest('decompiled-csharp', 'C#', 'csharp')}
         results={[]}
         events={[]}
         activityResults={[]}
@@ -633,17 +633,17 @@ describe('OperationResults', () => {
     expect(screen.getByText('; expected')).toBeVisible()
     expect(screen.getByText(/Compilation failed/)).toBeVisible()
 
-    view.rerender(<OperationResults output={outputManifest('decompiled-csharp', 'Decompiled C#', 'csharp')} results={[]} events={[]} activityResults={[]} activityEvents={[]} content={stableContent} pending attentionKey="workflow-latest" />)
+    view.rerender(<OperationResults output={outputManifest('decompiled-csharp', 'C#', 'csharp')} results={[]} events={[]} activityResults={[]} activityEvents={[]} content={stableContent} pending attentionKey="workflow-latest" />)
     expect(screen.getByRole('tab', { name: 'Diagnostics' })).toHaveAttribute('aria-selected', 'true')
 
     view.rerender(
-      <OperationResults output={outputManifest('decompiled-csharp', 'Decompiled C#', 'csharp')} results={[]} events={[]} activityResults={[]} activityEvents={[]} content={stableContent} pending={false} attentionKey="workflow-latest" />,
+      <OperationResults output={outputManifest('decompiled-csharp', 'C#', 'csharp')} results={[]} events={[]} activityResults={[]} activityEvents={[]} content={stableContent} pending={false} attentionKey="workflow-latest" />,
     )
     expect(screen.getByRole('tab', { name: 'Diagnostics' })).toHaveAttribute('aria-selected', 'true')
 
     view.rerender(
       <OperationResults
-        output={outputManifest('decompiled-csharp', 'Decompiled C#', 'csharp')}
+        output={outputManifest('decompiled-csharp', 'C#', 'csharp')}
         results={[]}
         events={[]}
         activityResults={[]}
@@ -655,18 +655,18 @@ describe('OperationResults', () => {
       />,
     )
     expect(screen.getByRole('textbox', { name: 'Decompiled C sharp' })).toHaveTextContent('PreviousResult')
-    expect(screen.getByRole('tab', { name: 'Decompiled C#' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'C#' })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('preserves a manually selected Diagnostics tab across successful refreshes', () => {
     const label = 'Diagnostics'
     const tabId = 'diagnostics'
-    const view = render(<OperationResults output={outputManifest('decompiled-csharp', 'Decompiled C#', 'csharp')} results={[]} events={[]} content={null} pending={false} />)
+    const view = render(<OperationResults output={outputManifest('decompiled-csharp', 'C#', 'csharp')} results={[]} events={[]} content={null} pending={false} />)
 
     fireEvent.click(screen.getByRole('tab', { name: label }))
     view.rerender(
       <OperationResults
-        output={outputManifest('decompiled-csharp', 'Decompiled C#', 'csharp')}
+        output={outputManifest('decompiled-csharp', 'C#', 'csharp')}
         results={[]}
         events={[]}
         content={{
