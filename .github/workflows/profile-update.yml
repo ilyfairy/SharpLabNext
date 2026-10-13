@@ -20,18 +20,16 @@ concurrency:
 jobs:
   update:
     name: Resolve, validate, and bundle profile updates
+    if: github.event_name == 'schedule' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
       NUGET_XMLDOC_MODE: skip
-      PROFILE_STATE_ROOT: ${{ runner.temp }}/sharplabnext-profile-updater
+      PROFILE_STATE_ROOT: ${{ github.workspace }}/.tmp/sharplabnext-profile-updater
       PROFILE_OUTPUT_ROOT: ${{ github.workspace }}/artifacts/profile-update-release
       PROFILE_BUNDLE_PATH: ${{ github.workspace }}/artifacts/profile-update-release/bundle
-      SIGNING_PRIVATE_KEY: ${{ secrets.PROFILE_BUNDLE_SIGNING_PRIVATE_KEY }}
-      SIGNING_PUBLIC_KEY: ${{ secrets.PROFILE_BUNDLE_SIGNING_PUBLIC_KEY }}
-      SIGNING_KEY_ID: ${{ secrets.PROFILE_BUNDLE_SIGNING_KEY_ID }}
 
     steps:
       - name: Check out source with history
@@ -40,6 +38,7 @@ jobs:
           fetch-depth: 0
           lfs: true
           submodules: recursive
+          persist-credentials: false
 
       - name: Install locked .NET SDK
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
@@ -94,19 +93,6 @@ jobs:
             2) echo "changed=true" >> "$GITHUB_OUTPUT" ;;
             *) echo "Profile update check failed with exit code $exit_code" >&2; exit "$exit_code" ;;
           esac
-
-      - name: Reclaim hosted runner disk space
-        if: steps.check.outputs.changed == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo rm -rf \
-            /opt/ghc \
-            /opt/hostedtoolcache/CodeQL \
-            /usr/local/.ghcup \
-            /usr/local/lib/android \
-            /usr/share/swift
-          docker system prune --all --force --volumes
 
       - name: Install browser test dependencies
         if: steps.check.outputs.changed == 'true'
@@ -274,6 +260,10 @@ jobs:
         if: steps.check.outputs.changed == 'true'
         timeout-minutes: 170
         shell: bash
+        env:
+          SIGNING_PRIVATE_KEY: ${{ secrets.PROFILE_BUNDLE_SIGNING_PRIVATE_KEY }}
+          SIGNING_PUBLIC_KEY: ${{ secrets.PROFILE_BUNDLE_SIGNING_PUBLIC_KEY }}
+          SIGNING_KEY_ID: ${{ secrets.PROFILE_BUNDLE_SIGNING_KEY_ID }}
         run: |
           set -euo pipefail
           mkdir -p artifacts/profile-updater "$PROFILE_OUTPUT_ROOT"

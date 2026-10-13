@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -35,6 +34,7 @@ jobs:
         with:
           lfs: true
           submodules: recursive
+          persist-credentials: false
 
       - name: Install locked .NET SDK
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
@@ -76,6 +76,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           submodules: recursive
+          persist-credentials: false
 
       - name: Install locked .NET SDK
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
@@ -104,6 +105,8 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
 
       - name: Install locked Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -133,6 +136,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           lfs: true
+          persist-credentials: false
 
       - name: Install locked .NET SDK
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
@@ -168,9 +172,7 @@ jobs:
       - schema
     # The full stack contains licensed inputs. Enable this only on the trusted
     # runner that retains artifacts/prerequisites and uses the Docker driver.
-    if: >-
-      vars.SHARPLABNEXT_PRIVATE_E2E_ENABLED == 'true' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: vars.SHARPLABNEXT_PRIVATE_E2E_ENABLED == 'true' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, Linux, X64, sharplabnext-private]
     timeout-minutes: 720
     env:
@@ -178,7 +180,8 @@ jobs:
       SHARPLABNEXT_BIND_ADDRESS: 127.0.0.1
       SHARPLABNEXT_HTTP_PORT: 8080
       SHARPLABNEXT_E2E_BASE_URL: http://127.0.0.1:8080
-      SHARPLABNEXT_CI_BUNDLE: ${{ runner.temp }}/sharplabnext-ci-bundle-${{ github.run_id }}-${{ github.run_attempt }}
+      SHARPLABNEXT_CI_BUNDLE: ${{ github.workspace }}/.tmp/sharplabnext-ci-bundle-${{ github.run_id }}-${{ github.run_attempt }}
+      SHARPLABNEXT_RUNTIME_RESOURCE_SCOPE: sharplabnext-ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Check out source
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -186,6 +189,15 @@ jobs:
           lfs: true
           submodules: recursive
           clean: false
+          persist-credentials: false
+
+      - name: Sanitize retained workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          git reset --hard HEAD
+          git clean -ffdx -e artifacts/prerequisites/
+          git submodule foreach --recursive 'git reset --hard HEAD && git clean -ffdx'
 
       - name: Install locked .NET SDK
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
@@ -229,6 +241,10 @@ jobs:
             jq -er '.images[] | select(.id == "dotnet-10-linux-x64") | .imageId' \
               "$SHARPLABNEXT_CI_BUNDLE/bundle.json"
           )"
+          if [[ ! "$runtime_image" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo 'Bundle runtime image ID is not an immutable sha256 digest.' >&2
+            exit 1
+          fi
           echo "SHARPLABNEXT_E2E_RUNTIME_IMAGE=$runtime_image" >> "$GITHUB_ENV"
           docker compose \
             --project-name "$COMPOSE_PROJECT_NAME" \
@@ -328,21 +344,6 @@ jobs:
             "${compose[@]}" ps --all > artifacts/compose-e2e/compose.ps.txt 2>&1
             "${compose[@]}" logs --no-color --timestamps > artifacts/compose-e2e/compose.log 2>&1
           fi
-          docker container ls --all --no-trunc > artifacts/compose-e2e/docker-containers.txt 2>&1
-          docker image ls --digests --no-trunc > artifacts/compose-e2e/docker-images.txt 2>&1
-          docker volume ls > artifacts/compose-e2e/docker-volumes.txt 2>&1
-          docker system df > artifacts/compose-e2e/docker-system-df.txt 2>&1
-          mkdir -p artifacts/compose-e2e/runtime-containers
-          docker container ls --all --quiet \
-            --filter label=com.sharplabnext.runtime-job=true \
-            > artifacts/compose-e2e/runtime-container-ids.txt
-          while IFS= read -r container_id; do
-            [[ -n "$container_id" ]] || continue
-            docker container inspect "$container_id" \
-              > "artifacts/compose-e2e/runtime-containers/$container_id.inspect.json" 2>&1
-            docker container logs --timestamps "$container_id" \
-              > "artifacts/compose-e2e/runtime-containers/$container_id.log" 2>&1
-          done < artifacts/compose-e2e/runtime-container-ids.txt
 
       - name: Upload Compose and browser diagnostics
         if: always()
@@ -370,9 +371,3 @@ jobs:
               --file "$SHARPLABNEXT_CI_BUNDLE/compose.generated.yaml" \
               down --volumes --remove-orphans --timeout 15
           fi
-          docker container ls --all --quiet \
-            --filter label=com.sharplabnext.runtime-job=true \
-            | xargs --no-run-if-empty docker container rm --force
-          docker volume ls --quiet \
-            --filter label=com.sharplabnext.runtime-job=workspace \
-            | xargs --no-run-if-empty docker volume rm --force

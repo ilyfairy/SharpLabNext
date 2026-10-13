@@ -28,6 +28,7 @@ using var catalogResponse = await http.GetAsync("/api/v1/catalog", overallTimeou
 await EnsureSuccessAsync(catalogResponse, "Catalog");
 using var catalog = JsonDocument.Parse(await catalogResponse.Content.ReadAsByteArrayAsync(overallTimeout.Token));
 var catalogRevision = catalog.RootElement.GetProperty("Revision").GetString() ?? throw new InvalidOperationException("Catalog revision is missing.");
+var runtimeResourceScope = Environment.GetEnvironmentVariable("SHARPLABNEXT_RUNTIME_RESOURCE_SCOPE") ?? "default";
 
 var languages = new[]
 {
@@ -1529,7 +1530,7 @@ async Task<RuntimeContainerInspection> InspectRuntimeContainerAsync()
 {
     for (var attempt = 0; attempt < 150; attempt++)
     {
-        var list = await RunDockerCommandAsync("ps", "--filter", "label=com.sharplabnext.runtime-job=true", "--format", "{{.ID}}");
+        var list = await RunDockerCommandAsync("ps", "--filter", "label=com.sharplabnext.runtime-job=true", "--filter", $"label=com.sharplabnext.resource-scope={runtimeResourceScope}", "--format", "{{.ID}}");
         Require(list.ExitCode == 0, $"Docker container listing failed: {list.StandardError}");
         foreach (var containerId in list.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
@@ -1616,7 +1617,7 @@ async Task<RuntimeContainerInspection> InspectRuntimeContainerAsync()
 
 async Task<IReadOnlyList<ManagedRuntimeContainer>> ReadManagedRuntimeContainersAsync()
 {
-    var list = await RunDockerCommandAsync("ps", "--all", "--filter", "label=com.sharplabnext.runtime-job=true", "--format", "{{.ID}}");
+    var list = await RunDockerCommandAsync("ps", "--all", "--filter", "label=com.sharplabnext.runtime-job=true", "--filter", $"label=com.sharplabnext.resource-scope={runtimeResourceScope}", "--format", "{{.ID}}");
     Require(list.ExitCode == 0, $"Docker container listing failed: {list.StandardError}");
     var containerIds = list.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     if (containerIds.Length == 0)
@@ -1639,6 +1640,8 @@ async Task<IReadOnlyList<ManagedRuntimeContainer>> ReadManagedRuntimeContainersA
         var config = root.GetProperty("Config");
         var labels = config.GetProperty("Labels");
         if (!labels.TryGetProperty("com.sharplabnext.runtime-job", out _))
+            continue;
+        if (labels.GetProperty("com.sharplabnext.resource-scope").GetString() != runtimeResourceScope)
             continue;
         var workspace = root.GetProperty("Mounts").EnumerateArray().FirstOrDefault(static mount => mount.GetProperty("Destination").GetString() == "/workspace");
         containers.Add(new ManagedRuntimeContainer(
@@ -1686,6 +1689,7 @@ async Task RequireRuntimeSessionVolumeIdentityAsync(RuntimeSessionDockerInspecti
     using var document = JsonDocument.Parse(inspect.StandardOutput);
     var labels = document.RootElement[0].GetProperty("Labels");
     Require(labels.GetProperty("com.sharplabnext.runtime-job").GetString() == "workspace", "Runtime session volume did not have the workspace management label.");
+    Require(labels.GetProperty("com.sharplabnext.resource-scope").GetString() == runtimeResourceScope, "Runtime session volume used the wrong resource scope.");
     Require(labels.GetProperty("com.sharplabnext.job-id").GetString() == session.SessionId, "Runtime session volume did not share the container session identity.");
 
     var materializerInspect = await RunDockerCommandAsync("container", "inspect", session.MaterializerContainerId);

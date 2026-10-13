@@ -157,6 +157,7 @@ services:
         read_only: true
     environment:
       <<: *service-environment
+      RuntimeSupervisor__ResourceScope: ${SHARPLABNEXT_RUNTIME_RESOURCE_SCOPE:-default}
       RuntimeSupervisor__ProfilesDirectory: /runtime-profiles
       RuntimeSupervisor__Sandbox__AppArmorProfile: "${SHARPLABNEXT_RUNTIME_APPARMOR_PROFILE:-}"
       RuntimeSupervisor__SessionReuseEnabled: "${SHARPLABNEXT_RUNTIME_SESSION_REUSE_ENABLED:-true}"

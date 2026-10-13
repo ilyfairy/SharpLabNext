@@ -15,6 +15,7 @@ const string RuntimeFirstFrameMarker = "SLN-RUNTIME-FIRST-FRAME-V1\n";
 var baseAddress = args.Length == 0
     ? new Uri("http://127.0.0.1:8080", UriKind.Absolute) : new Uri(args[0], UriKind.Absolute);
 var runtimeImage = Environment.GetEnvironmentVariable("SHARPLABNEXT_E2E_RUNTIME_IMAGE");
+var runtimeResourceScope = Environment.GetEnvironmentVariable("SHARPLABNEXT_RUNTIME_RESOURCE_SCOPE") ?? "default";
 using var overallTimeout = new CancellationTokenSource(TimeSpan.FromMinutes(8));
 using var http = new HttpClient { BaseAddress = baseAddress, Timeout = TimeSpan.FromSeconds(90) };
 var json = new JsonSerializerOptions(JsonSerializerDefaults.Web)
@@ -116,7 +117,7 @@ async Task VerifyReaperAsync()
     const string stale = "2000-01-01T00:00:00.0000000+00:00";
     try
     {
-        var volume = await RunDockerAsync("volume", "create", "--label", "com.sharplabnext.runtime-job=workspace", "--label", $"com.sharplabnext.job-id={suffix}", "--label", $"com.sharplabnext.operation-id={suffix}", "--label", "com.sharplabnext.release-id=e2e", "--label", $"com.sharplabnext.created-at={stale}", volumeName);
+        var volume = await RunDockerAsync("volume", "create", "--label", "com.sharplabnext.runtime-job=workspace", "--label", $"com.sharplabnext.job-id={suffix}", "--label", $"com.sharplabnext.operation-id={suffix}", "--label", "com.sharplabnext.release-id=e2e", "--label", $"com.sharplabnext.resource-scope={runtimeResourceScope}", "--label", $"com.sharplabnext.created-at={stale}", volumeName);
         Require(volume.ExitCode == 0, $"Could not create stale volume: {volume.StandardError}");
 
         var container = await RunDockerAsync(
@@ -126,6 +127,7 @@ async Task VerifyReaperAsync()
             "--label", $"com.sharplabnext.job-id={suffix}",
             "--label", $"com.sharplabnext.operation-id={suffix}",
             "--label", "com.sharplabnext.release-id=e2e",
+            "--label", $"com.sharplabnext.resource-scope={runtimeResourceScope}",
             "--label", $"com.sharplabnext.created-at={stale}",
             "--network", "none",
             "--read-only",
@@ -310,14 +312,15 @@ async Task VerifyRuntimeContainerLabelsAsync(string containerId)
     Require(!string.IsNullOrWhiteSpace(jobId), "Runtime container omitted job-id.");
     Require(labels.GetProperty("com.sharplabnext.operation-id").GetString() == jobId, "Runtime container operation-id did not match job-id.");
     Require(!string.IsNullOrWhiteSpace(labels.GetProperty("com.sharplabnext.release-id").GetString()), "Runtime container omitted release-id.");
+    Require(labels.GetProperty("com.sharplabnext.resource-scope").GetString() == runtimeResourceScope, "Runtime container used the wrong resource scope.");
     Require(DateTimeOffset.TryParse(labels.GetProperty("com.sharplabnext.created-at").GetString(), out _), "Runtime container omitted a valid created-at timestamp.");
 }
 
 async Task<ResourceSnapshot> GetManagedResourcesAsync()
 {
-    var containers = await RunDockerAsync("container", "ls", "--all", "--filter", "label=com.sharplabnext.runtime-job=true", "--format", "{{.ID}}");
+    var containers = await RunDockerAsync("container", "ls", "--all", "--filter", "label=com.sharplabnext.runtime-job=true", "--filter", $"label=com.sharplabnext.resource-scope={runtimeResourceScope}", "--format", "{{.ID}}");
     Require(containers.ExitCode == 0, $"Could not list runtime containers: {containers.StandardError}");
-    var volumes = await RunDockerAsync("volume", "ls", "--filter", "label=com.sharplabnext.runtime-job=workspace", "--format", "{{.Name}}");
+    var volumes = await RunDockerAsync("volume", "ls", "--filter", "label=com.sharplabnext.runtime-job=workspace", "--filter", $"label=com.sharplabnext.resource-scope={runtimeResourceScope}", "--format", "{{.Name}}");
     Require(volumes.ExitCode == 0, $"Could not list runtime volumes: {volumes.StandardError}");
     return new ResourceSnapshot(ParseLines(containers.StandardOutput), ParseLines(volumes.StandardOutput));
 }
@@ -326,7 +329,7 @@ async Task<string> WaitForFreshRunContainerAsync(ResourceSnapshot baseline)
 {
     for (var attempt = 0; attempt < 150; attempt++)
     {
-        var list = await RunDockerAsync("container", "ls", "--filter", "label=com.sharplabnext.runtime-job=true", "--format", "{{.ID}} {{.Names}}");
+        var list = await RunDockerAsync("container", "ls", "--filter", "label=com.sharplabnext.runtime-job=true", "--filter", $"label=com.sharplabnext.resource-scope={runtimeResourceScope}", "--format", "{{.ID}} {{.Names}}");
         Require(list.ExitCode == 0, $"Could not observe runtime container: {list.StandardError}");
         foreach (var line in list.StandardOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {

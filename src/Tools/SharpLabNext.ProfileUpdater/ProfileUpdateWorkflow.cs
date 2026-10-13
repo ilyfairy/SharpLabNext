@@ -340,7 +340,8 @@ public sealed class ProfileUpdateWorkflow
         {
             ["SHARPLABNEXT_BIND_ADDRESS"] = "127.0.0.1",
             ["SHARPLABNEXT_HTTP_PORT"] = gatewayPort,
-            ["SHARPLABNEXT_RELEASE_ID"] = candidate.Document.ReleaseId
+            ["SHARPLABNEXT_RELEASE_ID"] = candidate.Document.ReleaseId,
+            ["SHARPLABNEXT_RUNTIME_RESOURCE_SCOPE"] = candidate.Digest
         };
         var e2eEnvironment = new Dictionary<string, string>(composeEnvironment, StringComparer.Ordinal)
         {
