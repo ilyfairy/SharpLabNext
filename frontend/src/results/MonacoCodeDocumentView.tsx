@@ -280,7 +280,7 @@ export function MonacoCodeDocumentView(props: CodeDocumentViewProps) {
             ...(tooltip
               ? {
                   hoverMessage: {
-                    value: `**${escapeMarkdown(tooltip.heading)}**\n\n\`${escapeMarkdown(tooltip.body)}\``,
+                    value: `**${escapeMarkdown(tooltip.heading)}**\n\n${markdownCodeSpan(tooltip.body)}`,
                     isTrusted: false,
                   },
                 }
@@ -307,6 +307,13 @@ export function MonacoCodeDocumentView(props: CodeDocumentViewProps) {
 
 function escapeMarkdown(value: string): string {
   return value.replace(/[\\`*_{}[\]()#+\-.!]/g, '\\$&').replaceAll('\n', ' ')
+}
+
+function markdownCodeSpan(value: string): string {
+  const normalized = value.replace(/\r\n?/g, '\n').replaceAll('\n', ' ')
+  const longestBacktickRun = Math.max(0, ...Array.from(normalized.matchAll(/`+/g), (match) => match[0].length))
+  const fence = '`'.repeat(longestBacktickRun + 1)
+  return `${fence}${normalized}${fence}`
 }
 
 function monacoHover(hover: CodeMirrorLspHover): monaco.languages.Hover | null {

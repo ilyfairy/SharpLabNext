@@ -455,6 +455,27 @@ describe('MonacoCodeDocumentView', () => {
     expect(mocks.foldingProviderDispose).toHaveBeenCalledOnce()
   })
 
+  it('renders mapped source code without markdown escape characters', async () => {
+    const body = 'double Test2() => BitConverter.Int64BitsToDouble(long.MinValue);'
+    const association = createSourceAssociation({ documentPath: 'Program.cs', range: { startLine: 7, startColumn: 1, endLine: 7, endColumn: body.length + 1 } }, 'Approximate JIT source: Program.cs:7')
+    render(
+      <MonacoCodeDocumentView
+        text="Program:Test2():double\n  ret"
+        languageId="asm"
+        ariaLabel="JIT assembly"
+        fontSize={14}
+        lineAssociations={[{ startLine: 1, endLine: 1, association }]}
+        lineTooltips={[{ startLine: 1, endLine: 1, heading: 'Approximate JIT source: Program.cs:7', body }]}
+      />,
+    )
+
+    await waitFor(() => expect(mocks.editor.deltaDecorations).toHaveBeenCalled())
+    const decorations = mocks.editor.deltaDecorations.mock.calls.at(-1)?.[1] as Array<{ options?: { hoverMessage?: { value?: string } } }> | undefined
+    const value = decorations?.[0]?.options?.hoverMessage?.value ?? ''
+    expect(value).toContain(`\`${body}\``)
+    expect(value).not.toContain(`\`${body.replaceAll('.', '\\.').replaceAll('(', '\\(')}\``)
+  })
+
   it('uses the latest line action and cancels it when the result generation changes', async () => {
     const firstAction = vi.fn()
     const latestAction = vi.fn()
