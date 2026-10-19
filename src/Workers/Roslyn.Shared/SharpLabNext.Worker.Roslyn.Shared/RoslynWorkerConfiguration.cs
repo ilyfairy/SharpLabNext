@@ -6,14 +6,12 @@ namespace SharpLabNext.Worker.Roslyn;
 
 public sealed record ReferenceSetDefinition
 {
-    public ReferenceSetDefinition(string Id, string Path, string TargetFramework, string FrameworkVersion, string? Digest = null, string? AttestationPath = null, bool? IncludeSharpLabRuntime = null)
+    public ReferenceSetDefinition(string Id, string Path, string TargetFramework, string FrameworkVersion, bool? IncludeSharpLabRuntime = null)
     {
         this.Id = Id;
         this.Path = Path;
         this.TargetFramework = TargetFramework;
         this.FrameworkVersion = FrameworkVersion;
-        this.Digest = Digest;
-        this.AttestationPath = AttestationPath;
 
         var defaults = ReferenceSetArtifactContractDefaults.For(TargetFramework);
         ArtifactFormat = defaults.ArtifactFormat;
@@ -31,12 +29,8 @@ public sealed record ReferenceSetDefinition
 
     public string TargetFramework { get; init; }
 
-    // Reference pack/package version used for provenance and attestation.
+    // Reference pack/package version from reference-set.json.
     public string FrameworkVersion { get; init; }
-
-    public string? Digest { get; init; }
-
-    public string? AttestationPath { get; init; }
 
     public string ArtifactFormat { get; init; }
 
@@ -281,7 +275,7 @@ public sealed record RoslynWorkerSettings(
     ArtifactBundlePublishingOptions ArtifactPublishing,
     IReadOnlyList<ReferenceSetDefinition> ReferenceSets)
 {
-    public static RoslynWorkerSettings FromConfiguration(IConfiguration configuration)
+    public static RoslynWorkerSettings FromConfiguration(IConfiguration configuration, string contentRoot)
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
@@ -361,7 +355,7 @@ public sealed record RoslynWorkerSettings(
             PositiveInt(lsp["MaxCodeActions"], lspDefaults.MaxCodeActions, "MaxCodeActions"),
             PositiveInt(lsp["DiagnosticsDebounceMilliseconds"], lspDefaults.DiagnosticsDebounceMilliseconds, "DiagnosticsDebounceMilliseconds"));
 
-        var referenceSets = configuration.GetSection("ReferenceSets").GetChildren().Select(section => CreateReferenceSetDefinition(section, artifactContract)).ToArray();
+        var referenceSets = ReferenceSetDirectory.Load(configuration, contentRoot).Select(set => CreateReferenceSetDefinition(set, artifactContract)).ToArray();
 
         return new RoslynWorkerSettings(identity, compilationLimits, astLimits, lspLimits, buildProcess, envelopeOptions, artifactPublishing, referenceSets);
     }
@@ -370,29 +364,26 @@ public sealed record RoslynWorkerSettings(
         string.IsNullOrWhiteSpace(value) || string.Equals(value, "__pinned__", StringComparison.Ordinal)
             ? pinned : value;
 
-    private static ReferenceSetDefinition CreateReferenceSetDefinition(IConfigurationSection section, IConfigurationSection legacyArtifactContract)
+    // The worker-level ArtifactContract (netfx and const-generics workers) overrides the TFM-derived defaults.
+    // The runtime framework version always follows the set's own TFM, so a netfx48 worker still emits net20 artifacts.
+    private static ReferenceSetDefinition CreateReferenceSetDefinition(ReferenceSet set, IConfigurationSection artifactContract)
     {
-        var keyPrefix = $"ReferenceSets:{section.Key}";
-        var definition = new ReferenceSetDefinition(section.Key, Required(section["Path"], $"{keyPrefix}:Path"), Required(section["TargetFramework"], $"{keyPrefix}:TargetFramework"), Required(section["FrameworkVersion"], $"{keyPrefix}:FrameworkVersion"), section["Digest"], section["AttestationPath"], NullableBoolean(section["IncludeSharpLabRuntime"], $"{keyPrefix}:IncludeSharpLabRuntime"));
-
+        var definition = new ReferenceSetDefinition(set.Id, set.Path, set.TargetFramework, set.Version);
         definition = definition with
         {
-            ArtifactFormat = FirstConfigured(section["ArtifactFormat"], legacyArtifactContract["Format"]) ?? definition.ArtifactFormat,
-            RuntimeFamily = FirstConfigured(section["RuntimeFamily"], legacyArtifactContract["RuntimeFamily"]) ?? definition.RuntimeFamily,
-            FrameworkName = FirstConfigured(section["FrameworkName"], legacyArtifactContract["FrameworkName"]) ?? definition.FrameworkName,
-            RuntimeFrameworkVersion = FirstConfigured(section["RuntimeFrameworkVersion"], legacyArtifactContract["FrameworkVersion"]),
-            Architecture = FirstConfigured(section["Architecture"], legacyArtifactContract["Architecture"]) ?? definition.Architecture,
-            ExecutableFileExtension = FirstConfigured(section["ExecutableFileExtension"], section["ExecutableExtension"], legacyArtifactContract["ExecutableFileExtension"]) ?? definition.ExecutableFileExtension,
-            LibraryFileExtension = FirstConfigured(section["LibraryFileExtension"], section["LibraryExtension"], legacyArtifactContract["LibraryFileExtension"]) ?? definition.LibraryFileExtension,
-            RequiredRuntimeFeatureTags = OptionalStringList(section.GetSection("RequiredRuntimeFeatureTags"), $"{keyPrefix}:RequiredRuntimeFeatureTags") ?? OptionalStringList(legacyArtifactContract.GetSection("RequiredRuntimeFeatureTags"), "RoslynWorker:ArtifactContract:RequiredRuntimeFeatureTags") ?? definition.RequiredRuntimeFeatureTags,
-            MetadataFeatureTags = OptionalStringList(section.GetSection("MetadataFeatureTags"), $"{keyPrefix}:MetadataFeatureTags") ?? OptionalStringList(legacyArtifactContract.GetSection("MetadataFeatureTags"), "RoslynWorker:ArtifactContract:MetadataFeatureTags") ?? definition.MetadataFeatureTags,
-            CompatibilityGroup = FirstConfigured(section["CompatibilityGroup"], legacyArtifactContract["CompatibilityGroup"])
+            ArtifactFormat = artifactContract["Format"] ?? definition.ArtifactFormat,
+            RuntimeFamily = artifactContract["RuntimeFamily"] ?? definition.RuntimeFamily,
+            FrameworkName = artifactContract["FrameworkName"] ?? definition.FrameworkName,
+            Architecture = artifactContract["Architecture"] ?? definition.Architecture,
+            ExecutableFileExtension = artifactContract["ExecutableFileExtension"] ?? definition.ExecutableFileExtension,
+            LibraryFileExtension = artifactContract["LibraryFileExtension"] ?? definition.LibraryFileExtension,
+            RequiredRuntimeFeatureTags = OptionalStringList(artifactContract.GetSection("RequiredRuntimeFeatureTags"), "RoslynWorker:ArtifactContract:RequiredRuntimeFeatureTags") ?? definition.RequiredRuntimeFeatureTags,
+            MetadataFeatureTags = OptionalStringList(artifactContract.GetSection("MetadataFeatureTags"), "RoslynWorker:ArtifactContract:MetadataFeatureTags") ?? definition.MetadataFeatureTags,
+            CompatibilityGroup = artifactContract["CompatibilityGroup"]
         };
         definition.Validate();
         return definition;
     }
-
-    private static string? FirstConfigured(params string?[] values) => values.FirstOrDefault(static value => value is not null);
 
     private static string Required(string? value, string key) =>
         !string.IsNullOrWhiteSpace(value)
@@ -469,14 +460,6 @@ public sealed record RoslynWorkerSettings(
         return parsed;
     }
 
-    private static bool? NullableBoolean(string? value, string key)
-    {
-        if (value is null)
-            return null;
-        if (!bool.TryParse(value, out var parsed))
-            throw new InvalidOperationException($"Configuration value '{key}' must be a boolean.");
-        return parsed;
-    }
 
     private static string[]? OptionalStringList(IConfigurationSection section, string key)
     {

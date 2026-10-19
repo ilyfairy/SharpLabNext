@@ -1,11 +1,12 @@
 using System.Globalization;
 using SharpLabNext.ArtifactStore.Client;
+using SharpLabNext.WorkerHost;
 
 namespace SharpLabNext.Worker.IL;
 
 public sealed record IlWorkerIdentity(string ReleaseId, string ToolchainId, string CompilerVersion, string? CompilerCommit, string WorkerImageId);
 
-public sealed record IlReferenceSetDefinition(string Id, string Path, string TargetFramework, string FrameworkVersion, string? Digest = null, string? AttestationPath = null);
+public sealed record IlReferenceSetDefinition(string Id, string Path, string TargetFramework, string FrameworkVersion);
 
 public sealed record IlCompilationLimits(
     int MaxFiles,
@@ -61,7 +62,7 @@ public sealed record IlWorkerSettings(
     string CompilerAssemblyPath,
     IReadOnlyList<IlReferenceSetDefinition> ReferenceSets)
 {
-    public static IlWorkerSettings FromConfiguration(IConfiguration configuration)
+    public static IlWorkerSettings FromConfiguration(IConfiguration configuration, string contentRoot)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var worker = configuration.GetSection("IlWorker");
@@ -112,7 +113,7 @@ public sealed record IlWorkerSettings(
         if (string.IsNullOrWhiteSpace(dotNetHostPath))
             dotNetHostPath = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
 
-        var referenceSets = configuration.GetSection("ReferenceSets").GetChildren().Select(section => new IlReferenceSetDefinition(section.Key, Path.GetFullPath(Required(section["Path"], $"ReferenceSets:{section.Key}:Path")), Required(section["TargetFramework"], $"ReferenceSets:{section.Key}:TargetFramework"), Required(section["FrameworkVersion"], $"ReferenceSets:{section.Key}:FrameworkVersion"), section["Digest"], section["AttestationPath"])).ToArray();
+        var referenceSets = ReferenceSetDirectory.Load(configuration, contentRoot).Select(static set => new IlReferenceSetDefinition(set.Id, set.Path, set.TargetFramework, set.Version)).ToArray();
 
         return new IlWorkerSettings(identity, compilationLimits, lspLimits, envelopeOptions, artifactPublishing, Path.GetFullPath(workRoot), dotNetHostPath, Path.GetFullPath(compilerAssemblyPath), referenceSets);
     }

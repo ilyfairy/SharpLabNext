@@ -47,6 +47,12 @@
            Text="Public SharpLabNext package versions must use SharpLabNextPackageVersion." />
   </Target>
 
+  <!-- Docker images copy published output from artifacts/publish; see eng/publish.proj. -->
+  <PropertyGroup>
+    <PublishDir Condition="'$(TargetFrameworks)' == ''">$(MSBuildThisFileDirectory)artifacts/publish/$(MSBuildProjectName)/</PublishDir>
+    <PublishDir Condition="'$(TargetFrameworks)' != ''">$(MSBuildThisFileDirectory)artifacts/publish/$(MSBuildProjectName)/$(TargetFramework)/</PublishDir>
+  </PropertyGroup>
+
   <Target Name="RejectLegacySharpLabReferences" BeforeTargets="ResolveProjectReferences">
     <Error
       Condition="$([System.String]::Copy('@(ProjectReference)').Contains('SharpLab\\source'))"

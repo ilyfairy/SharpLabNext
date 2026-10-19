@@ -17,7 +17,7 @@ public sealed class CompilerWorkerArtifactPublishingIntegrationTests
     {
         var workRoot = Path.Combine(Path.GetTempPath(), "SharpLabNext-FSharpDirect", Guid.NewGuid().ToString("N"));
         await using var artifactStore = await ArtifactStoreProcess.StartAsync(TestContext.Current.CancellationToken, internalServiceToken: InternalServiceToken);
-        using var referenceSets = await AttestedReferenceSetTestData.CreateAsync(TestContext.Current.CancellationToken);
+        using var referenceSets = await ReferenceSetTestData.CreateAsync(TestContext.Current.CancellationToken);
         try
         {
             var workerEnvironment = new Dictionary<string, string?>
@@ -52,7 +52,7 @@ public sealed class CompilerWorkerArtifactPublishingIntegrationTests
     {
         var workRoot = Path.Combine(Path.GetTempPath(), "SharpLabNext-PeachPieDirect", Guid.NewGuid().ToString("N"));
         await using var artifactStore = await ArtifactStoreProcess.StartAsync(TestContext.Current.CancellationToken, internalServiceToken: InternalServiceToken);
-        using var referenceSets = await AttestedReferenceSetTestData.CreateAsync(TestContext.Current.CancellationToken);
+        using var referenceSets = await ReferenceSetTestData.CreateAsync(TestContext.Current.CancellationToken);
         try
         {
             var workerEnvironment = new Dictionary<string, string?>
@@ -94,7 +94,7 @@ public sealed class CompilerWorkerArtifactPublishingIntegrationTests
     {
         var workRoot = Path.Combine(Path.GetTempPath(), "SharpLabNext-IlDirect", Guid.NewGuid().ToString("N"));
         await using var artifactStore = await ArtifactStoreProcess.StartAsync(TestContext.Current.CancellationToken, internalServiceToken: InternalServiceToken);
-        using var referenceSets = await AttestedReferenceSetTestData.CreateAsync(TestContext.Current.CancellationToken);
+        using var referenceSets = await ReferenceSetTestData.CreateAsync(TestContext.Current.CancellationToken);
         try
         {
             var workerEnvironment = new Dictionary<string, string?>

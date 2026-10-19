@@ -548,6 +548,9 @@
           "SharpLabNext.Contracts": "[0.1.0, )"
         }
       },
+      "sharplabnext.testing": {
+        "type": "Project"
+      },
       "sharplabnext.worker.artifacts.default": {
         "type": "Project",
         "dependencies": {

@@ -1,5 +1,6 @@
 using System.Globalization;
 using SharpLabNext.ArtifactWorker.Sdk;
+using SharpLabNext.WorkerHost;
 
 namespace SharpLabNext.Worker.Artifacts.JSIL;
 
@@ -19,10 +20,10 @@ internal sealed record JsilWorkerSettings(
     TimeSpan ArtifactTimeToLive,
     IReadOnlyDictionary<string, JsilReferenceSet> ReferenceSets)
 {
-    public static JsilWorkerSettings FromConfiguration(IConfiguration configuration, ArtifactWorkerCapabilityManifest manifest)
+    public static JsilWorkerSettings FromConfiguration(IConfiguration configuration, ArtifactWorkerCapabilityManifest manifest, string contentRoot)
     {
         var section = configuration.GetSection("Jsil");
-        var referenceSets = configuration.GetSection("ReferenceSets").GetChildren().Select(item => new JsilReferenceSet(item.Key, Required(item["TargetFramework"], $"ReferenceSets:{item.Key}:TargetFramework"), Path.GetFullPath(Required(item["Path"], $"ReferenceSets:{item.Key}:Path")))).ToDictionary(static item => item.Id, StringComparer.Ordinal);
+        var referenceSets = ReferenceSetDirectory.Load(configuration, contentRoot).Select(static set => new JsilReferenceSet(set.Id, set.TargetFramework, set.Path)).ToDictionary(static item => item.Id, StringComparer.Ordinal);
         if (referenceSets.Count == 0) throw new InvalidOperationException("At least one JSIL reference set must be configured.");
 
         var maximumProcessOutputBytes = PositiveInt(section["MaximumProcessOutputBytes"], 64 * 1024, "Jsil:MaximumProcessOutputBytes");

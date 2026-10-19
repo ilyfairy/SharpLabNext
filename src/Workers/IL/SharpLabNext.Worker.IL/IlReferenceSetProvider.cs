@@ -18,44 +18,22 @@ public sealed class IlReferenceSetProvider
     private const long MaxTotalAssemblyBytes = 512L * 1024 * 1024;
     private readonly IReadOnlyDictionary<string, IlReferenceSetDefinition> _definitions;
     private readonly ConcurrentDictionary<string, Lazy<Task<IILMetadataCatalog>>> _catalogs = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, IlReferenceSetDefinition> _loadedDefinitions = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, ReferenceSetAttestation> _attestations = new(StringComparer.Ordinal);
-    private readonly bool _requireAttestation;
 
-    public IlReferenceSetProvider(IEnumerable<IlReferenceSetDefinition> definitions, bool requireAttestation = false)
+    public IlReferenceSetProvider(IEnumerable<IlReferenceSetDefinition> definitions)
     {
         ArgumentNullException.ThrowIfNull(definitions);
         _definitions = definitions.ToDictionary(static item => item.Id, StringComparer.Ordinal);
-        _requireAttestation = requireAttestation;
     }
 
-    public IReadOnlyList<ReferenceSetAttestation> Attestations => _attestations.Values.OrderBy(static item => item.Id, StringComparer.Ordinal).ToArray();
+    public IReadOnlyList<ReferenceSetInfo> Installed => _definitions.Values.OrderBy(static item => item.Id, StringComparer.Ordinal).Select(static item => new ReferenceSetInfo(item.Id, item.TargetFramework, item.FrameworkVersion)).ToArray();
 
     public IlReferenceSetDefinition Get(string id)
     {
-        if (_loadedDefinitions.TryGetValue(id, out var loaded))
-            return loaded;
         if (!_definitions.TryGetValue(id, out var definition))
             throw new IlReferenceSetUnavailableException($"Reference set '{id}' is not configured for this worker.");
         if (!Directory.Exists(definition.Path) || !File.Exists(Path.Combine(definition.Path, "System.Runtime.dll")))
             throw new IlReferenceSetUnavailableException($"Reference set '{id}' is unavailable.");
-        var attestedRuntimeApiPath = AttestedRuntimeApiPath(definition.Path);
-        if (_requireAttestation && !File.Exists(attestedRuntimeApiPath))
-        {
-            throw new IlReferenceSetUnavailableException($"Reference set '{id}' is missing its attested SharpLab.Runtime assembly.");
-        }
-        ReferenceSetAttestation attestation;
-        try
-        {
-            attestation = ReferenceSetAttestationReader.LoadAndVerify(definition.Path, definition.Id, definition.TargetFramework, definition.FrameworkVersion, definition.Digest, _requireAttestation, definition.AttestationPath);
-        }
-        catch (InvalidDataException exception)
-        {
-            throw new IlReferenceSetUnavailableException($"Reference set '{id}' attestation validation failed.", exception);
-        }
-        var effective = definition with { TargetFramework = attestation.TargetFramework, FrameworkVersion = attestation.Provenance.ResolvedVersion };
-        _attestations[id] = attestation;
-        return _loadedDefinitions.GetOrAdd(id, effective);
+        return definition;
     }
 
     public async Task<IILMetadataCatalog> GetCatalogAsync(string id, CancellationToken cancellationToken)
@@ -94,9 +72,8 @@ public sealed class IlReferenceSetProvider
 
     internal static string RuntimeApiPath(string referenceSetPath)
     {
-        var attestedPath = AttestedRuntimeApiPath(referenceSetPath);
-        return File.Exists(attestedPath)
-            ? attestedPath : typeof(SharpLab.Runtime.RuntimeServices).Assembly.Location;
+        var installedPath = InstalledRuntimeApiPath(referenceSetPath);
+        return File.Exists(installedPath) ? installedPath : typeof(SharpLab.Runtime.RuntimeServices).Assembly.Location;
     }
 
     private static async Task<IILMetadataCatalog> BuildCatalogAsync(IlReferenceSetDefinition definition)
@@ -128,5 +105,5 @@ public sealed class IlReferenceSetProvider
         }
     }
 
-    private static string AttestedRuntimeApiPath(string referenceSetPath) => Path.Combine(Path.GetFullPath(referenceSetPath), Path.GetFileName(typeof(SharpLab.Runtime.RuntimeServices).Assembly.Location));
+    private static string InstalledRuntimeApiPath(string referenceSetPath) => Path.Combine(Path.GetFullPath(referenceSetPath), Path.GetFileName(typeof(SharpLab.Runtime.RuntimeServices).Assembly.Location));
 }

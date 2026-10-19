@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\Infrastructure\SharpLabNext.Observability\SharpLabNext.Observability.csproj" />
+    <ProjectReference Include="..\..\..\..\tests\Shared\SharpLabNext.Testing\SharpLabNext.Testing.csproj" />
     <ProjectReference Include="..\SharpLabNext.Worker.Artifacts.Default\SharpLabNext.Worker.Artifacts.Default.csproj" Aliases="global,ArtifactWorkerHost" />
     <ProjectReference Include="..\SharpLabNext.Worker.Artifacts.Default.Fixture\SharpLabNext.Worker.Artifacts.Default.Fixture.csproj" />
     <ProjectReference Include="..\SharpLabNext.Worker.Artifacts.Default.Processor\SharpLabNext.Worker.Artifacts.Default.Processor.csproj" />

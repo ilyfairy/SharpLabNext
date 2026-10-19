@@ -15,7 +15,7 @@ if (FSharpBuildChild.IsInvocation(args))
 
 var builder = WebApplication.CreateBuilder(args);
 var internalServiceAuthentication = InternalServiceAuthenticationOptions.FromConfiguration(builder.Configuration, builder.Environment);
-var settings = FSharpWorkerSettings.FromConfiguration(builder.Configuration);
+var settings = FSharpWorkerSettings.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
 if (!settings.BuildProcess.Enabled && !builder.Environment.IsDevelopment())
 {
     throw new InvalidOperationException("FSharpWorker:BuildProcess:Enabled can only be false in Development.");
@@ -35,7 +35,7 @@ builder.Services.AddHttpClient<IArtifactStoreClient, ArtifactStoreClient>(client
     client.Timeout = Timeout.InfiniteTimeSpan;
     internalServiceAuthentication.ConfigureClient(client);
 });
-builder.Services.AddSingleton(new FSharpReferenceSetProvider(settings.ReferenceSets, builder.Environment.IsProduction() || builder.Configuration.GetValue("ReferenceSetAttestation:Required", false)));
+builder.Services.AddSingleton(new FSharpReferenceSetProvider(settings.ReferenceSets));
 builder.Services.AddSingleton<FSharpCompilerFacade>();
 builder.Services.AddSingleton<FSharpBuildService>();
 builder.Services.AddSingleton<ICompilerProcessRunner>(new CompilerProcessRunner(settings.BuildProcess));

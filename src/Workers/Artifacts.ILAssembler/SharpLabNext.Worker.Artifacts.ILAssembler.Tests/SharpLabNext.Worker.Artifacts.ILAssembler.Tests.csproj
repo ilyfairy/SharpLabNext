@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\Infrastructure\SharpLabNext.Observability\SharpLabNext.Observability.csproj" />
+    <ProjectReference Include="..\..\..\..\tests\Shared\SharpLabNext.Testing\SharpLabNext.Testing.csproj" />
     <ProjectReference Include="..\SharpLabNext.Worker.Artifacts.ILAssembler\SharpLabNext.Worker.Artifacts.ILAssembler.csproj" Aliases="global,ArtifactAssemblerHost" />
     <ProjectReference Include="..\..\..\ArtifactStore\SharpLabNext.ArtifactStore\SharpLabNext.ArtifactStore.csproj" Aliases="ArtifactStoreHost" />
   </ItemGroup>

@@ -247,10 +247,8 @@ public sealed class RoslynMainWorkerFactory(string environment, int? maxCompleti
             {
                 ["ReferenceSets:net10-ref:Path"] = RoslynMainTestSettings.Net10ReferenceSet.Path,
                 ["ReferenceSets:net10-ref:FrameworkVersion"] = RoslynMainTestSettings.Net10ReferenceSet.Version,
-                ["ReferenceSets:net10-ref:Digest"] = RoslynMainTestSettings.Net10ReferenceSet.Digest,
                 ["ReferenceSets:net11-preview-ref:Path"] = RoslynMainTestSettings.Net11ReferenceSet.Path,
                 ["ReferenceSets:net11-preview-ref:FrameworkVersion"] = RoslynMainTestSettings.Net11ReferenceSet.Version,
-                ["ReferenceSets:net11-preview-ref:Digest"] = RoslynMainTestSettings.Net11ReferenceSet.Digest
             };
             if (maxCompletionItems is not null)
             {

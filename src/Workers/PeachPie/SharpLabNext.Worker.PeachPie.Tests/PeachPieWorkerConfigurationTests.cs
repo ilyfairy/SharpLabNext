@@ -12,7 +12,7 @@ public sealed class PeachPieWorkerConfigurationTests
         {
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(PeachPieTestSettings.WebHostConfiguration(root)).Build();
 
-            var settings = PeachPieWorkerSettings.FromConfiguration(configuration);
+            var settings = PeachPieWorkerSettings.FromConfiguration(configuration, AppContext.BaseDirectory);
 
             Assert.Equal(PeachPieToolchain.CompilerVersion, settings.Identity.CompilerVersion);
             Assert.Equal(PeachPieToolchain.CompilerCommit, settings.Identity.CompilerCommit);
@@ -39,7 +39,7 @@ public sealed class PeachPieWorkerConfigurationTests
             values["PeachPie:CompilerCommit"] = commit;
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 
-            Assert.Throws<InvalidOperationException>(() => PeachPieWorkerSettings.FromConfiguration(configuration));
+            Assert.Throws<InvalidOperationException>(() => PeachPieWorkerSettings.FromConfiguration(configuration, AppContext.BaseDirectory));
         }
         finally
         {

@@ -32,7 +32,6 @@
   "ArtifactStore": {
     "BaseUrl": "http://artifact-store:8080"
   },
-  "ReferenceSets": {},
   "Logging": {
     "LogLevel": {
       "Default": "Information",

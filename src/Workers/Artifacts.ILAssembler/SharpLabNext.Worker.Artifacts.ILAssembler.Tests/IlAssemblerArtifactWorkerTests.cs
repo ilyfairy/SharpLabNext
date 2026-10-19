@@ -15,6 +15,7 @@ using SharpLabNext.Artifacts.Contracts;
 using SharpLabNext.ArtifactWorker.Sdk;
 using SharpLabNext.Contracts;
 using SharpLabNext.Observability;
+using SharpLabNext.Testing;
 using SharpLabNext.Worker.IL.Compiler;
 
 namespace SharpLabNext.Worker.Artifacts.ILAssembler.Tests;
@@ -156,6 +157,8 @@ public sealed class IlAssemblerArtifactWorkerTests
         new WebApplicationFactory<ArtifactAssemblerHost::Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Testing");
+            // Program reads its settings before ConfigureAppConfiguration applies; UseSetting is visible immediately.
+            builder.UseSetting("ReferenceSets:Root", TestReferenceSets.Root);
             builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(WorkerConfiguration(workRoot)));
             builder.ConfigureTestServices(services =>
             {
@@ -168,7 +171,7 @@ public sealed class IlAssemblerArtifactWorkerTests
     {
         var manifest = ArtifactWorkerCapabilityManifestSerializer.Load(Path.Combine(AppContext.BaseDirectory, "artifact-worker.json"));
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(WorkerConfiguration(workRoot)).Build();
-        return IlAssemblerWorkerSettings.FromConfiguration(configuration, manifest);
+        return IlAssemblerWorkerSettings.FromConfiguration(configuration, manifest, AppContext.BaseDirectory);
     }
 
     private static Dictionary<string, string?> WorkerConfiguration(string workRoot) => new()
@@ -179,11 +182,9 @@ public sealed class IlAssemblerArtifactWorkerTests
         ["ArtifactAssembler:WorkRoot"] = workRoot,
         ["ArtifactAssembler:CompilerAssemblyPath"] = Path.Combine(Path.GetDirectoryName(typeof(ArtifactAssemblerHost::Program).Assembly.Location)!, "SharpLabNext.Worker.IL.Compiler.dll"),
         ["ArtifactStore:BaseUrl"] = "http://artifact-store.test",
+        ["ReferenceSets:net10-ref:Path"] = TestReferenceSets.Net10.Path,
         ["ReferenceSets:net10-ref:TargetFramework"] = "net10.0",
-        ["ReferenceSets:net10-ref:FrameworkName"] = "Microsoft.NETCore.App",
-        ["ReferenceSets:net10-ref:FrameworkVersion"] = "10.0.9",
-        ["ReferenceSets:net10-ref:RuntimeFamily"] = "coreclr",
-        ["ReferenceSets:net10-ref:Architecture"] = "anycpu"
+        ["ReferenceSets:net10-ref:FrameworkVersion"] = TestReferenceSets.Net10.Version
     };
 
     private static async Task<OperationHandle> StartAsync<TRequest>(HttpClient client, string path, TRequest request)

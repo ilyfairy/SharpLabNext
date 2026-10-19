@@ -8,7 +8,7 @@ using SharpLabNext.Worker.Artifacts.ILAssembler;
 var builder = WebApplication.CreateBuilder(args);
 var internalServiceAuthentication = InternalServiceAuthenticationOptions.FromConfiguration(builder.Configuration, builder.Environment);
 var manifest = ArtifactWorkerCapabilityManifestSerializer.Load(Path.Combine(AppContext.BaseDirectory, "artifact-worker.json"));
-var settings = IlAssemblerWorkerSettings.FromConfiguration(builder.Configuration, manifest);
+var settings = IlAssemblerWorkerSettings.FromConfiguration(builder.Configuration, manifest, builder.Environment.ContentRootPath);
 var identity = new ServiceIdentity(manifest.WorkerId, ServiceKind.ArtifactWorker, settings.ReleaseId, ProtocolVersion.WorkerV1, manifest.Capabilities, "starting");
 builder.AddSharpLabNextObservability(identity.Id, identity.ReleaseId);
 

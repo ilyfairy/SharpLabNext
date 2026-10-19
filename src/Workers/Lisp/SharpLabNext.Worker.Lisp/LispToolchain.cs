@@ -23,7 +23,7 @@ public static class LispToolchain
     public const string WindowsRuntimeDirectory = "win-x64";
 }
 
-public sealed record LispReferenceSetDefinition(string Id, string Path, string TargetFramework, string FrameworkVersion, string? Digest = null, string? AttestationPath = null);
+public sealed record LispReferenceSetDefinition(string Id, string Path, string TargetFramework, string FrameworkVersion);
 
 public sealed record LispCompilerSandboxSettings(string Id, Uri BaseAddress);
 
@@ -34,7 +34,7 @@ public sealed record LispWorkerIdentity(string ReleaseId, string CompilerVersion
 
 public sealed record LispWorkerSettings(LispWorkerIdentity Identity, CompilerProcessIsolationOptions BuildProcess, LispCompilerSandboxSettings CompilerSandbox, string WorkRoot, string DotclDirectory, string DotclRuntimePath, string DotclCorePath, IReadOnlyList<LispReferenceSetDefinition> ReferenceSets)
 {
-    public static LispWorkerSettings FromConfiguration(IConfiguration configuration)
+    public static LispWorkerSettings FromConfiguration(IConfiguration configuration, string contentRoot)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var section = configuration.GetSection("Lisp");
@@ -55,7 +55,7 @@ public sealed record LispWorkerSettings(LispWorkerIdentity Identity, CompilerPro
         var runtimePath = FullPath(section["DotclRuntimePath"] ?? "/app/dotcl/runtime");
         var directory = FullPath(section["DotclDirectory"] ?? Path.GetDirectoryName(runtimePath) ?? throw new InvalidOperationException("The DotCL runtime directory is invalid."));
         var corePath = FullPath(section["DotclCorePath"] ?? Path.Combine(directory, LispToolchain.CoreName));
-        var references = configuration.GetSection("ReferenceSets").GetChildren().Select(child => new LispReferenceSetDefinition(child.Key, Required(child["Path"], $"ReferenceSets:{child.Key}:Path"), Required(child["TargetFramework"], $"ReferenceSets:{child.Key}:TargetFramework"), Required(child["FrameworkVersion"], $"ReferenceSets:{child.Key}:FrameworkVersion"), child["Digest"], child["AttestationPath"])).OrderBy(static definition => definition.Id, StringComparer.Ordinal).ToArray();
+        var references = ReferenceSetDirectory.Load(configuration, contentRoot).Select(static set => new LispReferenceSetDefinition(set.Id, set.Path, set.TargetFramework, set.Version)).ToArray();
         if (references.Length == 0)
             throw new InvalidOperationException("At least one Lisp reference set must be configured.");
         var sandboxSection = section.GetSection("CompilerSandbox");

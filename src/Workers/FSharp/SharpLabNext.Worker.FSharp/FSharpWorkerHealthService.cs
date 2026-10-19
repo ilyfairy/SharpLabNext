@@ -53,7 +53,7 @@ public sealed class FSharpWorkerHealthService(FSharpReferenceSetProvider referen
                 ["compilerVersion"] = FSharpCompilerFacade.LoadedCompilerVersion,
                 ["fsharpCoreVersion"] = FSharpCompilerFacade.FSharpCorePackageVersion
             },
-            referenceSets.Attestations);
+            referenceSets.Installed);
     }
 }
 

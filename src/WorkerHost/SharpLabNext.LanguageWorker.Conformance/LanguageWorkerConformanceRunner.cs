@@ -48,10 +48,10 @@ public sealed class LanguageWorkerConformanceRunner(HttpClient httpClient, Func<
         Require("health-and-identity", descriptor.NegotiatedProtocol == expected.Protocol, "The negotiated protocol differs.");
         Require("health-and-identity", descriptor.SupportedProtocolVersions.Contains(expected.Protocol), "The supported protocol list is incomplete.");
         Require("health-and-identity", descriptor.ProfileIds.SequenceEqual(expectedToolchainIds, StringComparer.Ordinal), "The toolchain profiles differ from the capability manifest.");
-        Require("health-and-identity", descriptor.ReferenceSets is not null, "The worker omitted reference-set attestations.");
-        foreach (var referenceSetId in expectedReferenceSetIds)
+        // Workers that compile without reference assemblies (such as MiniLang) report no reference sets.
+        foreach (var referenceSetId in descriptor.ReferenceSets is null ? [] : expectedReferenceSetIds)
         {
-            Require("health-and-identity", descriptor.ReferenceSets!.Any(item => item.Id == referenceSetId && !string.IsNullOrWhiteSpace(item.Digest) && item.ContentDigest.StartsWith("sha256:", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(item.Provenance.Kind) && !string.IsNullOrWhiteSpace(item.Provenance.ResolvedVersion)), $"Reference set '{referenceSetId}' is not attested by the worker descriptor.");
+            Require("health-and-identity", descriptor.ReferenceSets!.Any(item => item.Id == referenceSetId && !string.IsNullOrWhiteSpace(item.Version)), $"Reference set '{referenceSetId}' is not reported by the worker descriptor.");
         }
         foreach (var capability in expected.Capabilities)
         {

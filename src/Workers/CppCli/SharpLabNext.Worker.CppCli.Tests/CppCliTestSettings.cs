@@ -23,10 +23,6 @@ internal static class CppCliTestSettings
 
     public static CppCliWorkerSettings CreateSettings(string root) => new(
         new CppCliWorkerIdentity("test-release", CompilerVersion, null, $"sha256:{new string('a', 64)}"),
-        new CppCliReferenceSetIdentity(
-            $"sha256:{new string('b', 64)}",
-            $"sha256:{new string('c', 64)}",
-            $"docker://codex/msvc-wine@sha256:{new string('d', 64)}"),
         new CppCliProcessLimits(1024 * 1024, 1024L * 1024 * 1024, 100),
         Path.Combine(root, "work"),
         Path.Combine(root, "cl"));

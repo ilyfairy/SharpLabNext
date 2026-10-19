@@ -2,53 +2,36 @@ using System.Text.Json;
 
 namespace SharpLabNext.Testing;
 
-public sealed record TestReferenceSet(string Id, string TargetFramework, string Path, string Version, string Digest);
+public sealed record TestReferenceSet(string Id, string TargetFramework, string Path, string Version);
 
+/// <summary>
+/// Locates reference sets for tests: first artifacts/reference-sets (written by eng/tools/reference-sets.cs,
+/// which eng/test.ps1 runs), then the reference packs of the installed .NET SDK.
+/// </summary>
 public static class TestReferenceSets
 {
-    private const string MaterializedRootVariable = "SHARPLABNEXT_TEST_CORECLR_REFERENCE_SETS";
-    private const string ManifestFileName = "reference-set.attestation.json";
-    private static readonly Lazy<TestReferenceSet> Net10Value = new(() => Resolve("net10-ref", "net10.0", "SHARPLABNEXT_NET10_REF_PATH"));
-    private static readonly Lazy<TestReferenceSet> Net11Value = new(() => Resolve("net11-preview-ref", "net11.0", "SHARPLABNEXT_NET11_REF_PATH"));
+    private static readonly Lazy<TestReferenceSet> Net10Value = new(() => Resolve("net10-ref", "net10.0"));
+    private static readonly Lazy<TestReferenceSet> Net11Value = new(() => Resolve("net11-preview-ref", "net11.0"));
 
     public static TestReferenceSet Net10 => Net10Value.Value;
 
     public static TestReferenceSet Net11 => Net11Value.Value;
 
-    public static TestReferenceSet Resolve(string id, string targetFramework, string explicitPathVariable)
+    /// <summary>The materialized reference-set root, suitable for the workers' ReferenceSets:Root setting.</summary>
+    public static string Root => Path.Combine(FindRepositoryRoot(), "artifacts", "reference-sets");
+
+    public static TestReferenceSet Resolve(string id, string targetFramework)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         ArgumentException.ThrowIfNullOrWhiteSpace(targetFramework);
-        ArgumentException.ThrowIfNullOrWhiteSpace(explicitPathVariable);
 
-        var path = ResolvePath(id, targetFramework, explicitPathVariable);
-        var manifestPath = Path.Combine(path, ManifestFileName);
-        if (File.Exists(manifestPath))
-            return ReadManifest(manifestPath, path, id, targetFramework);
-
-        var versionDirectory = Directory.GetParent(path)?.Parent;
-        var version = versionDirectory?.Name;
-        if (string.IsNullOrWhiteSpace(version))
+        var materialized = Path.Combine(Root, id);
+        var descriptorPath = Path.Combine(materialized, "reference-set.json");
+        if (File.Exists(descriptorPath))
         {
-            throw new InvalidOperationException($"Reference set '{id}' at '{path}' has no attestation and its package version cannot be inferred.");
+            using var document = JsonDocument.Parse(File.ReadAllText(descriptorPath));
+            return new TestReferenceSet(id, targetFramework, materialized, document.RootElement.GetProperty("version").GetString()!);
         }
-
-        return new TestReferenceSet(id, targetFramework, path, version, $"content-{id}");
-    }
-
-    private static string ResolvePath(string id, string targetFramework, string explicitPathVariable)
-    {
-        var materializedRoot = Environment.GetEnvironmentVariable(MaterializedRootVariable);
-        if (!string.IsNullOrWhiteSpace(materializedRoot))
-        {
-            var materialized = Path.Combine(materializedRoot, id);
-            if (Directory.Exists(materialized))
-                return Path.GetFullPath(materialized);
-        }
-
-        var explicitPath = Environment.GetEnvironmentVariable(explicitPathVariable);
-        if (!string.IsNullOrWhiteSpace(explicitPath) && Directory.Exists(explicitPath))
-            return Path.GetFullPath(explicitPath);
 
         foreach (var root in DotNetRoots())
         {
@@ -58,10 +41,20 @@ public static class TestReferenceSets
 
             var match = Directory.EnumerateDirectories(packRoot).Select(static path => new DirectoryInfo(path)).Where(directory => Directory.Exists(Path.Combine(directory.FullName, "ref", targetFramework))).OrderByDescending(static directory => VersionPrefix(directory.Name)).ThenByDescending(static directory => directory.Name, StringComparer.Ordinal).FirstOrDefault();
             if (match is not null)
-                return Path.Combine(match.FullName, "ref", targetFramework);
+                return new TestReferenceSet(id, targetFramework, Path.Combine(match.FullName, "ref", targetFramework), match.Name);
         }
 
-        throw new InvalidOperationException($"Reference set '{id}' for '{targetFramework}' was not found. " + $"Set {MaterializedRootVariable} or {explicitPathVariable}.");
+        throw new InvalidOperationException($"Reference set '{id}' was not found. Run eng/test.ps1, or: dotnet run eng/tools/reference-sets.cs.");
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "SharpLabNext.slnx")))
+                return directory.FullName;
+        }
+        throw new InvalidOperationException("The SharpLabNext repository root was not found.");
     }
 
     private static IEnumerable<string> DotNetRoots()
@@ -82,22 +75,5 @@ public static class TestReferenceSets
         var separator = value.IndexOf('-');
         var prefix = separator >= 0 ? value[..separator] : value;
         return Version.TryParse(prefix, out var version) ? version : new Version(0, 0);
-    }
-
-    private static TestReferenceSet ReadManifest(string manifestPath, string path, string expectedId, string expectedTargetFramework)
-    {
-        using var stream = File.OpenRead(manifestPath);
-        using var document = JsonDocument.Parse(stream);
-        var referenceSet = document.RootElement.GetProperty("referenceSet");
-        var id = referenceSet.GetProperty("id").GetString();
-        var targetFramework = referenceSet.GetProperty("targetFramework").GetString();
-        var version = referenceSet.GetProperty("provenance").GetProperty("resolvedVersion").GetString();
-        var digest = referenceSet.GetProperty("digest").GetString();
-        if (!string.Equals(id, expectedId, StringComparison.Ordinal) || !string.Equals(targetFramework, expectedTargetFramework, StringComparison.Ordinal) || string.IsNullOrWhiteSpace(version) || string.IsNullOrWhiteSpace(digest))
-        {
-            throw new InvalidDataException($"Reference set manifest '{manifestPath}' does not match '{expectedId}/{expectedTargetFramework}'.");
-        }
-
-        return new TestReferenceSet(expectedId, expectedTargetFramework, path, version, digest);
     }
 }

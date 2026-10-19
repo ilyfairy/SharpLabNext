@@ -118,7 +118,7 @@ public sealed class WineCoreClrMatrixContractTests
 
     private static RuntimeProfileOptions LoadProfile(string fileName)
     {
-        var path = Path.Combine(FindRepositoryRoot(), "profiles", "runtimes", "candidates", fileName);
+        var path = Path.Combine(FindRepositoryRoot(), "profiles", "runtimes", fileName);
         return JsonSerializer.Deserialize<RuntimeProfileOptions>(File.ReadAllText(path), JsonOptions) ?? throw new InvalidDataException($"Runtime profile '{fileName}' is invalid.");
     }
 

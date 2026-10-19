@@ -5,57 +5,32 @@ namespace SharpLabNext.ArtifactWorker.Tests;
 public sealed class ArtifactWorkerSettingsTests
 {
     [Fact]
-    public void ProductionSettingsIncludeNetFxReferenceClosure()
+    public void DiscoveredReferenceSetsUseTheirCoreLibraryAsSystemModule()
     {
-        var settingsPath = Path.Combine(FindRepositoryRoot(), "src", "Workers", "Artifacts.Default", "SharpLabNext.Worker.Artifacts.Default", "appsettings.json");
-        using var stream = File.OpenRead(settingsPath);
-        var configuration = new ConfigurationBuilder().AddJsonStream(stream).Build();
-
-        var settings = ArtifactWorkerSettings.FromConfiguration(configuration);
-        Assert.Equal(ArtifactReferenceSetConfigurationContract.RequiredSystemModules.Keys.Order(StringComparer.Ordinal), settings.ReferenceSets.Keys.Order(StringComparer.Ordinal));
-        foreach (var contract in NetFxManagedReferenceSets.ById.Values)
+        var root = Path.Combine(Path.GetTempPath(), $"sharplabnext-artifact-sets-{Guid.NewGuid():N}");
+        try
         {
-            var referenceSet = settings.ReferenceSets[contract.ReferenceSetId];
-            Assert.Equal("mscorlib", referenceSet.SystemModuleName);
-            Assert.Equal([Path.GetFullPath($"/reference-sets/{contract.ReferenceSetId}")], referenceSet.Paths);
-        }
+            WriteReferenceSet(root, "netfx48-managed-ref", "net48", "mscorlib.dll");
+            WriteReferenceSet(root, "net10-ref", "net10.0", "System.Runtime.dll");
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["ReferenceSets:Root"] = root }).Build();
 
-        Assert.Equal("/reference-sets/jsharp20-ref", configuration["ArtifactWorker:ReferenceSets:jsharp20-ref:Paths:0"]);
-        var jsharpReferenceSet = settings.ReferenceSets["jsharp20-ref"];
-        Assert.Equal("mscorlib", jsharpReferenceSet.SystemModuleName);
-        Assert.Equal([Path.GetFullPath("/reference-sets/jsharp20-ref")], jsharpReferenceSet.Paths);
+            var settings = ArtifactWorkerSettings.FromConfiguration(configuration, root);
+
+            Assert.Equal("mscorlib", settings.ReferenceSets["netfx48-managed-ref"].SystemModuleName);
+            Assert.Equal("System.Runtime", settings.ReferenceSets["net10-ref"].SystemModuleName);
+            Assert.Equal([Path.Combine(root, "net10-ref")], settings.ReferenceSets["net10-ref"].Paths);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
     }
 
-    [Fact]
-    public void MissingOrUnknownReferenceSetIsRejected()
+    private static void WriteReferenceSet(string root, string id, string targetFramework, string coreLibrary)
     {
-        var values = ArtifactReferenceSetConfigurationContract.RequiredSystemModules.SelectMany(pair => new Dictionary<string, string?>
-            {
-                [$"ArtifactWorker:ReferenceSets:{pair.Key}:Paths:0"] = $"/reference-sets/{pair.Key}",
-                [$"ArtifactWorker:ReferenceSets:{pair.Key}:SystemModuleName"] = pair.Value
-            }).ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal);
-        values.Remove("ArtifactWorker:ReferenceSets:netfx30-managed-ref:Paths:0");
-        values.Remove("ArtifactWorker:ReferenceSets:netfx30-managed-ref:SystemModuleName");
-        values["ArtifactWorker:ReferenceSets:unknown-ref:Paths:0"] = "/reference-sets/unknown-ref";
-        values["ArtifactWorker:ReferenceSets:unknown-ref:SystemModuleName"] = "mscorlib";
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
-
-        var exception = Assert.Throws<InvalidOperationException>(() => ArtifactWorkerSettings.FromConfiguration(configuration));
-
-        Assert.Contains("netfx30-managed-ref", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("unknown-ref", exception.Message, StringComparison.Ordinal);
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "SharpLabNext.slnx")))
-                return directory.FullName;
-            directory = directory.Parent;
-        }
-
-        throw new DirectoryNotFoundException("Could not locate the SharpLabNext repository root.");
+        var directory = Directory.CreateDirectory(Path.Combine(root, id)).FullName;
+        File.WriteAllBytes(Path.Combine(directory, coreLibrary), []);
+        File.WriteAllText(Path.Combine(directory, "reference-set.json"), $$"""{ "id": "{{id}}", "targetFramework": "{{targetFramework}}", "version": "1.0.0" }""");
     }
 }

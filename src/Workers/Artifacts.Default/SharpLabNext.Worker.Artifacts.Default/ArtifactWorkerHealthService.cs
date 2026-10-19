@@ -21,13 +21,7 @@ internal sealed class ArtifactWorkerHealthService(ArtifactWorkerSettings setting
             checks.Add(new HealthCheckResult("work-root", HealthStatus.Unhealthy, "The artifact worker temporary storage is unavailable.", null));
         }
 
-        foreach (var referenceSetId in ArtifactReferenceSetConfigurationContract.RequiredSystemModules.Keys.Order(StringComparer.Ordinal))
-        {
-            var available = settings.ReferenceSets.TryGetValue(referenceSetId, out var referenceSet) &&
-                referenceSet.Paths.Count > 0 &&
-                referenceSet.Paths.All(Directory.Exists);
-            checks.Add(new HealthCheckResult($"reference-set:{referenceSetId}", available ? HealthStatus.Healthy : HealthStatus.Unhealthy, available ? null : "A configured artifact reference set is unavailable.", null));
-        }
+        checks.Add(settings.ReferenceSets.Count > 0 ? new HealthCheckResult("reference-sets", HealthStatus.Healthy, null, null) : new HealthCheckResult("reference-sets", HealthStatus.Unhealthy, "No artifact reference sets are installed.", null));
 
         var status = checks.Any(static check => check.Status == HealthStatus.Unhealthy)
             ? HealthStatus.Unhealthy : HealthStatus.Healthy;

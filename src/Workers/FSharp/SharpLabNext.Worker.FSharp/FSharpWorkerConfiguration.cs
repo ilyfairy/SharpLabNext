@@ -5,7 +5,7 @@ using SharpLabNext.WorkerHost;
 
 namespace SharpLabNext.Worker.FSharp;
 
-public sealed record FSharpReferenceSetDefinition(string Id, string Path, string TargetFramework, string FrameworkVersion, string? Digest = null, string? AttestationPath = null);
+public sealed record FSharpReferenceSetDefinition(string Id, string Path, string TargetFramework, string FrameworkVersion);
 
 public sealed record FSharpWorkerIdentity(string ReleaseId, string ToolchainId, string CompilerVersion, string FSharpCorePackageVersion, string? CompilerCommit, string WorkerImageId);
 
@@ -56,7 +56,7 @@ public sealed record FSharpWorkerSettings(
     string WorkRoot,
     IReadOnlyList<FSharpReferenceSetDefinition> ReferenceSets)
 {
-    public static FSharpWorkerSettings FromConfiguration(IConfiguration configuration)
+    public static FSharpWorkerSettings FromConfiguration(IConfiguration configuration, string contentRoot)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var worker = configuration.GetSection("FSharpWorker");
@@ -113,7 +113,7 @@ public sealed record FSharpWorkerSettings(
         if (string.IsNullOrWhiteSpace(workRoot))
             workRoot = Path.Combine(Path.GetTempPath(), "SharpLabNext", "fsharp-worker");
 
-        var referenceSets = configuration.GetSection("ReferenceSets").GetChildren().Select(section => new FSharpReferenceSetDefinition(section.Key, Required(section["Path"], $"ReferenceSets:{section.Key}:Path"), Required(section["TargetFramework"], $"ReferenceSets:{section.Key}:TargetFramework"), Required(section["FrameworkVersion"], $"ReferenceSets:{section.Key}:FrameworkVersion"), section["Digest"], section["AttestationPath"])).ToArray();
+        var referenceSets = ReferenceSetDirectory.Load(configuration, contentRoot).Select(static set => new FSharpReferenceSetDefinition(set.Id, set.Path, set.TargetFramework, set.Version)).ToArray();
 
         return new FSharpWorkerSettings(identity, compilationLimits, astLimits, lspLimits, buildProcess, envelopeOptions, artifactPublishing, Path.GetFullPath(Environment.ExpandEnvironmentVariables(workRoot)), referenceSets);
     }

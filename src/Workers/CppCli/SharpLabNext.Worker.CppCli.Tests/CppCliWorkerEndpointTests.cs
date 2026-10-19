@@ -30,8 +30,7 @@ public sealed class CppCliWorkerEndpointTests
             var referenceSet = Assert.Single(descriptor!.ReferenceSets!);
             Assert.Equal(CppCliToolchain.ReferenceSetId, referenceSet.Id);
             Assert.Equal(CppCliToolchain.TargetFramework, referenceSet.TargetFramework);
-            Assert.Equal($"sha256:{new string('b', 64)}", referenceSet.Digest);
-            Assert.Equal("operator-image", referenceSet.Provenance.Kind);
+            Assert.Equal(CppCliToolchain.FrameworkVersion, referenceSet.Version);
             using var response = await client.PostAsJsonAsync("/api/v1/build", CppCliTestSettings.CreateRequest(BuildTarget.Artifact), JsonOptions, TestContext.Current.CancellationToken);
             var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
             Assert.True(response.IsSuccessStatusCode, body);
@@ -65,9 +64,6 @@ internal sealed class CppCliWebApplicationFactory : WebApplicationFactory<Progra
             ["CppCli:ReleaseId"] = "content",
             ["CppCli:CompilerVersion"] = CppCliTestSettings.CompilerVersion,
             ["CppCli:WorkerImageId"] = $"sha256:{new string('0', 64)}",
-            ["CppCli:ReferenceSetDigest"] = $"sha256:{new string('b', 64)}",
-            ["CppCli:ReferenceSetContentDigest"] = $"sha256:{new string('c', 64)}",
-            ["CppCli:ReferenceSetSourceUri"] = $"docker://codex/msvc-wine@sha256:{new string('d', 64)}",
             ["CppCli:CompilerPath"] = Path.Combine(root, "cl"),
             ["CppCli:WorkRoot"] = Path.Combine(root, "web-work")
         };

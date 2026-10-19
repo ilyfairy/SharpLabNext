@@ -8,7 +8,7 @@ using SharpLabNext.WorkerHost;
 
 namespace SharpLabNext.Worker.Roslyn;
 
-public sealed record LoadedReferenceSet(ReferenceSetDefinition Definition, string ResolvedPath, ImmutableArray<MetadataReference> References, ImmutableArray<string> AssemblyPaths, ReferenceSetAttestation Attestation);
+public sealed record LoadedReferenceSet(ReferenceSetDefinition Definition, string ResolvedPath, ImmutableArray<MetadataReference> References, ImmutableArray<string> AssemblyPaths);
 
 public sealed record ReferenceSetHealth(bool IsHealthy, string Message, IReadOnlyList<string> LoadedReferenceSetIds);
 
@@ -25,9 +25,8 @@ public sealed class ReferenceSetProvider : IDisposable
     private readonly IReadOnlyDictionary<string, ReferenceSetDefinition> _definitions;
     private readonly ConcurrentDictionary<string, LoadedReferenceSet> _loaded = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _loadLock = new(1, 1);
-    private readonly bool _requireAttestation;
 
-    public ReferenceSetProvider(IEnumerable<ReferenceSetDefinition> definitions, bool requireAttestation = false)
+    public ReferenceSetProvider(IEnumerable<ReferenceSetDefinition> definitions)
     {
         ArgumentNullException.ThrowIfNull(definitions);
         var materialized = definitions.ToArray();
@@ -38,12 +37,11 @@ public sealed class ReferenceSetProvider : IDisposable
             definition.Validate();
 
         _definitions = materialized.ToDictionary(static definition => definition.Id, StringComparer.Ordinal);
-        _requireAttestation = requireAttestation;
     }
 
     public IReadOnlyCollection<string> ReferenceSetIds => _definitions.Keys.ToArray();
 
-    public IReadOnlyList<ReferenceSetAttestation> Attestations => _loaded.Values.OrderBy(static item => item.Definition.Id, StringComparer.Ordinal).Select(static item => item.Attestation).ToArray();
+    public IReadOnlyList<ReferenceSetInfo> Installed => _definitions.Values.OrderBy(static definition => definition.Id, StringComparer.Ordinal).Select(static definition => new ReferenceSetInfo(definition.Id, definition.TargetFramework, definition.FrameworkVersion)).ToArray();
 
     public async Task<LoadedReferenceSet> GetAsync(string id, CancellationToken cancellationToken)
     {
@@ -62,7 +60,7 @@ public sealed class ReferenceSetProvider : IDisposable
             if (_loaded.TryGetValue(id, out cached))
                 return cached;
 
-            var loaded = Load(definition, _requireAttestation, cancellationToken);
+            var loaded = Load(definition, cancellationToken);
             _loaded[id] = loaded;
             return loaded;
         }
@@ -100,7 +98,7 @@ public sealed class ReferenceSetProvider : IDisposable
 
     public void Dispose() => _loadLock.Dispose();
 
-    private static LoadedReferenceSet Load(ReferenceSetDefinition definition, bool requireAttestation, CancellationToken cancellationToken)
+    private static LoadedReferenceSet Load(ReferenceSetDefinition definition, CancellationToken cancellationToken)
     {
         var expandedPath = Environment.ExpandEnvironmentVariables(definition.Path);
         var path = Path.GetFullPath(expandedPath);
@@ -133,25 +131,10 @@ public sealed class ReferenceSetProvider : IDisposable
             ValidateReferenceAssemblyAttribute(Path.Combine(path, "System.Runtime.dll"), definition.Id);
         }
         var processRuntimeApiPath = typeof(SharpLab.Runtime.RuntimeServices).Assembly.Location;
-        var attestedRuntimeApiPath = Path.Combine(path, Path.GetFileName(processRuntimeApiPath));
-        if (definition.IncludeSharpLabRuntime && requireAttestation && !File.Exists(attestedRuntimeApiPath))
-        {
-            throw new ReferenceSetUnavailableException($"Reference set '{definition.Id}' is missing its attested SharpLab.Runtime assembly.");
-        }
-
-        ReferenceSetAttestation attestation;
-        try
-        {
-            attestation = ReferenceSetAttestationReader.LoadAndVerify(path, definition.Id, definition.TargetFramework, definition.FrameworkVersion, definition.Digest, requireAttestation, definition.AttestationPath);
-        }
-        catch (InvalidDataException exception)
-        {
-            throw new ReferenceSetUnavailableException($"Reference set '{definition.Id}' attestation validation failed.", exception);
-        }
-        var effectiveDefinition = definition with { TargetFramework = attestation.TargetFramework, FrameworkVersion = attestation.Provenance.ResolvedVersion };
+        var installedRuntimeApiPath = Path.Combine(path, Path.GetFileName(processRuntimeApiPath));
 
         var runtimeApiFileName = Path.GetFileName(processRuntimeApiPath);
-        var assemblyPaths = Directory.EnumerateFiles(path, "*.dll", SearchOption.TopDirectoryOnly).Where(candidate => definition.IncludeSharpLabRuntime || !Path.GetFileName(candidate).Equals(runtimeApiFileName, StringComparison.OrdinalIgnoreCase)).Where(candidate => IsManagedAssembly(candidate, definition.Id)).Concat(definition.IncludeSharpLabRuntime ? [File.Exists(attestedRuntimeApiPath) ? attestedRuntimeApiPath : processRuntimeApiPath] : []).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToImmutableArray();
+        var assemblyPaths = Directory.EnumerateFiles(path, "*.dll", SearchOption.TopDirectoryOnly).Where(candidate => definition.IncludeSharpLabRuntime || !Path.GetFileName(candidate).Equals(runtimeApiFileName, StringComparison.OrdinalIgnoreCase)).Where(candidate => IsManagedAssembly(candidate, definition.Id)).Concat(definition.IncludeSharpLabRuntime ? [File.Exists(installedRuntimeApiPath) ? installedRuntimeApiPath : processRuntimeApiPath] : []).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToImmutableArray();
         if (assemblyPaths.Length < requiredAssemblies.Length)
         {
             throw new ReferenceSetUnavailableException($"Reference set '{definition.Id}' does not contain enough reference assemblies.");
@@ -171,7 +154,7 @@ public sealed class ReferenceSetProvider : IDisposable
             }
         }
 
-        return new LoadedReferenceSet(effectiveDefinition, path, references.MoveToImmutable(), assemblyPaths, attestation);
+        return new LoadedReferenceSet(definition, path, references.MoveToImmutable(), assemblyPaths);
     }
 
     private static bool IsManagedAssembly(string assemblyPath, string referenceSetId)

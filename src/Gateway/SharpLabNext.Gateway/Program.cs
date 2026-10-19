@@ -24,14 +24,12 @@ builder.Services.AddSharpLabNextProblemDetails();
 
 var catalogPath = ResolveConfigurationFile(builder.Environment.ContentRootPath, builder.Configuration["Catalog:Path"], Path.Combine("catalog", "catalog.json"));
 var lockPath = ResolveConfigurationFile(builder.Environment.ContentRootPath, builder.Configuration["Catalog:LockPath"], "lock.json");
-var profileUpdateStatusPath = ResolveProfileUpdateStatusFile(builder.Environment.ContentRootPath, builder.Configuration[$"{ProfileUpdateStatusOptions.SectionName}:StatusPath"]);
 var catalog = await CatalogLoader.LoadCatalogAsync(catalogPath);
 var releaseLock = await CatalogLoader.LoadReleaseLockAsync(lockPath);
 if (!string.Equals(catalog.ReleaseId, releaseLock.ReleaseId, StringComparison.Ordinal))
 {
     throw new InvalidOperationException("Catalog and release lock identities do not match.");
 }
-var expectedReferenceSetDigests = ReferenceSetIdentityResolver.ResolveExpectedDigests(catalog, releaseLock);
 
 var buildPipelineOptions = new BuildPipelineOptions();
 builder.Configuration.GetSection(BuildPipelineOptions.SectionName).Bind(buildPipelineOptions);
@@ -63,11 +61,11 @@ var artifactStoreBaseAddress = RequiredServiceUri(builder.Configuration["Service
 var runtimeSupervisorBaseAddress = RequiredServiceUri(builder.Configuration["Services:RuntimeSupervisor:BaseAddress"], "Services:RuntimeSupervisor:BaseAddress");
 var dependencyHealthOptions = new GatewayDependencyHealthOptions(builder.Configuration.GetValue("DependencyHealth:Enabled", true), artifactStoreBaseAddress, runtimeSupervisorBaseAddress, builder.Configuration.GetValue("DependencyHealth:CacheDuration", TimeSpan.FromSeconds(2)), builder.Configuration.GetValue("DependencyHealth:ProbeTimeout", TimeSpan.FromSeconds(2)), internalServiceAuthentication.Token);
 dependencyHealthOptions.Validate();
-var languageWorkerEndpoints = LanguageWorkerEndpointRegistry.FromConfiguration(builder.Configuration, catalog.ReleaseId, catalog.Toolchains, expectedReferenceSetDigests, internalServiceAuthentication.Token);
+var languageWorkerEndpoints = LanguageWorkerEndpointRegistry.FromConfiguration(builder.Configuration, catalog.ReleaseId, catalog.Toolchains.Select(static toolchain => toolchain.WorkerId).Distinct(StringComparer.Ordinal), internalServiceAuthentication.Token);
 var artifactWorkerEndpoints = ArtifactWorkerEndpointRegistry.FromConfiguration(builder.Configuration, catalog.ReleaseId, catalog.ArtifactProcessors.Select(static processor => processor.WorkerId), internalServiceAuthentication.Token);
 var runtimeSupervisorSettings = new RuntimeSupervisorClientSettings(runtimePipelineOptions.ControlRequestTimeout, runtimePipelineOptions.MaximumEventCharacters);
 
-var descriptor = new ServiceIdentity("gateway", ServiceKind.Gateway, catalog.ReleaseId, ProtocolVersion.WorkerV1, ["health", "static-web", "catalog", "profile-updates", "selection-resolver", "language-sessions", "operations", "artifact-operations", "runtime-operations", "explain", "github-gists"], "ready");
+var descriptor = new ServiceIdentity("gateway", ServiceKind.Gateway, catalog.ReleaseId, ProtocolVersion.WorkerV1, ["health", "static-web", "catalog", "selection-resolver", "language-sessions", "operations", "artifact-operations", "runtime-operations", "explain", "github-gists"], "ready");
 builder.AddSharpLabNextObservability(descriptor.Id, descriptor.ReleaseId);
 builder.Services.AddSingleton(descriptor);
 builder.Services.AddSingleton(catalog);
@@ -85,8 +83,6 @@ builder.Services.AddSingleton(languageWorkerEndpoints);
 builder.Services.AddSingleton(artifactWorkerEndpoints);
 builder.Services.AddSingleton(runtimeSupervisorSettings);
 builder.Services.AddSingleton(dependencyHealthOptions);
-builder.Services.AddSingleton(new ProfileUpdateStatusOptions(profileUpdateStatusPath));
-builder.Services.AddSingleton<ProfileUpdateStatusReader>();
 builder.Services.AddSingleton(githubOAuthOptions);
 builder.Services.AddSingleton<GitHubOAuthSessionStore>();
 builder.Services.AddHttpClient(nameof(ToolchainWorkerClientFactory), client =>
@@ -164,7 +160,6 @@ app.MapGet("/health/ready", async (ServiceIdentity service, GatewayDependencyHea
         ? Results.Ok(response) : Results.Json(response, ContractJson.CreateSerializerOptions(), statusCode: StatusCodes.Status503ServiceUnavailable);
 });
 app.MapGet("/api/v1/system", (ServiceIdentity service) => service);
-app.MapGet("/api/v1/profile-updates", (ServiceIdentity service, ProfileUpdateStatusReader status, CancellationToken cancellationToken) => status.ReadAsync(service.ReleaseId, cancellationToken));
 app.MapGet("/api/v1/catalog", async (GatewayDependencyHealthService dependencyHealth, CancellationToken cancellationToken) => (await dependencyHealth.GetSnapshotAsync(cancellationToken)).Catalog);
 
 app.MapPost("/api/v1/selections/resolve", async (ResolveSelectionRequest request, PipelineResolutionRegistry registry, GatewayDependencyHealthService dependencyHealth, CancellationToken cancellationToken) =>
@@ -537,18 +532,6 @@ static string ResolveConfigurationFile(string contentRoot, string? configuredPat
     }
 
     return Path.GetFullPath(Path.Combine(contentRoot, "..", "..", "..", "profiles", fileName));
-}
-
-static string ResolveProfileUpdateStatusFile(string contentRoot, string? configuredPath)
-{
-    if (!string.IsNullOrWhiteSpace(configuredPath))
-        return Path.GetFullPath(configuredPath, contentRoot);
-
-    var packaged = Path.Combine(contentRoot, "config", "profile-update-status.json");
-    if (File.Exists(packaged))
-        return packaged;
-
-    return Path.GetFullPath(Path.Combine(contentRoot, "..", "..", "..", "artifacts", "profile-updater", "status.public.json"));
 }
 
 static Uri RequiredServiceUri(string? value, string configurationKey)

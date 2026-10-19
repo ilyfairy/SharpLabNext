@@ -9,7 +9,7 @@ using SharpLabNext.WorkerHost;
 
 var builder = WebApplication.CreateBuilder(args);
 var internalServiceAuthentication = InternalServiceAuthenticationOptions.FromConfiguration(builder.Configuration, builder.Environment);
-var settings = ArtifactWorkerSettings.FromConfiguration(builder.Configuration);
+var settings = ArtifactWorkerSettings.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
 builder.AddSharpLabNextObservability(settings.Identity.ProcessorId, settings.Identity.ReleaseId);
 builder.Services.AddSingleton(settings);
 builder.Services.AddSingleton(settings.Identity);

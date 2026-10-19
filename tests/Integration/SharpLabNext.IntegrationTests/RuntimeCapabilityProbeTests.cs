@@ -7,26 +7,6 @@ namespace SharpLabNext.IntegrationTests;
 public sealed class RuntimeCapabilityProbeTests
 {
     [Fact]
-    public void ProbeProducerUsesBuildCompatibleLockedRestoreProperty()
-    {
-        var source = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "eng", "tools", "runtime-capability-probe.cs"));
-
-        Assert.Contains("start.ArgumentList.Add(\"-p:RestoreLockedMode=true\")", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("start.ArgumentList.Add(\"--locked-mode\")", source, StringComparison.Ordinal);
-        Assert.Contains("#:property JsonSerializerIsReflectionEnabledByDefault=true", source, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void CapabilityPreflightBindsCandidateProfileToCanonicalPath()
-    {
-        var source = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "eng", "tools", "runtime-capability-preflight.cs"));
-
-        Assert.Contains("RuntimeCapabilityProbeContract.ExecutionFlowOptionsDigest", source, StringComparison.Ordinal);
-        Assert.Contains("profiles/runtimes/candidates/{context.ProfileId}.json", source, StringComparison.Ordinal);
-        Assert.Contains("RequireBoundInputPath(repositoryRoot, profilePath", source, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void ProbeBuildProducesCoreClrAndDesktopClrArtifacts()
     {
         var root = FindRepositoryRoot();

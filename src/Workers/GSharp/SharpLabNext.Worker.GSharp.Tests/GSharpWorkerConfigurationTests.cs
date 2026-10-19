@@ -23,7 +23,7 @@ public sealed class GSharpWorkerConfigurationTests
         };
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 
-        var settings = GSharpWorkerSettings.FromConfiguration(configuration);
+        var settings = GSharpWorkerSettings.FromConfiguration(configuration, AppContext.BaseDirectory);
 
         Assert.Equal(2, settings.Toolchains.Count);
         Assert.Equal("0.3.33", settings.GetToolchain(GSharpToolchain.ToolchainId).CompilerVersion);
@@ -47,7 +47,7 @@ public sealed class GSharpWorkerConfigurationTests
     {
         var configuration = CreateConfiguration(compilerVersion, GSharpTestSettings.CompilerCommit);
 
-        var exception = Assert.Throws<InvalidOperationException>(() => GSharpWorkerSettings.FromConfiguration(configuration));
+        var exception = Assert.Throws<InvalidOperationException>(() => GSharpWorkerSettings.FromConfiguration(configuration, AppContext.BaseDirectory));
 
         Assert.Contains($"GSharp:Toolchains:{GSharpToolchain.ToolchainId}:CompilerVersion", exception.Message, StringComparison.Ordinal);
     }
@@ -59,7 +59,7 @@ public sealed class GSharpWorkerConfigurationTests
     {
         var configuration = CreateConfiguration(GSharpTestSettings.CompilerVersion, compilerCommit);
 
-        var exception = Assert.Throws<InvalidOperationException>(() => GSharpWorkerSettings.FromConfiguration(configuration));
+        var exception = Assert.Throws<InvalidOperationException>(() => GSharpWorkerSettings.FromConfiguration(configuration, AppContext.BaseDirectory));
 
         Assert.Contains($"GSharp:Toolchains:{GSharpToolchain.ToolchainId}:CompilerCommit", exception.Message, StringComparison.Ordinal);
     }

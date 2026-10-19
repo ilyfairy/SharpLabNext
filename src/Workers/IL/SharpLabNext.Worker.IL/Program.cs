@@ -9,7 +9,7 @@ using SharpLabNext.WorkerHost;
 
 var builder = WebApplication.CreateBuilder(args);
 var internalServiceAuthentication = InternalServiceAuthenticationOptions.FromConfiguration(builder.Configuration, builder.Environment);
-var settings = IlWorkerSettings.FromConfiguration(builder.Configuration);
+var settings = IlWorkerSettings.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
 builder.AddSharpLabNextObservability(settings.Identity.ToolchainId, settings.Identity.ReleaseId);
 builder.Services.AddSingleton(settings);
 builder.Services.AddSingleton(settings.Identity);
@@ -23,7 +23,7 @@ builder.Services.AddHttpClient<IArtifactStoreClient, ArtifactStoreClient>(client
     client.Timeout = Timeout.InfiniteTimeSpan;
     internalServiceAuthentication.ConfigureClient(client);
 });
-builder.Services.AddSingleton(new IlReferenceSetProvider(settings.ReferenceSets, builder.Environment.IsProduction() || builder.Configuration.GetValue("ReferenceSetAttestation:Required", false)));
+builder.Services.AddSingleton(new IlReferenceSetProvider(settings.ReferenceSets));
 builder.Services.AddSingleton<IlAssemblerProcess>();
 builder.Services.AddSingleton<IlBuildService>();
 builder.Services.AddSingleton<IlArtifactPublisher>();

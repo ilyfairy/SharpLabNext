@@ -9,6 +9,7 @@ using SharpLabNext.Artifacts.Contracts;
 using SharpLabNext.ArtifactWorker;
 using SharpLabNext.Contracts;
 using SharpLabNext.RuntimeProtocol;
+using SharpLabNext.Testing;
 
 namespace SharpLabNext.ArtifactWorker.Tests;
 
@@ -500,29 +501,5 @@ public sealed class ProcessorProcessTests
         return image.ToArray();
     }
 
-    private static string FindNet10ReferencePath()
-    {
-        var materializedRoot = Environment.GetEnvironmentVariable("SHARPLABNEXT_TEST_CORECLR_REFERENCE_SETS");
-        if (!string.IsNullOrWhiteSpace(materializedRoot))
-        {
-            var materialized = Path.Combine(materializedRoot, "net10-ref");
-            if (Directory.Exists(materialized))
-                return materialized;
-        }
-
-        var roots = new[]
-        {
-            Environment.GetEnvironmentVariable("DOTNET_ROOT"),
-            Environment.GetEnvironmentVariable("DOTNET_ROOT_X64"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet"),
-            "/usr/share/dotnet"
-        };
-        foreach (var root in roots.Where(static value => !string.IsNullOrWhiteSpace(value)))
-        {
-            var path = Path.Combine(root!, "packs", "Microsoft.NETCore.App.Ref", "10.0.9", "ref", "net10.0");
-            if (Directory.Exists(path))
-                return path;
-        }
-        throw new DirectoryNotFoundException("The .NET 10 reference pack was not found.");
-    }
+    private static string FindNet10ReferencePath() => TestReferenceSets.Net10.Path;
 }

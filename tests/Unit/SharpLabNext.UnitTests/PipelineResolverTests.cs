@@ -444,8 +444,8 @@ public sealed class PipelineResolverTests
     }
 
     [Theory]
-    [InlineData("csharp", "compile-check,ast,il,decompiled-csharp,jit-asm,run,explain")]
-    [InlineData("visual-basic", "compile-check,ast,il,decompiled-csharp,jit-asm,run")]
+    [InlineData("csharp", "run,decompiled-csharp,il,jit-asm,compile-check,ast,explain")]
+    [InlineData("visual-basic", "run,decompiled-csharp,il,jit-asm,compile-check,ast")]
     public async Task ManagedNetFxOffersOnlyTruthfulOutputs(string languageId, string expectedOutputIds)
     {
         var catalog = await LoadCatalogAsync();
@@ -643,7 +643,7 @@ public sealed class PipelineResolverTests
 
         Assert.Equal("wine-jsharp20-linux-x64", result.EffectiveSelection.RuntimeId);
         Assert.Equal("runtime-job-wine-jsharp20", result.PipelinePlan.SecurityPolicyId);
-        Assert.Equal(["compile-check", "il", "decompiled-csharp", "run"], result.EffectiveCapabilities.OutputCapabilities);
+        Assert.Equal(["run", "decompiled-csharp", "il", "compile-check"], result.EffectiveCapabilities.OutputCapabilities);
         Assert.Collection(
             result.PipelinePlan.Stages,
             stage =>

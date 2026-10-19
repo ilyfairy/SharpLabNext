@@ -61,19 +61,7 @@ public sealed class RequestShapeTests
             ["roslyn-stable"],
             DateTimeOffset.UnixEpoch,
             ReferenceSets:
-            [
-                new ReferenceSetAttestation(
-                    "net10-ref",
-                    "net10.0",
-                    "sha512-reference-package",
-                    $"sha256:{new string('a', 64)}",
-                    new ReferenceSetProvenance(
-                        "nuget-package",
-                        "10.0.9",
-                        "Microsoft.NETCore.App.Ref",
-                        "https://example.test/microsoft.netcore.app.ref.10.0.9.nupkg",
-                        SourceArchiveDigest: $"sha512:{new string('b', 128)}"))
-            ]);
+            [new ReferenceSetInfo("net10-ref", "net10.0", "10.0.9")]);
 
         var json = JsonSerializer.Serialize(descriptor, JsonOptions);
         var roundTrip = JsonSerializer.Deserialize<WorkerDescriptor>(json, JsonOptions);
@@ -82,10 +70,9 @@ public sealed class RequestShapeTests
         Assert.Equal(new ProtocolVersion(1, 1), roundTrip.NegotiatedProtocol);
         Assert.Equal("build", roundTrip.Capabilities[0].Id);
         Assert.Equal(WorkerKind.Toolchain, roundTrip.WorkerKind);
-        var attestation = Assert.Single(roundTrip.ReferenceSets!);
-        Assert.Equal("net10-ref", attestation.Id);
-        Assert.Equal("10.0.9", attestation.Provenance.ResolvedVersion);
-        Assert.Equal("Microsoft.NETCore.App.Ref", attestation.Provenance.Package);
+        var referenceSet = Assert.Single(roundTrip.ReferenceSets!);
+        Assert.Equal("net10-ref", referenceSet.Id);
+        Assert.Equal("10.0.9", referenceSet.Version);
     }
 
     [Fact]

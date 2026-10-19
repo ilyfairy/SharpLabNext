@@ -21,7 +21,7 @@ public sealed class ToolchainWorkerClientFactory(IHttpClientFactory httpClientFa
         httpClient.Timeout = Timeout.InfiniteTimeSpan;
         if (endpoint.ServiceToken is not null)
             httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", endpoint.ServiceToken);
-        return new ToolchainWorkerClient(httpClient, new ToolchainWorkerClientSettings(endpoint.WorkerId, endpoint.ExpectedReleaseId, endpoint.ExpectedWorkerImageId, endpoint.ExpectedReferenceSetDigests));
+        return new ToolchainWorkerClient(httpClient, new ToolchainWorkerClientSettings(endpoint.WorkerId, endpoint.ExpectedReleaseId, endpoint.ExpectedWorkerImageId));
     }
 }
 

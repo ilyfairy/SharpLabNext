@@ -160,55 +160,12 @@ public sealed class ToolchainWorkerClient(HttpClient httpClient, ToolchainWorker
         {
             throw Failure("worker-protocol-incompatible", WorkerErrorCategory.UnsupportedCapability, "The toolchain worker protocol is incompatible with the Gateway.", retryable: false, safeToRetry: false, traceId: "worker-client", descriptor.WorkerImageId);
         }
-
-        ValidateReferenceSetAttestations(descriptor);
-    }
-
-    private void ValidateReferenceSetAttestations(WorkerDescriptor descriptor)
-    {
-        if (settings.ExpectedReferenceSetDigests is not { Count: > 0 } expected)
-            return;
-        if (descriptor.ReferenceSets is null)
-            throw ProtocolFailure("The toolchain worker omitted reference-set attestations.", descriptor.WorkerImageId);
-
-        var attestations = new Dictionary<string, ReferenceSetAttestation>(StringComparer.Ordinal);
-        foreach (var attestation in descriptor.ReferenceSets)
-        {
-            if (string.IsNullOrWhiteSpace(attestation.Id) || !attestations.TryAdd(attestation.Id, attestation) || string.IsNullOrWhiteSpace(attestation.TargetFramework) || !IsSha256(attestation.ContentDigest) || attestation.Provenance is null || string.IsNullOrWhiteSpace(attestation.Provenance.Kind) || string.IsNullOrWhiteSpace(attestation.Provenance.ResolvedVersion))
-            {
-                throw ProtocolFailure("The toolchain worker reported an invalid reference-set attestation.", descriptor.WorkerImageId);
-            }
-        }
-
-        foreach (var pair in expected)
-        {
-            if (!attestations.TryGetValue(pair.Key, out var attestation) || !string.Equals(attestation.Digest, pair.Value, StringComparison.Ordinal))
-            {
-                throw ProtocolFailure($"The toolchain worker reference set '{pair.Key}' does not match the active release lock.", descriptor.WorkerImageId);
-            }
-        }
     }
 
     private void ValidateRequestedReferenceSet(WorkerDescriptor descriptor, string referenceSetId)
     {
-        if (settings.ExpectedReferenceSetDigests is not { Count: > 0 } expected)
-            return;
-        if (!expected.ContainsKey(referenceSetId) || descriptor.ReferenceSets?.Any(item => string.Equals(item.Id, referenceSetId, StringComparison.Ordinal) && string.Equals(item.Digest, expected[referenceSetId], StringComparison.Ordinal)) != true)
-        {
-            throw ProtocolFailure("The requested reference set is not attested for this toolchain worker.", descriptor.WorkerImageId);
-        }
-    }
-
-    private static bool IsSha256(string? value)
-    {
-        if (value is not { Length: 71 } || !value.StartsWith("sha256:", StringComparison.Ordinal))
-            return false;
-        foreach (var character in value.AsSpan(7))
-        {
-            if (character is not (>= '0' and <= '9' or >= 'a' and <= 'f'))
-                return false;
-        }
-        return true;
+        if (descriptor.ReferenceSets is { } installed && !installed.Any(item => string.Equals(item.Id, referenceSetId, StringComparison.Ordinal)))
+            throw ProtocolFailure("The requested reference set is not installed in this toolchain worker.", descriptor.WorkerImageId);
     }
 
     private void ValidateCapability(WorkerDescriptor descriptor, BuildRequest request)

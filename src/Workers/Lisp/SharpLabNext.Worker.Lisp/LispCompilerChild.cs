@@ -18,7 +18,7 @@ public static class LispCompilerChild
         if (!string.Equals(requestPath, SandboxRequestPath, StringComparison.Ordinal))
             throw new InvalidDataException("The Lisp compiler sandbox request path is invalid.");
         var manifest = LanguageWorkerCapabilityManifestSerializer.Load(Path.Combine(AppContext.BaseDirectory, "language-worker.json"));
-        var settings = LispWorkerSettings.FromConfiguration(builder.Configuration);
+        var settings = LispWorkerSettings.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
         var compiler = new LispCompiler(settings, manifest);
         var output = Console.OpenStandardOutput();
         try

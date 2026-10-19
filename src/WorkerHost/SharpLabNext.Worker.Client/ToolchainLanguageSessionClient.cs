@@ -157,12 +157,8 @@ public sealed class ToolchainLanguageSessionClient
 
     private void ValidateReferenceSet(WorkerDescriptor descriptor, string referenceSetId)
     {
-        if (_settings.ExpectedReferenceSetDigests is not { Count: > 0 } expected)
-            return;
-        if (!expected.TryGetValue(referenceSetId, out var digest) || descriptor.ReferenceSets?.Any(item => string.Equals(item.Id, referenceSetId, StringComparison.Ordinal) && string.Equals(item.Digest, digest, StringComparison.Ordinal)) != true)
-        {
-            throw ProtocolFailure("The requested reference set is not attested for this language worker.", descriptor.WorkerImageId);
-        }
+        if (descriptor.ReferenceSets is { } installed && !installed.Any(item => string.Equals(item.Id, referenceSetId, StringComparison.Ordinal)))
+            throw ProtocolFailure("The requested reference set is not installed in this language worker.", descriptor.WorkerImageId);
     }
 
     private static void ValidateSession(OpenLanguageSessionRequest request, LanguageSession session, string workerImageId)

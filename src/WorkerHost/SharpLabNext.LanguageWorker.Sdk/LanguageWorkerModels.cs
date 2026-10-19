@@ -58,9 +58,9 @@ public sealed record LanguageWorkerCapabilityManifest
 
 public sealed record LanguageWorkerLimits(int MaximumFiles, int MaximumSourceUtf8Bytes, int MaximumArtifactBytes, int MaximumConcurrentBuilds, int MaximumBuildMilliseconds, int MaximumLspMessageBytes);
 
-public sealed record LanguageWorkerHostMetadata(string WorkerImageId, string InstanceId, DateTimeOffset StartedAtUtc, IReadOnlyList<ReferenceSetAttestation>? ReferenceSets = null)
+public sealed record LanguageWorkerHostMetadata(string WorkerImageId, string InstanceId, DateTimeOffset StartedAtUtc, IReadOnlyList<ReferenceSetInfo>? ReferenceSets = null)
 {
-    public static LanguageWorkerHostMetadata Create(string workerId, string workerImageId, IReadOnlyList<ReferenceSetAttestation>? referenceSets = null)
+    public static LanguageWorkerHostMetadata Create(string workerId, string workerImageId, IReadOnlyList<ReferenceSetInfo>? referenceSets = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workerId);
         ArgumentException.ThrowIfNullOrWhiteSpace(workerImageId);

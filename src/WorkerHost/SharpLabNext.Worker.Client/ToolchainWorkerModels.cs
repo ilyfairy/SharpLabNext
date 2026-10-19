@@ -3,7 +3,7 @@ using SharpLabNext.Contracts;
 
 namespace SharpLabNext.Worker.Client;
 
-public sealed record ToolchainWorkerClientSettings(string WorkerId, string ExpectedReleaseId, string? ExpectedWorkerImageId = null, IReadOnlyDictionary<string, string>? ExpectedReferenceSetDigests = null);
+public sealed record ToolchainWorkerClientSettings(string WorkerId, string ExpectedReleaseId, string? ExpectedWorkerImageId = null);
 
 public sealed record ToolchainBuildResponse(string RequestId, OperationResult Result, WorkerArtifactEnvelope? DevelopmentArtifact);
 

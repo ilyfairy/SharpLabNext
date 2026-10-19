@@ -46,7 +46,7 @@ internal static class GSharpTestSettings
     {
         var settings = CreateSettings(root);
         var manifest = LoadManifest();
-        var referenceSets = new GSharpReferenceSetProvider(settings.ReferenceSets.Where(static item => item.Id == "net10-ref").ToArray(), requireAttestation: false);
+        var referenceSets = new GSharpReferenceSetProvider(settings.ReferenceSets.Where(static item => item.Id == "net10-ref").ToArray());
         compiler = new GSharpCompilerProcess(settings, manifest, NullLogger<GSharpCompilerProcess>.Instance);
         return new GSharpBuildService(referenceSets, compiler, settings, manifest);
     }
@@ -87,7 +87,6 @@ internal static class GSharpTestSettings
             ["ReferenceSets:net10-ref:Path"] = TestReferenceSets.Net10.Path,
             ["ReferenceSets:net10-ref:TargetFramework"] = "net10.0",
             ["ReferenceSets:net10-ref:FrameworkVersion"] = TestReferenceSets.Net10.Version,
-            ["ReferenceSets:net10-ref:Digest"] = TestReferenceSets.Net10.Digest
         };
 
     public static void DeleteRoot(string root)
@@ -113,7 +112,7 @@ internal static class GSharpTestSettings
 
     private static IReadOnlyList<GSharpReferenceSetDefinition> ReferenceSets() =>
     [
-        new("net10-ref", TestReferenceSets.Net10.Path, "net10.0", TestReferenceSets.Net10.Version, TestReferenceSets.Net10.Digest, null)
+        new("net10-ref", TestReferenceSets.Net10.Path, "net10.0", TestReferenceSets.Net10.Version)
     ];
 
     private static void EnsureToolsExist()

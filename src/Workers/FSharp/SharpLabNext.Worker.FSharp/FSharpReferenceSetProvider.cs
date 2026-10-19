@@ -13,8 +13,7 @@ public sealed record LoadedFSharpReferenceSet(
     string ResolvedPath,
     IReadOnlyList<string> ReferenceAssemblyPaths,
     string FSharpCoreAssemblyPath,
-    string FSharpCoreProductVersion,
-    ReferenceSetAttestation Attestation);
+    string FSharpCoreProductVersion);
 
 public sealed record FSharpReferenceSetHealth(bool IsHealthy, string Message, IReadOnlyList<string> LoadedReferenceSetIds);
 
@@ -31,16 +30,14 @@ public sealed class FSharpReferenceSetProvider : IDisposable
     private readonly IReadOnlyDictionary<string, FSharpReferenceSetDefinition> _definitions;
     private readonly ConcurrentDictionary<string, LoadedFSharpReferenceSet> _loaded = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _loadLock = new(1, 1);
-    private readonly bool _requireAttestation;
 
-    public FSharpReferenceSetProvider(IEnumerable<FSharpReferenceSetDefinition> definitions, bool requireAttestation = false)
+    public FSharpReferenceSetProvider(IEnumerable<FSharpReferenceSetDefinition> definitions)
     {
         ArgumentNullException.ThrowIfNull(definitions);
         _definitions = definitions.ToDictionary(static item => item.Id, StringComparer.Ordinal);
-        _requireAttestation = requireAttestation;
     }
 
-    public IReadOnlyList<ReferenceSetAttestation> Attestations => _loaded.Values.OrderBy(static item => item.Definition.Id, StringComparer.Ordinal).Select(static item => item.Attestation).ToArray();
+    public IReadOnlyList<ReferenceSetInfo> Installed => _definitions.Values.OrderBy(static item => item.Id, StringComparer.Ordinal).Select(static item => new ReferenceSetInfo(item.Id, item.TargetFramework, item.FrameworkVersion)).ToArray();
 
     public async Task<LoadedFSharpReferenceSet> GetAsync(string id, CancellationToken cancellationToken)
     {
@@ -54,7 +51,7 @@ public sealed class FSharpReferenceSetProvider : IDisposable
         {
             if (_loaded.TryGetValue(id, out cached))
                 return cached;
-            var loaded = Load(definition, _requireAttestation, cancellationToken);
+            var loaded = Load(definition, cancellationToken);
             _loaded[id] = loaded;
             return loaded;
         }
@@ -86,7 +83,7 @@ public sealed class FSharpReferenceSetProvider : IDisposable
 
     public void Dispose() => _loadLock.Dispose();
 
-    private static LoadedFSharpReferenceSet Load(FSharpReferenceSetDefinition definition, bool requireAttestation, CancellationToken cancellationToken)
+    private static LoadedFSharpReferenceSet Load(FSharpReferenceSetDefinition definition, CancellationToken cancellationToken)
     {
         var path = Path.GetFullPath(Environment.ExpandEnvironmentVariables(definition.Path));
         if (!Directory.Exists(path))
@@ -100,25 +97,8 @@ public sealed class FSharpReferenceSetProvider : IDisposable
         }
         ValidateReferenceAssembly(Path.Combine(path, "System.Runtime.dll"), definition.Id);
         var processRuntimeApiPath = typeof(SharpLab.Runtime.RuntimeServices).Assembly.Location;
-        var attestedRuntimeApiPath = Path.Combine(path, Path.GetFileName(processRuntimeApiPath));
-        if (requireAttestation && !File.Exists(attestedRuntimeApiPath))
-        {
-            throw new FSharpReferenceSetUnavailableException($"Reference set '{definition.Id}' is missing its attested SharpLab.Runtime assembly.");
-        }
-
-        ReferenceSetAttestation attestation;
-        try
-        {
-            attestation = ReferenceSetAttestationReader.LoadAndVerify(path, definition.Id, definition.TargetFramework, definition.FrameworkVersion, definition.Digest, requireAttestation, definition.AttestationPath);
-        }
-        catch (InvalidDataException exception)
-        {
-            throw new FSharpReferenceSetUnavailableException($"Reference set '{definition.Id}' attestation validation failed.", exception);
-        }
-        var effectiveDefinition = definition with { TargetFramework = attestation.TargetFramework, FrameworkVersion = attestation.Provenance.ResolvedVersion };
-
-        var runtimeApiPath = File.Exists(attestedRuntimeApiPath)
-            ? attestedRuntimeApiPath : processRuntimeApiPath;
+        var installedRuntimeApiPath = Path.Combine(path, Path.GetFileName(processRuntimeApiPath));
+        var runtimeApiPath = File.Exists(installedRuntimeApiPath) ? installedRuntimeApiPath : processRuntimeApiPath;
         var references = Directory.EnumerateFiles(path, "*.dll", SearchOption.TopDirectoryOnly).Append(runtimeApiPath).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToArray();
         foreach (var reference in references)
         {
@@ -134,7 +114,7 @@ public sealed class FSharpReferenceSetProvider : IDisposable
         if (!productVersion.StartsWith(FSharpCompilerFacade.FSharpCorePackageVersion, StringComparison.Ordinal))
             throw new FSharpReferenceSetUnavailableException("The loaded FSharp.Core package identity is not the pinned version.");
 
-        return new LoadedFSharpReferenceSet(effectiveDefinition, path, references, fsharpCore, productVersion, attestation);
+        return new LoadedFSharpReferenceSet(definition, path, references, fsharpCore, productVersion);
     }
 
     private static void ValidateReferenceAssembly(string assemblyPath, string referenceSetId)

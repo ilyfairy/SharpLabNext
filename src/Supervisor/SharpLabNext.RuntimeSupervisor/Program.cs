@@ -27,12 +27,10 @@ builder.AddSharpLabNextObservability(descriptor.Id, descriptor.ReleaseId);
 builder.Services.AddSingleton(descriptor);
 var runtimeProfileOverlay = new RuntimeSupervisorProfileOverlayOptions();
 builder.Configuration.GetSection(RuntimeSupervisorProfileOverlayOptions.SectionName).Bind(runtimeProfileOverlay);
-var runtimePromotionPreflight = RuntimePromotionPreflightOptions.Load(builder.Configuration);
 builder.Services.AddOptions<RuntimeSupervisorOptions>().Bind(builder.Configuration.GetSection(RuntimeSupervisorOptions.SectionName)).PostConfigure(options =>
     {
         options.LoadProfilesFromDirectory();
         runtimeProfileOverlay.ApplyTo(options);
-        runtimePromotionPreflight.ApplyTo(options);
     })
 .ValidateOnStart();
 builder.Services.AddSingleton<IValidateOptions<RuntimeSupervisorOptions>, RuntimeSupervisorOptionsValidator>();
@@ -43,8 +41,6 @@ builder.Services.AddSingleton<BoundedOperationScheduler>();
 builder.Services.AddSingleton<RuntimeSandboxPolicy>();
 builder.Services.AddSingleton<IDockerEngineClient, DockerEngineClient>();
 builder.Services.AddSingleton<RuntimeSessionRegistry>();
-builder.Services.AddSingleton<RuntimeCapabilityPreflightCoordinator>();
-builder.Services.AddSingleton<RuntimePerformancePreflightCoordinator>();
 builder.Services.AddSingleton<CompilerSandboxExecutor>();
 builder.Services.AddHttpClient<IArtifactStoreClient, ArtifactStoreClient>((services, client) =>
 {
@@ -148,28 +144,6 @@ app.MapPost("/internal/v1/jobs/jit", (JitRequest request, HttpContext context, O
 
     return Results.Accepted($"/internal/v1/operations/{operation.Handle.OperationId}", operation.Handle);
 });
-
-app.MapPost("/internal/v1/performance/samples", async (RuntimePerformanceSampleRequest request, RuntimePerformancePreflightCoordinator coordinator, CancellationToken cancellationToken) =>
-{
-    try
-    {
-        var sample = await coordinator.MeasureAsync(request, cancellationToken).ConfigureAwait(false);
-        return Results.Ok(sample);
-    }
-    catch (RuntimePerformancePreflightException exception)
-    {
-        return Results.Json(
-            new { Error = exception.Code, Message = exception.PublicMessage },
-            ContractJson.CreateSerializerOptions(),
-            statusCode: exception.StatusCode);
-    }
-    catch (ArgumentException exception)
-    {
-        return Results.BadRequest(new { Error = "invalid-performance-request", Message = exception.Message });
-    }
-});
-
-app.MapPost("/internal/v1/capabilities/preflight", RuntimeCapabilityPreflightEndpoint.HandleAsync);
 
 app.MapPost("/internal/v1/sessions/{sessionId}/release", async (string sessionId, RuntimeSessionRegistry sessions, CancellationToken cancellationToken) =>
 {

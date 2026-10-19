@@ -13,8 +13,8 @@ public static class PeachPieCompilerChild
     public static async Task RunAsync(WebApplicationBuilder builder)
     {
         var manifest = LanguageWorkerCapabilityManifestSerializer.Load(Path.Combine(AppContext.BaseDirectory, "language-worker.json"));
-        var settings = PeachPieWorkerSettings.FromConfiguration(builder.Configuration);
-        var referenceSets = new PeachPieReferenceSetProvider(settings.ReferenceSets, builder.Environment.IsProduction() || builder.Configuration.GetValue("ReferenceSetAttestation:Required", false));
+        var settings = PeachPieWorkerSettings.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
+        var referenceSets = new PeachPieReferenceSetProvider(settings.ReferenceSets);
         var compiler = new PeachPieCompiler(referenceSets, settings, manifest);
         var output = Console.OpenStandardOutput();
         try

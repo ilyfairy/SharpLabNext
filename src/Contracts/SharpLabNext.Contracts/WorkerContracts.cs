@@ -19,20 +19,10 @@ public sealed record WorkerDescriptor(
     IReadOnlyList<string> ProfileIds,
     DateTimeOffset StartedAtUtc,
     IReadOnlyDictionary<string, string>? Identity = null,
-    IReadOnlyList<ReferenceSetAttestation>? ReferenceSets = null);
+    IReadOnlyList<ReferenceSetInfo>? ReferenceSets = null);
 
-public sealed record ReferenceSetAttestation(string Id, string TargetFramework, string Digest, string ContentDigest, ReferenceSetProvenance Provenance);
-
-public sealed record ReferenceSetProvenance(
-    string Kind,
-    string ResolvedVersion,
-    string? Package = null,
-    string? SourceUri = null,
-    string? Commit = null,
-    string? SourceArchiveDigest = null,
-    IReadOnlyList<ReferenceSetProvenanceSource>? Sources = null);
-
-public sealed record ReferenceSetProvenanceSource(string Role, string Selection, string Package, string ResolvedVersion, string SourceUri, string SourceArchiveDigest, string PackageContentHash);
+/// <summary>A reference set a worker has installed; Version is the reference package version.</summary>
+public sealed record ReferenceSetInfo(string Id, string TargetFramework, string Version);
 
 public sealed record WorkerCapabilityDescriptor(string Id, int ContractVersion, bool Available, IReadOnlyList<string> ProfileIds, string? UnavailableReason = null);
 

@@ -1,6 +1,7 @@
 using System.Globalization;
 using SharpLabNext.ArtifactWorker.Sdk;
 using SharpLabNext.Worker.IL.Compiler;
+using SharpLabNext.WorkerHost;
 
 namespace SharpLabNext.Worker.Artifacts.ILAssembler;
 
@@ -20,7 +21,7 @@ public sealed record IlAssemblerWorkerSettings(
     TimeSpan ArtifactTimeToLive,
     IReadOnlyDictionary<string, IlAssemblerReferenceSet> ReferenceSets)
 {
-    public static IlAssemblerWorkerSettings FromConfiguration(IConfiguration configuration, ArtifactWorkerCapabilityManifest manifest)
+    public static IlAssemblerWorkerSettings FromConfiguration(IConfiguration configuration, ArtifactWorkerCapabilityManifest manifest, string contentRoot)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(manifest);
@@ -50,7 +51,8 @@ public sealed record IlAssemblerWorkerSettings(
         if (manifest.Limits.MaximumOutputArtifactBytes > IlCompilerProtocol.MaxPeBytes)
             throw new InvalidOperationException("The artifact output limit exceeds the child-process protocol limit.");
 
-        var referenceSets = configuration.GetSection("ReferenceSets").GetChildren().Select(item => new IlAssemblerReferenceSet(item.Key, Required(item["TargetFramework"], $"ReferenceSets:{item.Key}:TargetFramework"), Required(item["FrameworkName"], $"ReferenceSets:{item.Key}:FrameworkName"), Required(item["FrameworkVersion"], $"ReferenceSets:{item.Key}:FrameworkVersion"), Required(item["RuntimeFamily"], $"ReferenceSets:{item.Key}:RuntimeFamily"), Required(item["Architecture"], $"ReferenceSets:{item.Key}:Architecture"))).ToDictionary(static item => item.Id, StringComparer.Ordinal);
+        // CIL artifacts target CoreCLR reference sets only; the descriptor supplies the framework version.
+        var referenceSets = ReferenceSetDirectory.Load(configuration, contentRoot).Where(static set => File.Exists(Path.Combine(set.Path, "System.Runtime.dll"))).Select(static set => new IlAssemblerReferenceSet(set.Id, set.TargetFramework, "Microsoft.NETCore.App", set.Version, "coreclr", "anycpu")).ToDictionary(static item => item.Id, StringComparer.Ordinal);
         if (referenceSets.Count == 0)
             throw new InvalidOperationException("At least one IL assembler reference set must be configured.");
 

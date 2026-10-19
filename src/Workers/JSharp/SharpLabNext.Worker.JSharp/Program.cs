@@ -13,7 +13,7 @@ var identity = new ServiceIdentity(manifest.WorkerId, ServiceKind.ToolchainWorke
 builder.AddSharpLabNextObservability(identity.Id, identity.ReleaseId);
 builder.Services.AddSingleton(settings);
 builder.Services.AddSingleton<JSharpCompilerProcess>();
-builder.Services.AddSharpLabNextLanguageWorker<JSharpBuildService>(identity, manifest, LanguageWorkerHostMetadata.Create(identity.Id, settings.Identity.WorkerImageId, [settings.ReferenceSet.CreateAttestation()]));
+builder.Services.AddSharpLabNextLanguageWorker<JSharpBuildService>(identity, manifest, LanguageWorkerHostMetadata.Create(identity.Id, settings.Identity.WorkerImageId, [JSharpToolchain.ReferenceSet]));
 
 var app = builder.Build();
 app.MapSharpLabNextLanguageWorker(mapLanguageSessions: false);

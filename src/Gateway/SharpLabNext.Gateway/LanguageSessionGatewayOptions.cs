@@ -59,7 +59,7 @@ public sealed class LanguageSessionGatewayOptions
     }
 }
 
-public sealed record LanguageWorkerEndpoint(string WorkerId, Uri BaseAddress, string ExpectedReleaseId, string? ExpectedWorkerImageId, string? ServiceToken, IReadOnlyDictionary<string, string>? ExpectedReferenceSetDigests = null);
+public sealed record LanguageWorkerEndpoint(string WorkerId, Uri BaseAddress, string ExpectedReleaseId, string? ExpectedWorkerImageId, string? ServiceToken);
 
 public sealed class LanguageWorkerEndpointRegistry
 {
@@ -94,31 +94,6 @@ public sealed class LanguageWorkerEndpointRegistry
             endpoints.Add(new LanguageWorkerEndpoint(workerId, ParseBaseAddress(child["BaseAddress"], $"Services:LanguageWorkers:{workerId}:BaseAddress"), releaseId, NullIfWhiteSpace(child["ExpectedWorkerImageId"]), ReadServiceToken(child, workerId) ?? defaultServiceToken));
         }
         return new LanguageWorkerEndpointRegistry(endpoints);
-    }
-
-    public static LanguageWorkerEndpointRegistry FromConfiguration(IConfiguration configuration, string releaseId, IEnumerable<ToolchainManifest> catalogToolchains, IReadOnlyDictionary<string, string> expectedReferenceSetDigests, string? defaultServiceToken = null)
-    {
-        ArgumentNullException.ThrowIfNull(configuration);
-        ArgumentException.ThrowIfNullOrWhiteSpace(releaseId);
-        ArgumentNullException.ThrowIfNull(catalogToolchains);
-        ArgumentNullException.ThrowIfNull(expectedReferenceSetDigests);
-
-        var toolchains = catalogToolchains.ToArray();
-        var allowedWorkerIds = toolchains.Select(static item => item.WorkerId).ToHashSet(StringComparer.Ordinal);
-        var endpoints = new Dictionary<string, LanguageWorkerEndpoint>(StringComparer.Ordinal);
-        foreach (var child in configuration.GetSection("Services:LanguageWorkers").GetChildren())
-        {
-            var workerId = child.Key;
-            if (!allowedWorkerIds.Contains(workerId))
-            {
-                throw new InvalidOperationException($"Services:LanguageWorkers:{workerId} does not match a workerId in the active catalog.");
-            }
-
-            var baseAddress = ParseBaseAddress(child["BaseAddress"], $"Services:LanguageWorkers:{workerId}:BaseAddress");
-            var expectedReferences = toolchains.Where(toolchain => string.Equals(toolchain.WorkerId, workerId, StringComparison.Ordinal)).SelectMany(static toolchain => toolchain.AllowedReferenceSetIds).Distinct(StringComparer.Ordinal).ToDictionary(static id => id, id => expectedReferenceSetDigests.TryGetValue(id, out var digest) ? digest : throw new InvalidOperationException($"Catalog reference set '{id}' has no release-lock identity."), StringComparer.Ordinal);
-            endpoints[workerId] = new LanguageWorkerEndpoint(workerId, baseAddress, releaseId, NullIfWhiteSpace(child["ExpectedWorkerImageId"]), ReadServiceToken(child, workerId) ?? defaultServiceToken, expectedReferences);
-        }
-        return new LanguageWorkerEndpointRegistry(endpoints.Values);
     }
 
     private static Uri ParseBaseAddress(string? value, string configurationKey)

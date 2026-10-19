@@ -21,7 +21,7 @@ public static class RoslynWorkerHost
         ArgumentNullException.ThrowIfNull(builder);
 
         var internalServiceAuthentication = InternalServiceAuthenticationOptions.FromConfiguration(builder.Configuration, builder.Environment);
-        var settings = RoslynWorkerSettings.FromConfiguration(builder.Configuration);
+        var settings = RoslynWorkerSettings.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
         if (!settings.BuildProcess.Enabled && !builder.Environment.IsDevelopment())
         {
             throw new InvalidOperationException("RoslynWorker:BuildProcess:Enabled can only be false in Development.");
@@ -44,7 +44,7 @@ public static class RoslynWorkerHost
             client.Timeout = Timeout.InfiniteTimeSpan;
             internalServiceAuthentication.ConfigureClient(client);
         });
-        builder.Services.AddSingleton(new ReferenceSetProvider(settings.ReferenceSets, builder.Environment.IsProduction() || builder.Configuration.GetValue("ReferenceSetAttestation:Required", false)));
+        builder.Services.AddSingleton(new ReferenceSetProvider(settings.ReferenceSets));
         builder.Services.AddSingleton(WorkerProcessIdentity.Create(settings.Identity.ToolchainId));
         builder.Services.AddSingleton<CSharpBuildService>();
         builder.Services.AddSingleton<VisualBasicBuildService>();

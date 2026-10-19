@@ -34,9 +34,7 @@
     <Project Path="src/Supervisor/SharpLabNext.RuntimeSupervisor/SharpLabNext.RuntimeSupervisor.csproj" />
   </Folder>
   <Folder Name="/src/Tools/">
-    <Project Path="src/Tools/SharpLabNext.BundleBuilder/SharpLabNext.BundleBuilder.csproj" />
     <Project Path="src/Tools/SharpLabNext.CompatibilityCli/SharpLabNext.CompatibilityCli.csproj" />
-    <Project Path="src/Tools/SharpLabNext.ProfileUpdater/SharpLabNext.ProfileUpdater.csproj" />
   </Folder>
   <Folder Name="/src/Infrastructure/">
     <Project Path="src/Infrastructure/SharpLabNext.Observability/SharpLabNext.Observability.csproj" />

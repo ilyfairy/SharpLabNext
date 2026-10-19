@@ -179,7 +179,7 @@ public sealed class LanguageSessionGatewayService(LanguageSessionGatewayOptions 
         var httpClient = httpClientFactory.CreateClient();
         httpClient.BaseAddress = endpoint.BaseAddress;
         httpClient.Timeout = Timeout.InfiniteTimeSpan;
-        return new ToolchainLanguageSessionClient(httpClient, new ToolchainWorkerClientSettings(endpoint.WorkerId, endpoint.ExpectedReleaseId, endpoint.ExpectedWorkerImageId, endpoint.ExpectedReferenceSetDigests), endpoint.ServiceToken);
+        return new ToolchainLanguageSessionClient(httpClient, new ToolchainWorkerClientSettings(endpoint.WorkerId, endpoint.ExpectedReleaseId, endpoint.ExpectedWorkerImageId), endpoint.ServiceToken);
     }
 
     private void ValidateRequest(OpenLanguageSessionRequest request)

@@ -21,7 +21,7 @@ public static class PeachPieToolchain
     public const string MonoUnixNativeSha256 = "ce99f51103806110793e8ac8f24a9218589ad59d7cfdcf41a999bf6835f406b5";
 }
 
-public sealed record PeachPieReferenceSetDefinition(string Id, string Path, string TargetFramework, string FrameworkVersion, string? Digest = null, string? AttestationPath = null);
+public sealed record PeachPieReferenceSetDefinition(string Id, string Path, string TargetFramework, string FrameworkVersion);
 
 public sealed record PeachPieWorkerIdentity(string ReleaseId, string CompilerVersion, string CompilerCommit, string WorkerImageId)
 {
@@ -37,7 +37,7 @@ public sealed record PeachPieWorkerSettings(
     string MonoUnixNativeLibraryPath,
     IReadOnlyList<PeachPieReferenceSetDefinition> ReferenceSets)
 {
-    public static PeachPieWorkerSettings FromConfiguration(IConfiguration configuration)
+    public static PeachPieWorkerSettings FromConfiguration(IConfiguration configuration, string contentRoot)
     {
         var worker = configuration.GetSection("PeachPie");
         var compilerVersion = Pinned(worker["CompilerVersion"], PeachPieToolchain.CompilerVersion, "PeachPie:CompilerVersion");
@@ -54,7 +54,7 @@ public sealed record PeachPieWorkerSettings(
             PositiveInt(process["MemoryPollIntervalMilliseconds"], processDefaults.MemoryPollIntervalMilliseconds, "BuildProcess:MemoryPollIntervalMilliseconds"));
         buildProcess.Validate();
 
-        var referenceSets = configuration.GetSection("ReferenceSets").GetChildren().Select(section => new PeachPieReferenceSetDefinition(section.Key, Required(section["Path"], $"ReferenceSets:{section.Key}:Path"), Required(section["TargetFramework"], $"ReferenceSets:{section.Key}:TargetFramework"), Required(section["FrameworkVersion"], $"ReferenceSets:{section.Key}:FrameworkVersion"), section["Digest"], section["AttestationPath"])).OrderBy(static definition => definition.Id, StringComparer.Ordinal).ToArray();
+        var referenceSets = ReferenceSetDirectory.Load(configuration, contentRoot).Select(static set => new PeachPieReferenceSetDefinition(set.Id, set.Path, set.TargetFramework, set.Version)).ToArray();
         if (referenceSets.Length == 0)
             throw new InvalidOperationException("At least one PeachPie reference set must be configured.");
 

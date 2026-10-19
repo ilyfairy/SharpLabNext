@@ -34,10 +34,11 @@ public sealed class JsilWorkerContractTests
                 ["Jsil:CompilerPath"] = Path.Combine(Path.GetTempPath(), "JSILc.AnyCPU.exe"),
                 ["ArtifactStore:BaseUrl"] = "http://artifact-store/",
                 ["ReferenceSets:net10-ref:TargetFramework"] = "net10.0",
+                ["ReferenceSets:net10-ref:FrameworkVersion"] = "10.0.0",
                 ["ReferenceSets:net10-ref:Path"] = Path.GetTempPath()
             })
 .Build();
-        var settings = JsilWorkerSettings.FromConfiguration(configuration, manifest);
+        var settings = JsilWorkerSettings.FromConfiguration(configuration, manifest, AppContext.BaseDirectory);
 
         Assert.Equal("net10-ref", settings.GetReferenceSet("net10-ref", "net10.0").Id);
         Assert.Throws<ArtifactWorkerIncompatibleArtifactException>(() => settings.GetReferenceSet("net10-ref", "net11.0"));

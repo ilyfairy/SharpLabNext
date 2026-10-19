@@ -161,8 +161,8 @@ public static class FSharpBuildChild
 
     public static async Task RunAsync(WebApplicationBuilder builder)
     {
-        var settings = FSharpWorkerSettings.FromConfiguration(builder.Configuration);
-        using var referenceSets = new FSharpReferenceSetProvider(settings.ReferenceSets, builder.Environment.IsProduction() || builder.Configuration.GetValue("ReferenceSetAttestation:Required", false));
+        var settings = FSharpWorkerSettings.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
+        using var referenceSets = new FSharpReferenceSetProvider(settings.ReferenceSets);
         var buildService = new FSharpBuildService(referenceSets, new FSharpCompilerFacade(), settings);
         var output = Console.OpenStandardOutput();
         try

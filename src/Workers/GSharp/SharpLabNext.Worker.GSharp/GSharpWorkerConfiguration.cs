@@ -22,7 +22,7 @@ public sealed record GSharpToolchainProfile(string ToolchainId, string CompilerV
 
 public sealed record GSharpProcessLimits(int MaximumProcessOutputBytes, long MaximumProcessWorkingSetBytes, TimeSpan SessionTtl);
 
-public sealed record GSharpReferenceSetDefinition(string Id, string RootPath, string TargetFramework, string FrameworkVersion, string? Digest, string? AttestationPath);
+public sealed record GSharpReferenceSetDefinition(string Id, string RootPath, string TargetFramework, string FrameworkVersion);
 
 public sealed record GSharpWorkerSettings(
     GSharpWorkerIdentity Identity,
@@ -32,7 +32,7 @@ public sealed record GSharpWorkerSettings(
     IReadOnlyDictionary<string, GSharpToolchainProfile> Toolchains,
     IReadOnlyList<GSharpReferenceSetDefinition> ReferenceSets)
 {
-    public static GSharpWorkerSettings FromConfiguration(IConfiguration configuration)
+    public static GSharpWorkerSettings FromConfiguration(IConfiguration configuration, string contentRoot)
     {
         var section = configuration.GetSection("GSharp");
         var toolchains = section.GetSection("Toolchains").GetChildren().Select(static item => new GSharpToolchainProfile(
@@ -44,7 +44,7 @@ public sealed record GSharpWorkerSettings(
         if (toolchains.Count == 0)
             throw new InvalidOperationException("At least one G# toolchain profile must be configured.");
 
-        var referenceSets = configuration.GetSection("ReferenceSets").GetChildren().Select(static item => new GSharpReferenceSetDefinition(item.Key, Required(item["Path"], $"ReferenceSets:{item.Key}:Path"), Required(item["TargetFramework"], $"ReferenceSets:{item.Key}:TargetFramework"), Required(item["FrameworkVersion"], $"ReferenceSets:{item.Key}:FrameworkVersion"), item["Digest"], item["AttestationPath"])).OrderBy(static item => item.Id, StringComparer.Ordinal).ToArray();
+        var referenceSets = ReferenceSetDirectory.Load(configuration, contentRoot).Select(static set => new GSharpReferenceSetDefinition(set.Id, set.Path, set.TargetFramework, set.Version)).ToArray();
         if (referenceSets.Length == 0)
             throw new InvalidOperationException("At least one G# reference set must be configured.");
 
@@ -107,13 +107,13 @@ internal static partial class GSharpCompilerIdentity
     private static partial Regex SemanticVersionPattern();
 }
 
-public sealed record LoadedGSharpReferenceSet(GSharpReferenceSetDefinition Definition, IReadOnlyList<string> ReferenceAssemblyPaths, ReferenceSetAttestation Attestation);
+public sealed record LoadedGSharpReferenceSet(GSharpReferenceSetDefinition Definition, IReadOnlyList<string> ReferenceAssemblyPaths);
 
 public sealed class GSharpReferenceSetProvider
 {
     private readonly IReadOnlyDictionary<string, LoadedGSharpReferenceSet> _referenceSets;
 
-    public GSharpReferenceSetProvider(IReadOnlyList<GSharpReferenceSetDefinition> definitions, bool requireAttestation)
+    public GSharpReferenceSetProvider(IReadOnlyList<GSharpReferenceSetDefinition> definitions)
     {
         var referenceSets = new Dictionary<string, LoadedGSharpReferenceSet>(StringComparer.Ordinal);
         foreach (var definition in definitions)
@@ -124,10 +124,9 @@ public sealed class GSharpReferenceSetProvider
             var references = Directory.EnumerateFiles(root, "*.dll", SearchOption.TopDirectoryOnly).OrderBy(static path => Path.GetFileName(path), StringComparer.Ordinal).ToArray();
             if (references.Length == 0)
                 throw new InvalidDataException($"G# reference set '{definition.Id}' contains no assemblies.");
-            var attestation = ReferenceSetAttestationReader.LoadAndVerify(root, definition.Id, definition.TargetFramework, definition.FrameworkVersion, definition.Digest, requireAttestation, definition.AttestationPath);
             if (!referenceSets.TryAdd(
                     definition.Id,
-                    new LoadedGSharpReferenceSet(definition with { RootPath = root }, references, attestation)))
+                    new LoadedGSharpReferenceSet(definition with { RootPath = root }, references)))
             {
                 throw new InvalidDataException($"Duplicate G# reference set '{definition.Id}'.");
             }
@@ -135,8 +134,7 @@ public sealed class GSharpReferenceSetProvider
         _referenceSets = referenceSets;
     }
 
-    public IReadOnlyList<ReferenceSetAttestation> Attestations =>
-        _referenceSets.Values.Select(static item => item.Attestation).ToArray();
+    public IReadOnlyList<ReferenceSetInfo> Installed => _referenceSets.Values.Select(static item => new ReferenceSetInfo(item.Definition.Id, item.Definition.TargetFramework, item.Definition.FrameworkVersion)).OrderBy(static item => item.Id, StringComparer.Ordinal).ToArray();
 
     public LoadedGSharpReferenceSet Get(string id) =>
         _referenceSets.TryGetValue(id, out var referenceSet)

@@ -16,8 +16,6 @@ public sealed class CppCliWorkerConfigurationTests
             Assert.Null(settings.Identity.CompilerCommit);
             Assert.Equal(Path.Combine(root, "cl"), settings.CompilerPath);
             Assert.Equal(100, settings.ProcessLimits.MaximumDiagnostics);
-            Assert.Equal($"sha256:{new string('b', 64)}", settings.ReferenceSet.Digest);
-            Assert.Equal($"sha256:{new string('c', 64)}", settings.ReferenceSet.ContentDigest);
         }
         finally
         {
@@ -60,9 +58,6 @@ public sealed class CppCliWorkerConfigurationTests
                 ["CppCli:ReleaseId"] = "test-release",
                 ["CppCli:CompilerVersion"] = CppCliTestSettings.CompilerVersion,
                 ["CppCli:WorkerImageId"] = $"sha256:{new string('a', 64)}",
-                ["CppCli:ReferenceSetDigest"] = $"sha256:{new string('b', 64)}",
-                ["CppCli:ReferenceSetContentDigest"] = $"sha256:{new string('c', 64)}",
-                ["CppCli:ReferenceSetSourceUri"] = $"docker://codex/msvc-wine@sha256:{new string('d', 64)}",
                 ["CppCli:CompilerPath"] = Path.Combine(root, "cl"),
                 ["CppCli:WorkRoot"] = Path.Combine(root, "work")
             }).Build();

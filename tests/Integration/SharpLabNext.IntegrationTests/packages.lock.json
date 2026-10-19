@@ -601,6 +601,9 @@
           "SharpLabNext.Contracts": "[0.1.0, )"
         }
       },
+      "sharplabnext.testing": {
+        "type": "Project"
+      },
       "sharplabnext.winerunner": {
         "type": "Project",
         "dependencies": {

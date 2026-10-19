@@ -29,10 +29,6 @@ public sealed class JSharpWorkerConfigurationTests
             Assert.Equal(JSharpTestSettings.CreateSettings(root).CompilerPath, settings.CompilerPath);
             Assert.Equal(100, settings.ProcessLimits.MaximumDiagnostics);
             Assert.Equal(25, settings.ProcessLimits.MemoryPollIntervalMilliseconds);
-            Assert.Equal($"sha256:{new string('b', 64)}", settings.ReferenceSet.Digest);
-            var attestation = settings.ReferenceSet.CreateAttestation();
-            Assert.Equal("operator-image", attestation.Provenance.Kind);
-            Assert.Equal(settings.ReferenceSet.Digest, attestation.Provenance.SourceArchiveDigest);
         }
         finally
         {
@@ -107,9 +103,6 @@ public sealed class JSharpWorkerConfigurationTests
             ["JSharp:ReleaseId"] = "test-release",
             ["JSharp:CompilerVersion"] = JSharpTestSettings.CompilerVersion,
             ["JSharp:WorkerImageId"] = $"sha256:{new string('a', 64)}",
-            ["JSharp:ReferenceSetDigest"] = $"sha256:{new string('b', 64)}",
-            ["JSharp:ReferenceSetContentDigest"] = $"sha256:{new string('c', 64)}",
-            ["JSharp:ReferenceSetSourceUri"] = "operator://test/jsharp20-ref",
             ["JSharp:CompilerHostPath"] = settings.CompilerHostPath,
             ["JSharp:CompilerPath"] = settings.CompilerPath,
             ["JSharp:WorkRoot"] = Path.Combine(root, "configured-work")

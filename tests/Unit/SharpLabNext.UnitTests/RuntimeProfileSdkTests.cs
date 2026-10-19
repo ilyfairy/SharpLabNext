@@ -230,7 +230,7 @@ public sealed class RuntimeProfileSdkTests
     [Fact]
     public void LegacyHelperContractRejectsPrefixBypassesAndRuntimeVersionDrift()
     {
-        var profile = JsonSerializer.Deserialize<RuntimeProfileDefinition>(File.ReadAllText(Path.Combine(FindProfilesDirectory(), "candidates", "dotnet-7-linux-x64.json")), WebJsonOptions);
+        var profile = JsonSerializer.Deserialize<RuntimeProfileDefinition>(File.ReadAllText(Path.Combine(FindProfilesDirectory(), "dotnet-7-linux-x64.json")), WebJsonOptions);
         Assert.NotNull(profile?.Operations?.Run);
         profile.Operations.Run.Command.Argv.Insert(0, "/opt/untrusted/Other.dll");
 
@@ -792,7 +792,7 @@ public sealed class RuntimeProfileSdkTests
     [Fact]
     public void GeneratedRuntimeMatrixProfilesCloseCompatibilityContracts()
     {
-        var candidatesDirectory = Path.Combine(FindProfilesDirectory(), "candidates");
+        var candidatesDirectory = FindProfilesDirectory();
         var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
         RuntimeProfileDefinition Load(string fileName) =>
@@ -832,8 +832,6 @@ public sealed class RuntimeProfileSdkTests
                      ("dotnet-core-3.0-linux-x64.json", "3.0.1", "3.0.3"),
                      ("dotnet-core-3.1-linux-x64.json", "3.1.0", "3.1.32"),
                      ("dotnet-5-linux-x64.json", "5.0.0", "5.0.17"),
-                     ("wine-dotnet-core-3.0-linux-x64.json", "3.0.1", "3.0.3"),
-                     ("wine-dotnet-core-3.1-linux-x64.json", "3.1.0", "3.1.32"),
                      ("wine-dotnet-5-linux-x64.json", "5.0.0", "5.0.17")
                  })
         {
@@ -861,7 +859,8 @@ public sealed class RuntimeProfileSdkTests
         Assert.Equal(["dotnet-framework-managed-pe-v1", "dotnet-framework-mixed-pe-v1"], netFx48.AcceptedArtifactFormats);
         Assert.Equal(["runtime.netfx48-wine"], netFx48.ProvidedRuntimeFeatureTags);
 
-        foreach (var path in Directory.EnumerateFiles(candidatesDirectory, "*.json"))
+        // J# keeps its own wine policy (wine-jsharp20); every other profile uses the shared family policy.
+        foreach (var path in Directory.EnumerateFiles(candidatesDirectory, "*.json").Where(static path => !Path.GetFileName(path).StartsWith("wine-jsharp", StringComparison.Ordinal)))
         {
             var profile = JsonSerializer.Deserialize<RuntimeProfileDefinition>(File.ReadAllText(path), jsonOptions) ?? throw new InvalidDataException($"Candidate profile '{path}' is invalid.");
             var expectedWinePolicy = StringComparer.Ordinal.Equals(profile.Family, "netfx-clr-wine");
@@ -890,7 +889,7 @@ public sealed class RuntimeProfileSdkTests
     [Fact]
     public void GeneratedLinuxCoreClrProfilesUseVersionClosedHelperCommands()
     {
-        var candidatesDirectory = Path.Combine(FindProfilesDirectory(), "candidates");
+        var candidatesDirectory = FindProfilesDirectory();
         var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         var profilePaths = Directory.EnumerateFiles(candidatesDirectory, "*.json").Where(static path => Path.GetFileName(path).StartsWith("dotnet-", StringComparison.Ordinal) && !Path.GetFileName(path).StartsWith("wine-", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
 
@@ -1259,7 +1258,7 @@ public sealed class RuntimeProfileSdkTests
 
     private static RuntimeProfileDefinition LoadCandidateProfileForValidation(string fileName)
     {
-        var path = Path.Combine(FindProfilesDirectory(), "candidates", fileName);
+        var path = Path.Combine(FindProfilesDirectory(), fileName);
         return JsonSerializer.Deserialize<RuntimeProfileDefinition>(File.ReadAllText(path), WebJsonOptions) ?? throw new InvalidDataException($"Candidate profile '{fileName}' is invalid.");
     }
 

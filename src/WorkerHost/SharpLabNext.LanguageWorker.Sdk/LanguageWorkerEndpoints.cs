@@ -32,7 +32,7 @@ public static class LanguageWorkerEndpointExtensions
         LanguageWorkerCapabilityManifestSerializer.Validate(capabilityManifest, descriptor);
         ArgumentException.ThrowIfNullOrWhiteSpace(hostMetadata.WorkerImageId);
         ArgumentException.ThrowIfNullOrWhiteSpace(hostMetadata.InstanceId);
-        ValidateReferenceSetAttestations(capabilityManifest, hostMetadata.ReferenceSets);
+        ValidateReferenceSets(capabilityManifest, hostMetadata.ReferenceSets);
         services.AddSharpLabNextWorker(descriptor);
         services.AddSingleton(capabilityManifest);
         services.AddSingleton(hostMetadata);
@@ -73,22 +73,13 @@ public static class LanguageWorkerEndpointExtensions
         return new WorkerDescriptor(identity, hostMetadata.InstanceId, WorkerKind.Toolchain, hostMetadata.WorkerImageId, identity.Protocol, [identity.Protocol], manifest.Capabilities.Select(capability => new WorkerCapabilityDescriptor(capability, 1, Available: true, profiles)).ToArray(), profiles, hostMetadata.StartedAtUtc, ReferenceSets: hostMetadata.ReferenceSets);
     }
 
-    private static void ValidateReferenceSetAttestations(LanguageWorkerCapabilityManifest manifest, IReadOnlyList<ReferenceSetAttestation>? attestations)
+    private static void ValidateReferenceSets(LanguageWorkerCapabilityManifest manifest, IReadOnlyList<ReferenceSetInfo>? referenceSets)
     {
-        if (attestations is null)
+        if (referenceSets is null)
             return;
-        var byId = new Dictionary<string, ReferenceSetAttestation>(StringComparer.Ordinal);
-        foreach (var attestation in attestations)
-        {
-            if (string.IsNullOrWhiteSpace(attestation.Id) || !byId.TryAdd(attestation.Id, attestation) || string.IsNullOrWhiteSpace(attestation.TargetFramework) || string.IsNullOrWhiteSpace(attestation.Digest) || string.IsNullOrWhiteSpace(attestation.ContentDigest) || attestation.Provenance is null || string.IsNullOrWhiteSpace(attestation.Provenance.Kind) || string.IsNullOrWhiteSpace(attestation.Provenance.ResolvedVersion))
-            {
-                throw new ArgumentException("Language worker reference-set attestations are invalid.", nameof(attestations));
-            }
-        }
-        if (manifest.SupportedReferenceSetIds.Any(id => !byId.ContainsKey(id)))
-        {
-            throw new ArgumentException("Language worker host metadata must attest every supported reference set.", nameof(attestations));
-        }
+        var missing = manifest.SupportedReferenceSetIds.Except(referenceSets.Select(static set => set.Id), StringComparer.Ordinal).ToArray();
+        if (missing.Length > 0)
+            throw new ArgumentException($"Language worker reference sets are not installed: {string.Join(", ", missing)}.", nameof(referenceSets));
     }
 
     private static async Task<IResult> HandleBuildAsync(BuildRequest request, ILanguageWorkerBuildService buildService, ServiceIdentity identity, LanguageWorkerCapabilityManifest manifest, HttpContext context)

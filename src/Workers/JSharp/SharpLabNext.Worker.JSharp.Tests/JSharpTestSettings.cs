@@ -24,10 +24,6 @@ internal static class JSharpTestSettings
 
     public static JSharpWorkerSettings CreateSettings(string root, JSharpProcessLimits? limits = null) => new(
         new JSharpWorkerIdentity("test-release", CompilerVersion, null, $"sha256:{new string('a', 64)}"),
-        new JSharpReferenceSetIdentity(
-            $"sha256:{new string('b', 64)}",
-            $"sha256:{new string('c', 64)}",
-            $"operator://test/jsharp20-ref/{new string('d', 64)}"),
         limits ?? new JSharpProcessLimits(1024 * 1024, 512L * 1024 * 1024, 100, 25),
         Path.Combine(root, "work"),
         DotNetHostPath(),

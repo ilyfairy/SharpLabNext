@@ -14,6 +14,9 @@ public static class CppCliToolchain
     public const string RuntimeFamily = "netfx-clr-wine";
     public const string AssemblyName = "SharpLabNext.User";
     public const string OutputFileName = AssemblyName + ".exe";
+
+    // The Framework 4.8 reference assemblies ship inside the C++/CLI toolchain image.
+    public static SharpLabNext.Contracts.ReferenceSetInfo ReferenceSet { get; } = new(ReferenceSetId, TargetFramework, FrameworkVersion);
 }
 
 public sealed record CppCliWorkerIdentity(string ReleaseId, string CompilerVersion, string? CompilerCommit, string WorkerImageId)
@@ -23,12 +26,7 @@ public sealed record CppCliWorkerIdentity(string ReleaseId, string CompilerVersi
 
 public sealed record CppCliProcessLimits(int MaximumProcessOutputBytes, long MaximumProcessWorkingSetBytes, int MaximumDiagnostics);
 
-public sealed record CppCliReferenceSetIdentity(string Digest, string ContentDigest, string SourceUri)
-{
-    public SharpLabNext.Contracts.ReferenceSetAttestation CreateAttestation() => new(CppCliToolchain.ReferenceSetId, CppCliToolchain.TargetFramework, Digest, ContentDigest, new SharpLabNext.Contracts.ReferenceSetProvenance("operator-image", CppCliToolchain.FrameworkVersion, SourceUri: SourceUri));
-}
-
-public sealed record CppCliWorkerSettings(CppCliWorkerIdentity Identity, CppCliReferenceSetIdentity ReferenceSet, CppCliProcessLimits ProcessLimits, string WorkRoot, string CompilerPath)
+public sealed record CppCliWorkerSettings(CppCliWorkerIdentity Identity, CppCliProcessLimits ProcessLimits, string WorkRoot, string CompilerPath)
 {
     public static CppCliWorkerSettings FromConfiguration(IConfiguration configuration)
     {
@@ -42,10 +40,8 @@ public sealed record CppCliWorkerSettings(CppCliWorkerIdentity Identity, CppCliR
         var maximumDiagnostics = PositiveInt(section["MaximumDiagnostics"], 100, "CppCli:MaximumDiagnostics");
         if (maximumDiagnostics > 1_000) throw new InvalidOperationException("Configuration value 'CppCli:MaximumDiagnostics' cannot exceed 1000.");
 
-        var referenceSetDigest = RequiredSha256(section["ReferenceSetDigest"], "CppCli:ReferenceSetDigest");
         return new CppCliWorkerSettings(
             new CppCliWorkerIdentity(section["ReleaseId"] ?? "content", RequiredIdentity(section["CompilerVersion"], "CppCli:CompilerVersion"), OptionalCommit(section["CompilerCommit"]), section["WorkerImageId"] ?? $"sha256:{new string('0', 64)}"),
-            new CppCliReferenceSetIdentity(referenceSetDigest, RequiredSha256(section["ReferenceSetContentDigest"] ?? referenceSetDigest, "CppCli:ReferenceSetContentDigest"), RequiredSourceUri(section["ReferenceSetSourceUri"])),
             new CppCliProcessLimits(maximumProcessOutputBytes, maximumProcessWorkingSetBytes, maximumDiagnostics),
             Path.GetFullPath(Environment.ExpandEnvironmentVariables(section["WorkRoot"] ?? Path.Combine(Path.GetTempPath(), "sharplabnext-cppcli"))),
             Path.GetFullPath(compilerPath));
@@ -69,30 +65,6 @@ public sealed record CppCliWorkerSettings(CppCliWorkerIdentity Identity, CppCliR
         return value;
     }
 
-    private static string RequiredSha256(string? value, string key)
-    {
-        if (value is null || value.Length != 71 || !value.StartsWith("sha256:", StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException($"Configuration value '{key}' must be a lowercase SHA-256 digest.");
-        }
-        foreach (var character in value.AsSpan(7))
-        {
-            if (character is not (>= '0' and <= '9' or >= 'a' and <= 'f'))
-            {
-                throw new InvalidOperationException($"Configuration value '{key}' must be a lowercase SHA-256 digest.");
-            }
-        }
-        return value;
-    }
-
-    private static string RequiredSourceUri(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value) || value.Length > 2048 || value.Any(static character => char.IsControl(character) || char.IsWhiteSpace(character)) || !Uri.TryCreate(value, UriKind.Absolute, out _))
-        {
-            throw new InvalidOperationException("Configuration value 'CppCli:ReferenceSetSourceUri' must be an absolute source URI.");
-        }
-        return value;
-    }
 
     private static int PositiveInt(string? value, int fallback, string key)
     {

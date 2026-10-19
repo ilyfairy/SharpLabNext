@@ -18,6 +18,9 @@ public static class JSharpToolchain
     public const string WineArchitecture = "win64";
     public const string AssemblyName = "SharpLabNext.User";
     public const string OutputFileName = AssemblyName + ".exe";
+
+    // The J# 2.0 reference assemblies ship inside the J# toolchain image.
+    public static SharpLabNext.Contracts.ReferenceSetInfo ReferenceSet { get; } = new(ReferenceSetId, TargetFramework, FrameworkVersion);
 }
 
 public sealed record JSharpWorkerIdentity(string ReleaseId, string CompilerVersion, string? CompilerCommit, string WorkerImageId)
@@ -27,12 +30,7 @@ public sealed record JSharpWorkerIdentity(string ReleaseId, string CompilerVersi
 
 public sealed record JSharpProcessLimits(int MaximumProcessOutputBytes, long MaximumProcessWorkingSetBytes, int MaximumDiagnostics, int MemoryPollIntervalMilliseconds);
 
-public sealed record JSharpReferenceSetIdentity(string Digest, string ContentDigest, string SourceUri)
-{
-    public SharpLabNext.Contracts.ReferenceSetAttestation CreateAttestation() => new(JSharpToolchain.ReferenceSetId, JSharpToolchain.TargetFramework, Digest, ContentDigest, new SharpLabNext.Contracts.ReferenceSetProvenance("operator-image", JSharpToolchain.FrameworkVersion, SourceUri: SourceUri, SourceArchiveDigest: Digest));
-}
-
-public sealed record JSharpWorkerSettings(JSharpWorkerIdentity Identity, JSharpReferenceSetIdentity ReferenceSet, JSharpProcessLimits ProcessLimits, string WorkRoot, string CompilerHostPath, string CompilerPath)
+public sealed record JSharpWorkerSettings(JSharpWorkerIdentity Identity, JSharpProcessLimits ProcessLimits, string WorkRoot, string CompilerHostPath, string CompilerPath)
 {
     public static JSharpWorkerSettings FromConfiguration(IConfiguration configuration)
     {
@@ -46,10 +44,8 @@ public sealed record JSharpWorkerSettings(JSharpWorkerIdentity Identity, JSharpR
         var maximumDiagnostics = BoundedInt(section["MaximumDiagnostics"], 100, 1, 1_000, "JSharp:MaximumDiagnostics");
         var memoryPollIntervalMilliseconds = BoundedInt(section["MemoryPollIntervalMilliseconds"], 25, 10, 1_000, "JSharp:MemoryPollIntervalMilliseconds");
 
-        var referenceSetDigest = RequiredSha256(section["ReferenceSetDigest"], "JSharp:ReferenceSetDigest");
         return new JSharpWorkerSettings(
             new JSharpWorkerIdentity(RequiredIdentity(section["ReleaseId"] ?? "content", "JSharp:ReleaseId"), RequiredIdentity(section["CompilerVersion"], "JSharp:CompilerVersion"), OptionalCommit(section["CompilerCommit"]), RequiredSha256(section["WorkerImageId"] ?? $"sha256:{new string('0', 64)}", "JSharp:WorkerImageId")),
-            new JSharpReferenceSetIdentity(referenceSetDigest, RequiredSha256(section["ReferenceSetContentDigest"] ?? referenceSetDigest, "JSharp:ReferenceSetContentDigest"), RequiredSourceUri(section["ReferenceSetSourceUri"])),
             new JSharpProcessLimits(maximumProcessOutputBytes, maximumProcessWorkingSetBytes, maximumDiagnostics, memoryPollIntervalMilliseconds),
             Path.GetFullPath(Environment.ExpandEnvironmentVariables(section["WorkRoot"] ?? Path.Combine(Path.GetTempPath(), "sharplabnext-jsharp"))),
             compilerHostPath,
@@ -98,14 +94,6 @@ public sealed record JSharpWorkerSettings(JSharpWorkerIdentity Identity, JSharpR
 
     private static InvalidOperationException InvalidDigest(string key) => new($"Configuration value '{key}' must be a lowercase SHA-256 digest.");
 
-    private static string RequiredSourceUri(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value) || value.Length > 2048 || value.Any(static character => char.IsControl(character) || char.IsWhiteSpace(character)) || !Uri.TryCreate(value, UriKind.Absolute, out _))
-        {
-            throw new InvalidOperationException("Configuration value 'JSharp:ReferenceSetSourceUri' must be an absolute source URI.");
-        }
-        return value;
-    }
 
     private static int BoundedInt(string? value, int fallback, int minimum, int maximum, string key)
     {

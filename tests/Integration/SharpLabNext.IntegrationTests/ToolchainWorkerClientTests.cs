@@ -69,38 +69,7 @@ public sealed class ToolchainWorkerClientTests
     }
 
     [Fact]
-    public async Task MissingReferenceSetAttestationIsRejectedBeforeBuild()
-    {
-        var buildCalled = false;
-        using var httpClient = new HttpClient(new DelegateHandler(request =>
-        {
-            if (request.RequestUri?.AbsolutePath == "/api/v1/build")
-                buildCalled = true;
-            return new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = JsonContent.Create(CreateDescriptor(), options: ContractJson.CreateSerializerOptions())
-            };
-        }))
-        {
-            BaseAddress = new Uri("http://worker.test", UriKind.Absolute)
-        };
-        var client = new ToolchainWorkerClient(
-            httpClient,
-            new ToolchainWorkerClientSettings(
-                "roslyn-stable",
-                "content",
-                "worker-image",
-                new Dictionary<string, string> { ["net10-ref"] = "sha512-expected" }));
-
-        var exception = await Assert.ThrowsAsync<ToolchainWorkerException>(() => client.BuildAsync(CreateRequest(), TestContext.Current.CancellationToken));
-
-        Assert.Equal("worker-protocol-invalid", exception.Error.Code);
-        Assert.Contains("omitted reference-set attestations", exception.Message, StringComparison.Ordinal);
-        Assert.False(buildCalled);
-    }
-
-    [Fact]
-    public async Task MismatchedReferenceSetAttestationIsRejectedBeforeBuild()
+    public async Task UninstalledReferenceSetIsRejectedBeforeBuild()
     {
         var buildCalled = false;
         using var httpClient = new HttpClient(new DelegateHandler(request =>
@@ -110,25 +79,19 @@ public sealed class ToolchainWorkerClientTests
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = JsonContent.Create(
-                    CreateDescriptor() with { ReferenceSets = [CreateReferenceSetAttestation("sha512-actual")] },
+                    CreateDescriptor() with { ReferenceSets = [new ReferenceSetInfo("net9-ref", "net9.0", "9.0.18")] },
                     options: ContractJson.CreateSerializerOptions())
             };
         }))
         {
             BaseAddress = new Uri("http://worker.test", UriKind.Absolute)
         };
-        var client = new ToolchainWorkerClient(
-            httpClient,
-            new ToolchainWorkerClientSettings(
-                "roslyn-stable",
-                "content",
-                "worker-image",
-                new Dictionary<string, string> { ["net10-ref"] = "sha512-expected" }));
+        var client = new ToolchainWorkerClient(httpClient, new ToolchainWorkerClientSettings("roslyn-stable", "content", "worker-image"));
 
         var exception = await Assert.ThrowsAsync<ToolchainWorkerException>(() => client.BuildAsync(CreateRequest(), TestContext.Current.CancellationToken));
 
         Assert.Equal("worker-protocol-invalid", exception.Error.Code);
-        Assert.Contains("active release lock", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("not installed", exception.Message, StringComparison.Ordinal);
         Assert.False(buildCalled);
     }
 
@@ -357,8 +320,6 @@ public sealed class ToolchainWorkerClientTests
     }
 
     private static WorkerDescriptor CreateDescriptor() => new(new ServiceIdentity("roslyn-stable", ServiceKind.ToolchainWorker, "content", ProtocolVersion.WorkerV1, ["compile-check"], "ready"), "instance", WorkerKind.Toolchain, "worker-image", ProtocolVersion.WorkerV1, [ProtocolVersion.WorkerV1], [new WorkerCapabilityDescriptor("compile-check", 1, true, ["roslyn-stable"])], ["roslyn-stable"], DateTimeOffset.UtcNow);
-
-    private static ReferenceSetAttestation CreateReferenceSetAttestation(string digest) => new("net10-ref", "net10.0", digest, $"sha256:{new string('a', 64)}", new ReferenceSetProvenance("nuget-package", "10.0.9", "Microsoft.NETCore.App.Ref"));
 
     private static BuildRequest CreateRequest() => new("client-request", "client-key", "client-pipeline", "roslyn-stable", "net10-ref", new WorkspaceSnapshot(ContractSchemaVersions.WorkspaceSnapshot, 1, 1, "csharp", [new WorkspaceFile("Program.cs", 1, "System.Console.WriteLine(42);")], "Program.cs", ["Program.cs"], "net10-ref", new BuildOptions(BuildConfiguration.Release, true, BuildOutputKind.Console, false, true)), DateTimeOffset.UtcNow.AddMinutes(1), Target: BuildTarget.CompileCheck);
 

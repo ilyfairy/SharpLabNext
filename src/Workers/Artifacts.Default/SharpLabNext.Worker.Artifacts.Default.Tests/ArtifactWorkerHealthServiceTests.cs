@@ -5,18 +5,15 @@ namespace SharpLabNext.ArtifactWorker.Tests;
 public sealed class ArtifactWorkerHealthServiceTests
 {
     [Fact]
-    public void MissingConfiguredReferenceRootIsUnhealthy()
+    public void WorkerWithoutReferenceSetsIsUnhealthy()
     {
         var root = CreateRoot();
         try
         {
-            var settings = CreateSettings(root, Path.Combine(root, "missing-reference-set"));
-
-            var health = new ArtifactWorkerHealthService(settings).Check();
+            var health = new ArtifactWorkerHealthService(CreateSettings(root, new Dictionary<string, ArtifactReferenceSet>())).Check();
 
             Assert.Equal(HealthStatus.Unhealthy, health.Status);
-            var check = Assert.Single(health.Checks, static item => item.Name == "reference-set:jsharp20-ref");
-            Assert.Equal(HealthStatus.Unhealthy, check.Status);
+            Assert.Contains(health.Checks, static item => item is { Name: "reference-sets", Status: HealthStatus.Unhealthy });
         }
         finally
         {
@@ -25,22 +22,16 @@ public sealed class ArtifactWorkerHealthServiceTests
     }
 
     [Fact]
-    public void ExistingConfiguredReferenceRootIsHealthy()
+    public void WorkerWithReferenceSetsIsHealthy()
     {
         var root = CreateRoot();
         try
         {
-            var referenceRoot = Directory.CreateDirectory(Path.Combine(root, "jsharp20-ref")).FullName;
-            var settings = CreateSettings(root, referenceRoot);
+            var referenceSets = new Dictionary<string, ArtifactReferenceSet> { ["net10-ref"] = new("net10-ref", [root], "System.Runtime") };
 
-            var health = new ArtifactWorkerHealthService(settings).Check();
+            var health = new ArtifactWorkerHealthService(CreateSettings(root, referenceSets)).Check();
 
             Assert.Equal(HealthStatus.Healthy, health.Status);
-            Assert.Contains(health.Checks, static item => item is { Name: "reference-set:jsharp20-ref", Status: HealthStatus.Healthy });
-            foreach (var referenceSetId in NetFxManagedReferenceSets.ById.Keys)
-            {
-                Assert.Contains(health.Checks, item => item is { Status: HealthStatus.Healthy } && item.Name == $"reference-set:{referenceSetId}");
-            }
         }
         finally
         {
@@ -48,11 +39,10 @@ public sealed class ArtifactWorkerHealthServiceTests
         }
     }
 
-    private static ArtifactWorkerSettings CreateSettings(string root, string referenceRoot)
+    private static ArtifactWorkerSettings CreateSettings(string root, IReadOnlyDictionary<string, ArtifactReferenceSet> referenceSets)
     {
         var processorPath = Path.Combine(root, "processor.dll");
         File.WriteAllBytes(processorPath, []);
-        var referenceSets = ArtifactReferenceSetConfigurationContract.RequiredSystemModules.ToDictionary(static pair => pair.Key, pair => new ArtifactReferenceSet(pair.Key, [pair.Key == ArtifactFormatContract.JSharpReferenceSet ? referenceRoot : root], pair.Value), StringComparer.Ordinal);
         return new ArtifactWorkerSettings(
             new ArtifactWorkerIdentity("release", $"sha256:{new string('1', 64)}", "artifacts-default", "10.1.0.8386", "10.0.9"),
             ArtifactProcessorLimits.Default,

@@ -45,7 +45,7 @@ internal static class PeachPieTestSettings
     public static PeachPieBuildService CreateBuildService(PeachPieWorkerSettings settings)
     {
         var manifest = LoadManifest();
-        var referenceSets = new PeachPieReferenceSetProvider(settings.ReferenceSets, requireAttestation: false);
+        var referenceSets = new PeachPieReferenceSetProvider(settings.ReferenceSets);
         return new PeachPieBuildService(referenceSets, new PeachPieCompiler(referenceSets, settings, manifest), new UnexpectedCompilerProcessRunner(), settings, manifest);
     }
 
@@ -89,7 +89,6 @@ internal static class PeachPieTestSettings
             ["ReferenceSets:net10-ref:Path"] = GetReferencePath(),
             ["ReferenceSets:net10-ref:TargetFramework"] = "net10.0",
             ["ReferenceSets:net10-ref:FrameworkVersion"] = TestReferenceSets.Net10.Version,
-            ["ReferenceSets:net10-ref:Digest"] = TestReferenceSets.Net10.Digest
         };
 
     public static void ApplyProcessEnvironment(string root)
@@ -117,7 +116,7 @@ internal static class PeachPieTestSettings
 
     private static IReadOnlyList<PeachPieReferenceSetDefinition> ReferenceSets() =>
     [
-        new("net10-ref", GetReferencePath(), "net10.0", TestReferenceSets.Net10.Version, TestReferenceSets.Net10.Digest)
+        new("net10-ref", GetReferencePath(), "net10.0", TestReferenceSets.Net10.Version)
     ];
 
     private static string GetMonoUnixNativeLibraryPath() => Path.Combine(AppContext.BaseDirectory, "runtimes", PeachPieToolchain.NativeRuntimeIdentifier, "native", PeachPieToolchain.MonoUnixNativeLibraryName);

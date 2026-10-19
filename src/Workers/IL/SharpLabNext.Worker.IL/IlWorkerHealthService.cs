@@ -54,7 +54,7 @@ public sealed class IlWorkerHealthService(IlReferenceSetProvider referenceSets, 
             {
                 ["compilerVersion"] = Compiler.IlCompilerProtocol.PackageVersion
             },
-            referenceSets.Attestations);
+            referenceSets.Installed);
     }
 
     private IlAssemblerHealth CheckStorage()

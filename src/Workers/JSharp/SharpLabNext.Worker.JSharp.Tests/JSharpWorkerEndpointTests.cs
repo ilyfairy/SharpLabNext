@@ -30,7 +30,7 @@ public sealed class JSharpWorkerEndpointTests
             var referenceSet = Assert.Single(descriptor!.ReferenceSets!);
             Assert.Equal(JSharpToolchain.ReferenceSetId, referenceSet.Id);
             Assert.Equal(JSharpToolchain.TargetFramework, referenceSet.TargetFramework);
-            Assert.Equal("operator-image", referenceSet.Provenance.Kind);
+            Assert.Equal(JSharpToolchain.FrameworkVersion, referenceSet.Version);
 
             using var response = await client.PostAsJsonAsync("/api/v1/build", JSharpTestSettings.CreateRequest(BuildTarget.Artifact), JsonOptions, TestContext.Current.CancellationToken);
             var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
@@ -67,9 +67,6 @@ internal sealed class JSharpWebApplicationFactory : WebApplicationFactory<Progra
             ["JSharp:ReleaseId"] = "content",
             ["JSharp:CompilerVersion"] = JSharpTestSettings.CompilerVersion,
             ["JSharp:WorkerImageId"] = $"sha256:{new string('0', 64)}",
-            ["JSharp:ReferenceSetDigest"] = $"sha256:{new string('b', 64)}",
-            ["JSharp:ReferenceSetContentDigest"] = $"sha256:{new string('c', 64)}",
-            ["JSharp:ReferenceSetSourceUri"] = "operator://test/jsharp20-ref",
             ["JSharp:CompilerHostPath"] = settings.CompilerHostPath,
             ["JSharp:CompilerPath"] = settings.CompilerPath,
             ["JSharp:WorkRoot"] = Path.Combine(root, "web-work")

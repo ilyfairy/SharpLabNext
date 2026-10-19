@@ -13,7 +13,7 @@ public sealed class RoslynWorkerArtifactPublishingIntegrationTests
     {
         const string internalServiceToken = "shared-internal-service-token-for-process-tests";
         await using var artifactStore = await ArtifactStoreProcess.StartAsync(TestContext.Current.CancellationToken, internalServiceToken: internalServiceToken);
-        using var referenceSets = await AttestedReferenceSetTestData.CreateAsync(TestContext.Current.CancellationToken);
+        using var referenceSets = await ReferenceSetTestData.CreateAsync(TestContext.Current.CancellationToken);
         var workerEnvironment = new Dictionary<string, string?>
         {
             ["ASPNETCORE_ENVIRONMENT"] = "Production",

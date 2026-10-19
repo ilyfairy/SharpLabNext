@@ -12,8 +12,9 @@ public sealed class ConstGenericsWorkerTests
     public void ProductionConfigurationDeclaresTheAtomicCSharpProfile()
     {
         using var stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "const-generics-appsettings.json"));
-        var configuration = new ConfigurationBuilder().AddJsonStream(stream).Build();
-        var settings = RoslynWorkerSettings.FromConfiguration(configuration);
+        // The const-generics image mounts its reference set under /reference-sets; the worker-level ArtifactContract shapes it.
+        var configuration = new ConfigurationBuilder().AddJsonStream(stream).AddInMemoryCollection(new Dictionary<string, string?> { ["ReferenceSets:const-generics-ref:Path"] = AppContext.BaseDirectory, ["ReferenceSets:const-generics-ref:TargetFramework"] = "net9.0", ["ReferenceSets:const-generics-ref:FrameworkVersion"] = "9.0.0" }).Build();
+        var settings = RoslynWorkerSettings.FromConfiguration(configuration, AppContext.BaseDirectory);
         var identity = settings.Identity;
 
         Assert.Equal(["csharp"], identity.SupportedLanguageIds);

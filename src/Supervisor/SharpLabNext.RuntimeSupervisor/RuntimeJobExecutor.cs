@@ -119,27 +119,11 @@ public static class RuntimeJobRequestValidator
 
 public sealed partial class RuntimeJobExecutor(OperationStore operations, BoundedOperationScheduler scheduler, IArtifactStoreClient artifactStore, IDockerEngineClient docker, RuntimeSessionRegistry runtimeSessions, IOptions<RuntimeSupervisorOptions> configuredOptions, ServiceIdentity serviceIdentity, ILogger<RuntimeJobExecutor> logger)
 {
-    internal const string CapabilityHangReadyMarker = "SLN-CAPABILITY-HANG-READY-V1";
-    private static readonly byte[] CapabilityHangReadyMarkerBytes =
-        Encoding.UTF8.GetBytes(CapabilityHangReadyMarker);
     // Runtime child/frame and JIT-summary JSON are SharpLabNext-owned
     // interaction protocols. They use the same strict PascalCase wire shape
     // as the business contracts; external Docker/LSP protocols have separate
     // serializers at their own boundaries.
     private static readonly JsonSerializerOptions JsonOptions = CreateRuntimeJsonOptions();
-    private static readonly IReadOnlyList<string> MeasurementKeeperEntrypoint = ["/bin/sh", "-c"];
-    private static readonly IReadOnlyList<string> MeasurementKeeperCommand =
-    [
-        // Docker Desktop does not reliably forward SIGTERM to a bare `exec sleep`
-        // process. Keep PID 1 in a blocking shell builtin instead: this gives
-        // the supervisor a deterministic 143 exit without adding a child to the
-        // measured cgroup (the helper deliberately requires exactly one live
-        // keeper). Runtime workloads can create descendants under PID 1, so
-        // reap every SIGCHLD before the sidecar snapshots the cgroup; otherwise
-        // Wine's short-lived helper processes remain as zombies and count
-        // against the strict PID contract.
-        "trap 'while wait 2>/dev/null; do :; done' CHLD; trap 'exit 143' TERM INT; IFS= read -r _"
-    ];
 
     private static JsonSerializerOptions CreateRuntimeJsonOptions()
     {
@@ -151,54 +135,7 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
     private readonly RuntimeSupervisorOptions _options = configuredOptions.Value;
 
     public void QueueRun(OperationStart operation, RunRequest request, string? runtimeSessionId = null) =>
-        _ = QueueRunCore(operation, request, runtimeSessionId, measurement: null);
-
-    public void QueueJit(OperationStart operation, JitRequest request, string? runtimeSessionId = null) =>
-        _ = QueueJitCore(operation, request, runtimeSessionId, measurement: null);
-
-    internal bool QueueRunForMeasurement(OperationStart operation, RunRequest request, RuntimeJobMeasurementRegistration measurement) =>
-        QueueRunCore(operation, request, runtimeSessionId: null, measurement);
-
-    internal bool QueueRunForCapabilityProbe(OperationStart operation, RunRequest request, RuntimeJobMeasurementRegistration measurement, TimeSpan runtimeDeadlineAfterMarker)
-    {
-        if (runtimeDeadlineAfterMarker <= TimeSpan.Zero)
-        {
-            throw new ArgumentOutOfRangeException(nameof(runtimeDeadlineAfterMarker), "The post-marker runtime deadline must be positive.");
-        }
-        if (measurement.CollectResources)
-        {
-            throw new InvalidOperationException("Capability probe post-marker deadlines cannot be combined with resource measurements.");
-        }
-        return QueueRunCore(operation, request, runtimeSessionId: null, measurement, runtimeDeadlineAfterMarker);
-    }
-
-    internal bool QueueJitForMeasurement(OperationStart operation, JitRequest request, RuntimeJobMeasurementRegistration measurement) =>
-        QueueJitCore(operation, request, runtimeSessionId: null, measurement);
-
-    private bool QueueRunCore(OperationStart operation, RunRequest request, string? runtimeSessionId, RuntimeJobMeasurementRegistration? measurement, TimeSpan? runtimeDeadlineAfterMarker = null)
-    {
-        measurement?.BindCancellation(operation.CancellationToken);
-        var queued = scheduler.TryQueue(operation, () => ExecuteRunAsync(operation, request, runtimeSessionId, measurement, runtimeDeadlineAfterMarker));
-        if (!queued)
-        {
-            measurement?.Reject("operation-queue-rejected", "The runtime operation queue rejected the performance sample.");
-        }
-        return queued;
-    }
-
-    private bool QueueJitCore(OperationStart operation, JitRequest request, string? runtimeSessionId, RuntimeJobMeasurementRegistration? measurement)
-    {
-        measurement?.BindCancellation(operation.CancellationToken);
-        var queued = scheduler.TryQueue(operation, () => ExecuteJitAsync(operation, request, runtimeSessionId, measurement));
-        if (!queued)
-        {
-            measurement?.Reject("operation-queue-rejected", "The runtime operation queue rejected the performance sample.");
-        }
-        return queued;
-    }
-
-    private Task ExecuteRunAsync(OperationStart operation, RunRequest request, string? runtimeSessionId, RuntimeJobMeasurementRegistration? measurement, TimeSpan? runtimeDeadlineAfterMarker = null) =>
-        ExecuteAsync(
+        scheduler.TryQueue(operation, () => ExecuteAsync(
             operation,
             request.RuntimeProfileId,
             request.ArtifactRef,
@@ -207,16 +144,13 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
             RuntimeJobKind.Run,
             (profile, descriptor) => CreateRunCommand(profile, request, descriptor.Manifest.EntryAssembly),
             (profile, descriptor) => CreateRunEnvironment(profile, request.Options.Instrumentation, descriptor),
-            (capture, exit, elapsed, profile, outputTruncated) =>
-                CreateRunResult(capture, exit, elapsed, profile, outputTruncated),
+            (capture, exit, elapsed, profile, outputTruncated) => CreateRunResult(capture, exit, elapsed, profile, outputTruncated),
             request.Options.Stdin,
             request.Options.Instrumentation,
-            runtimeSessionId,
-            measurement,
-            runtimeDeadlineAfterMarker);
+            runtimeSessionId));
 
-    private Task ExecuteJitAsync(OperationStart operation, JitRequest request, string? runtimeSessionId, RuntimeJobMeasurementRegistration? measurement) =>
-        ExecuteAsync(
+    public void QueueJit(OperationStart operation, JitRequest request, string? runtimeSessionId = null) =>
+        scheduler.TryQueue(operation, () => ExecuteAsync(
             operation,
             request.RuntimeProfileId,
             request.ArtifactRef,
@@ -225,12 +159,10 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
             RuntimeJobKind.Jit,
             (profile, descriptor) => CreateJitCommand(profile, request, descriptor.Manifest.EntryAssembly),
             (profile, descriptor) => CreateJitEnvironment(profile, request, descriptor.Manifest.EntryAssembly),
-            (capture, exit, elapsed, profile, outputTruncated) =>
-                CreateJitResultAsync(operation.Handle.OperationId, request, capture, exit, elapsed, profile, outputTruncated),
+            (capture, exit, elapsed, profile, outputTruncated) => CreateJitResultAsync(operation.Handle.OperationId, request, capture, exit, elapsed, profile, outputTruncated),
             stdin: null,
             instrumentation: null,
-            runtimeSessionId,
-            measurement);
+            runtimeSessionId));
 
     private async Task ExecuteAsync(
         OperationStart operation,
@@ -244,48 +176,22 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
         Func<RuntimeFrameCapture, RuntimeContainerExit, TimeSpan, RuntimeProfileOptions, bool, object> createResult,
         string? stdin,
         RunInstrumentation? instrumentation,
-        string? runtimeSessionId,
-        RuntimeJobMeasurementRegistration? measurement,
-        TimeSpan? runtimeDeadlineAfterMarker = null)
+        string? runtimeSessionId)
     {
-        if (measurement is not null && runtimeSessionId is not null)
-            throw new InvalidOperationException("Performance measurements require a one-shot runtime job.");
-        measurement?.MarkExecutionStarted();
         var stopwatch = Stopwatch.StartNew();
         string? containerId = null;
-        string? measurementSidecarContainerId = null;
         string? materializerContainerId = null;
         string? workspaceVolumeName = null;
-        string? measurementVolumeName = null;
         string? leaseToken = null;
         RuntimeSessionLease? sessionLease = null;
         RuntimeSessionAdmissionLease? oneShotAdmission = null;
         var sessionReusable = false;
         RuntimeProfileOptions? profile = null;
-        ArtifactBundleDescriptor? descriptor = null;
-        IReadOnlyList<string>? command = null;
-        string? implementation = null;
-        RuntimeFrameCapture? capture = null;
-        IRuntimeContainerResourceMonitor? resourceMonitor = null;
-        RuntimeContainerMeasurement? runtimeMeasurement = null;
-        var postCompletionSampleCheckpoint = 0;
-        RuntimeContainerResourceUsage? resourceUsage = null;
         Stream? attachedOutput = null;
-        OperationResult? measurementResult = null;
-        string? measurementFailureCode = null;
-        string? measurementFailureMessage = null;
-        var cleanupSucceeded = true;
         var telemetryOutcome = SharpLabNextTelemetryOutcome.Failed;
-        CancellationTokenSource? runtimeExecution = null;
         try
         {
             profile = GetProfile(runtimeProfileId);
-            var measurementContext = measurement?.CollectResources == true
-                ? measurement.Context ?? throw new InvalidOperationException("Resource measurements require a trusted helper registration.") : null;
-            if (runtimeDeadlineAfterMarker is not null && measurementContext is not null)
-            {
-                throw new InvalidOperationException("Capability probe post-marker deadlines cannot be combined with resource measurements.");
-            }
             ValidateCapability(profile, kind == RuntimeJobKind.Run ? "run" : "jit-asm");
             var isolationKind = ResolveIsolationKind(profile);
             var policy = GetPolicy(securityPolicyId);
@@ -299,7 +205,7 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
             using var execution = CancellationTokenSource.CreateLinkedTokenSource(operation.CancellationToken, deadline.Token);
 
             Append(operation, new ProgressOperationEventPayload("artifact", "Resolving immutable artifact.", 0.05));
-            descriptor = await artifactStore.GetArtifactAsync(artifactRef, execution.Token) ?? throw new RuntimeJobFailureException("artifact-not-found", WorkerErrorCategory.NotFound, "The requested artifact is not available.", retryable: false);
+            var descriptor = await artifactStore.GetArtifactAsync(artifactRef, execution.Token) ?? throw new RuntimeJobFailureException("artifact-not-found", WorkerErrorCategory.NotFound, "The requested artifact is not available.", retryable: false);
             ValidateCompatibility(descriptor.Manifest, profile);
             ValidateInstrumentation(descriptor.Manifest, instrumentation);
             var lease = await artifactStore.AcquireLeaseAsync(artifactRef, operation.Handle.OperationId, TimeSpan.FromSeconds(_options.ArtifactLeaseSeconds), execution.Token);
@@ -308,9 +214,7 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
             Append(operation, new ProgressOperationEventPayload("artifact", "Preparing isolated artifact archive.", 0.15));
             await using var archive = await BuildArtifactArchiveAsync(descriptor, policy.MaximumArtifactBytes, stdin, isolationKind, includeReady: true, execution.Token);
 
-            command = createCommand(profile, descriptor);
-            implementation = kind == RuntimeJobKind.Run
-                ? profile.Operations?.Run?.ImplementationId ?? profile.Layout.RunnerKind : profile.Operations?.Jit?.ImplementationId ?? "legacy-layout-jit";
+            var command = createCommand(profile, descriptor);
             var environment = new Dictionary<string, string>(createEnvironment(profile, descriptor), StringComparer.Ordinal)
             {
                 // Legacy CoreCLR helpers tail redirected output files in
@@ -331,33 +235,12 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
                 else
                 {
                     if (!string.IsNullOrWhiteSpace(runtimeSessionId))
-                    {
                         oneShotAdmission = await runtimeSessions.AcquireOneShotAdmissionAsync(runtimeSessionId, execution.Token).ConfigureAwait(false);
-                    }
 
-                    var materialization = await docker.MaterializeWorkspaceAsync(operation.Handle.OperationId, serviceIdentity.ReleaseId, profile.Image, archive, policy, isolationKind, _options.ContainerLabel, _options.ResourceScope, createMeasurementControl: measurement?.CollectResources == true, cancellationToken: execution.Token).ConfigureAwait(false);
+                    var materialization = await docker.MaterializeWorkspaceAsync(operation.Handle.OperationId, serviceIdentity.ReleaseId, profile.Image, archive, policy, isolationKind, _options.ContainerLabel, _options.ResourceScope, cancellationToken: execution.Token).ConfigureAwait(false);
                     workspaceVolumeName = materialization.VolumeName;
-                    measurementVolumeName = materialization.MeasurementVolumeName;
                     materializerContainerId = materialization.MaterializerContainerId;
-                    if (measurement?.CollectResources == true && measurementVolumeName is null)
-                    {
-                        throw new InvalidOperationException("A measured runtime has no isolated measurement volume.");
-                    }
-                    var spec = new RuntimeContainerSpec(
-                        CreateContainerName(kind),
-                        operation.Handle.OperationId,
-                        serviceIdentity.ReleaseId,
-                        profile.Image,
-                        measurementContext is null ? command : MeasurementKeeperCommand,
-                        environment,
-                        policy,
-                        _options.ContainerLabel,
-                        _options.ResourceScope,
-                        workspaceVolumeName,
-                        CaptureTraceParent(),
-                        isolationKind,
-                        profile.Container.WinePrefixPath,
-                        measurementContext is null ? null : MeasurementKeeperEntrypoint);
+                    var spec = new RuntimeContainerSpec(CreateContainerName(kind), operation.Handle.OperationId, serviceIdentity.ReleaseId, profile.Image, command, environment, policy, _options.ContainerLabel, _options.ResourceScope, workspaceVolumeName, CaptureTraceParent(), isolationKind, profile.Container.WinePrefixPath);
                     containerId = await docker.CreateContainerAsync(spec, execution.Token).ConfigureAwait(false);
                 }
                 SharpLabNextTelemetry.Metrics.RecordContainerPhase(SharpLabNextContainerPhase.Create, runtimeProfileId, createStopwatch.Elapsed, SharpLabNextTelemetryOutcome.Succeeded);
@@ -369,32 +252,10 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
             }
             Append(operation, new ProgressOperationEventPayload("container", sessionLease?.Reused == true ? $"Reused session-isolated container {containerId}." : $"Created isolated container {containerId}.", 0.35));
             var startStopwatch = Stopwatch.StartNew();
-            RuntimeContainerExit exit;
             try
             {
-                if (measurementContext is null)
-                {
-                    attachedOutput = await docker.AttachContainerOutputAsync(containerId, execution.Token).ConfigureAwait(false);
-                }
-                if (measurementContext is not null)
-                {
-                    try
-                    {
-                        resourceMonitor = await docker.StartContainerResourceMonitorAsync(containerId, execution.Token).ConfigureAwait(false);
-                    }
-                    catch (OperationCanceledException) when (execution.IsCancellationRequested)
-                    {
-                        throw;
-                    }
-                    catch (Exception exception)
-                    {
-                        measurementFailureCode = "resource-monitor-start-failed";
-                        measurementFailureMessage = exception.Message;
-                        throw;
-                    }
-                }
+                attachedOutput = await docker.AttachContainerOutputAsync(containerId, execution.Token).ConfigureAwait(false);
                 await docker.StartContainerAsync(containerId, execution.Token);
-                measurement?.MarkContainerStarted();
                 SharpLabNextTelemetry.Metrics.RecordContainerPhase(SharpLabNextContainerPhase.Start, runtimeProfileId, startStopwatch.Elapsed, SharpLabNextTelemetryOutcome.Succeeded);
             }
             catch
@@ -404,174 +265,20 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
             }
             Append(operation, new ProgressOperationEventPayload("runtime", "Runtime child started.", 0.5));
 
-            capture = new RuntimeFrameCapture();
-            if (measurementContext is null)
+            var capture = new RuntimeFrameCapture();
+            if (sessionLease is null && await RemoveQuietlyAsync(materializerContainerId).ConfigureAwait(false))
+                materializerContainerId = null;
+
+            var output = attachedOutput;
+            attachedOutput = null;
+            await using (output.ConfigureAwait(false))
             {
-                Action? hangReadyObserver = measurement is not null
-                    ? measurement.MarkProbeReady : null;
-                var runtimeToken = execution.Token;
-                if (runtimeDeadlineAfterMarker is { } postMarkerDeadline)
-                {
-                    runtimeExecution = CancellationTokenSource.CreateLinkedTokenSource(operation.CancellationToken, execution.Token);
-                    var runtimeTimer = runtimeExecution;
-                    var timeoutArmed = 0;
-                    var markReady = hangReadyObserver;
-                    hangReadyObserver = () =>
-                    {
-                        markReady?.Invoke();
-                        if (Interlocked.Exchange(ref timeoutArmed, 1) == 0)
-                            runtimeTimer.CancelAfter(postMarkerDeadline);
-                    };
-                    runtimeToken = runtimeExecution.Token;
-                }
-                if (sessionLease is null && await RemoveQuietlyAsync(materializerContainerId).ConfigureAwait(false))
-                {
-                    materializerContainerId = null;
-                }
-
-                var output = attachedOutput ?? throw new InvalidOperationException("The runtime output stream was not attached before container start.");
-                attachedOutput = null;
-                await using (output.ConfigureAwait(false))
-                {
-                    await CaptureFramesAsync(operation, output, capture, policy.MaximumOutputBytes, kind, instrumentation, runtimeToken, hangReadyObserver);
-                }
-                exit = await docker.WaitContainerAsync(containerId, runtimeToken).ConfigureAwait(false);
+                await CaptureFramesAsync(operation, output, capture, policy.MaximumOutputBytes, kind, instrumentation, execution.Token);
             }
-            else
-            {
-                var monitor = resourceMonitor ?? throw new InvalidOperationException("A measured runtime has no resource monitor.");
-                var measurementVolume = measurementVolumeName ?? throw new InvalidOperationException("A measured runtime has no isolated measurement control volume.");
-                if (!StringComparer.Ordinal.Equals(measurementContext.MeasurementHelper.Image.Reference, _options.MeasurementHelperImage) ||
-                    !StringComparer.Ordinal.Equals(measurementContext.MeasurementHelper.Image.ImageId, _options.MeasurementHelperImageId) ||
-                    !StringComparer.Ordinal.Equals(measurementContext.MeasurementHelper.Implementation, RuntimePerformancePreflightCoordinator.MeasurementHelperImplementation) ||
-                    !StringComparer.Ordinal.Equals(measurementContext.MeasurementHelper.Entrypoint, RuntimePerformancePreflightCoordinator.MeasurementHelperEntrypoint) ||
-                    !StringComparer.Ordinal.Equals(measurementContext.MeasurementHelper.SourceRevision, _options.PromotionPreflightSourceRevision) ||
-                    !StringComparer.Ordinal.Equals(measurementContext.MeasurementHelper.ContentSha256, RuntimePerformancePreflightCoordinator.MeasurementHelperContentSha256))
-                {
-                    throw MeasurementProtocolFailure("The registered measurement helper no longer matches Supervisor configuration.");
-                }
+            var exit = await docker.WaitContainerAsync(containerId, execution.Token).ConfigureAwait(false);
 
-                var targetExitTask = docker.WaitContainerAsync(containerId, execution.Token);
-                try
-                {
-                    await AwaitMeasurementPhaseAsync(monitor.WaitForFirstSampleAsync(execution.Token), targetExitTask, "positive stats baseline", execution.Token).ConfigureAwait(false);
-
-                    var running = await AwaitMeasurementPhaseAsync(docker.InspectRunningContainerAsync(containerId, execution.Token), targetExitTask, "target PID inspection", execution.Token).ConfigureAwait(false);
-                    if (!running.Running || running.HostPid <= 0 || !StringComparer.Ordinal.Equals(running.ContainerId, containerId))
-                    {
-                        throw MeasurementProtocolFailure("The measured keeper did not expose a trusted running host PID.");
-                    }
-
-                    var token = Guid.NewGuid().ToString("N");
-                    measurementSidecarContainerId = await AwaitMeasurementPhaseAsync(docker.CreateRuntimeMeasurementSidecarAsync(new RuntimeMeasurementSidecarSpec(operation.Handle.OperationId, serviceIdentity.ReleaseId, measurementContext.MeasurementHelper.Image.ImageId, containerId, running.HostPid, token, measurementVolume, _options.ContainerLabel, _options.ResourceScope, CaptureTraceParent()), execution.Token), targetExitTask, "measurement sidecar creation", execution.Token).ConfigureAwait(false);
-                    await AwaitMeasurementPhaseAsync(docker.StartContainerAsync(measurementSidecarContainerId, execution.Token), targetExitTask, "measurement sidecar start", execution.Token).ConfigureAwait(false);
-                    var sidecarExitTask = docker.WaitContainerAsync(measurementSidecarContainerId, execution.Token);
-                    await AwaitMeasurementPhaseAsync(
-                        docker.WaitForRuntimeMeasurementArmedAsync(measurementSidecarContainerId, token, containerId, execution.Token),
-                        targetExitTask,
-                        sidecarExitTask,
-                        "measurement sidecar armed record",
-                        execution.Token).ConfigureAwait(false);
-
-                    if (await RemoveQuietlyAsync(materializerContainerId).ConfigureAwait(false))
-                        materializerContainerId = null;
-
-                    var runtimeUser = RuntimeContainerIsolation.ResolveWorkspaceOwner(isolationKind).User;
-                    var execCommand = new[] { measurementContext.RuntimeEntrypoint }.Concat(command).ToArray();
-                    IReadOnlyDictionary<string, string>? execEnvironment =
-                        isolationKind is RuntimeContainerIsolationKind.WineRoot or RuntimeContainerIsolationKind.WineNonRoot
-                            ? new Dictionary<string, string>(StringComparer.Ordinal)
-                            {
-                                // Keep the cleanup mode off the keeper's
-                                // container-wide environment. It is a
-                                // workload-exec concern; enabling it on PID1
-                                // would fork the keeper and break the strict
-                                // one-process measurement contract.
-                                ["SHARPLABNEXT_WINE_CLEANUP"] = "1"
-                            }
-                            : null;
-                    var execId = await AwaitMeasurementPhaseAsync(docker.CreateContainerExecAsync(containerId, new RuntimeExecSpec(execCommand, runtimeUser, "/workspace", execEnvironment), execution.Token), targetExitTask, sidecarExitTask, "runtime Exec creation", execution.Token).ConfigureAwait(false);
-                    await using (var execOutput = await AwaitMeasurementPhaseAsync(docker.StartContainerExecAsync(execId, execution.Token), targetExitTask, sidecarExitTask, "runtime Exec start", execution.Token).ConfigureAwait(false))
-                    {
-                        await AwaitMeasurementPhaseAsync(CaptureFramesAsync(operation, execOutput, capture, policy.MaximumOutputBytes, kind, instrumentation, execution.Token), targetExitTask, sidecarExitTask, "runtime Exec frame capture", execution.Token).ConfigureAwait(false);
-                    }
-
-                    var execInspection = await AwaitMeasurementPhaseAsync(docker.InspectContainerExecAsync(execId, execution.Token), targetExitTask, sidecarExitTask, "runtime Exec inspection", execution.Token).ConfigureAwait(false);
-                    var execExitCode = execInspection.ExitCode;
-                    var protocolExitCode = capture.Exit?.ExitCode;
-                    if (execInspection.Running || execExitCode is null || protocolExitCode is null || execExitCode.Value != protocolExitCode.Value)
-                    {
-                        throw MeasurementProtocolFailure("The runtime Exec and framed protocol exit states do not match.");
-                    }
-
-                    var afterExec = await AwaitMeasurementPhaseAsync(docker.InspectRunningContainerAsync(containerId, execution.Token), targetExitTask, sidecarExitTask, "post-Exec keeper inspection", execution.Token).ConfigureAwait(false);
-                    if (!afterExec.Running || afterExec.HostPid != running.HostPid)
-                    {
-                        throw MeasurementProtocolFailure("The measured keeper was not running after workload completion.");
-                    }
-
-                    await AwaitMeasurementPhaseAsync(docker.UploadRuntimeMeasurementSignalAsync(measurementSidecarContainerId, token, containerId, RuntimeMeasurementSignalKind.Capture, execution.Token), targetExitTask, sidecarExitTask, "measurement capture signal", execution.Token).ConfigureAwait(false);
-                    runtimeMeasurement = await AwaitMeasurementPhaseAsync(
-                        docker.WaitForRuntimeMeasurementAsync(measurementSidecarContainerId, token, containerId, execution.Token),
-                        targetExitTask,
-                        sidecarExitTask,
-                        "cgroup completion record",
-                        execution.Token).ConfigureAwait(false);
-                    postCompletionSampleCheckpoint = monitor.SampleCount;
-                    await AwaitMeasurementPhaseAsync(monitor.WaitForSampleAfterAsync(postCompletionSampleCheckpoint, execution.Token), targetExitTask, sidecarExitTask, "post-completion stats sample", execution.Token).ConfigureAwait(false);
-                    if (monitor.SampleCount <= postCompletionSampleCheckpoint)
-                    {
-                        throw MeasurementProtocolFailure("Docker stats did not produce a positive sample after completion.");
-                    }
-                    await AwaitMeasurementPhaseAsync(docker.UploadRuntimeMeasurementSignalAsync(measurementSidecarContainerId, token, containerId, RuntimeMeasurementSignalKind.Finish, execution.Token), targetExitTask, sidecarExitTask, "measurement finish signal", execution.Token, allowSidecarExitAfterPhase: true).ConfigureAwait(false);
-                    var sidecarExit = await AwaitMeasurementPhaseAsync(sidecarExitTask, targetExitTask, "measurement sidecar exit", execution.Token).ConfigureAwait(false);
-                    if (sidecarExit.StatusCode != 0 || sidecarExit.OomKilled || !string.IsNullOrWhiteSpace(sidecarExit.Error))
-                    {
-                        throw MeasurementProtocolFailure("The measurement sidecar did not exit cleanly after the finish signal.");
-                    }
-                    if (await RemoveQuietlyAsync(measurementSidecarContainerId).ConfigureAwait(false))
-                        measurementSidecarContainerId = null;
-
-                    await docker.StopContainerAsync(containerId, TimeSpan.FromSeconds(1), execution.Token).ConfigureAwait(false);
-                    var keeperExit = await targetExitTask.ConfigureAwait(false);
-                    if (keeperExit.StatusCode != 143 || keeperExit.OomKilled || !string.IsNullOrWhiteSpace(keeperExit.Error))
-                    {
-                        throw MeasurementProtocolFailure("The measured keeper did not exit cleanly after Supervisor stopped it.");
-                    }
-                    exit = new RuntimeContainerExit(execExitCode.Value, OomKilled: false, Error: null);
-                }
-                catch (OperationCanceledException) when (execution.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (RuntimeJobFailureException)
-                {
-                    throw;
-                }
-                catch (Exception exception)
-                {
-                    throw MeasurementProtocolFailure($"The measured runtime protocol failed: {exception.Message}");
-                }
-
-                try
-                {
-                    var completionMeasurement = runtimeMeasurement ?? throw MeasurementProtocolFailure("The measurement sidecar did not publish a completion record.");
-                    resourceUsage = await StopResourceMonitorAsync(monitor).ConfigureAwait(false);
-                    resourceMonitor = null;
-                    resourceUsage = resourceUsage with { PeakMemoryBytes = Math.Max(resourceUsage.PeakMemoryBytes, completionMeasurement.PeakMemoryBytes), CompletionPeakMemoryBytes = completionMeasurement.PeakMemoryBytes, PostCompletionSampleCount = checked(resourceUsage.SampleCount - postCompletionSampleCheckpoint) };
-                }
-                catch (Exception exception)
-                {
-                    cleanupSucceeded = false;
-                    resourceMonitor = null;
-                    measurementFailureCode = "resource-monitor-stop-failed";
-                    measurementFailureMessage = exception.Message;
-                    throw;
-                }
-            }
             stopwatch.Stop();
             var result = (OperationResult)await ResolveResultAsync(createResult(capture, exit, stopwatch.Elapsed, profile, capture.OutputTruncated));
-            measurementResult = result;
             telemetryOutcome = TelemetryOutcome(result);
             sessionReusable = result switch
             {
@@ -584,19 +291,12 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
         }
         catch (OperationCanceledException) when (operation.CancellationToken.IsCancellationRequested)
         {
-            measurementFailureCode ??= "operation-cancelled";
-            measurementFailureMessage ??= "The runtime operation was cancelled.";
             telemetryOutcome = SharpLabNextTelemetryOutcome.Cancelled;
-            sessionReusable = sessionLease is not null
-                ? await StopSessionContainerQuietlyAsync(containerId).ConfigureAwait(false) : false;
-            if (sessionLease is null && measurement?.CollectResources != true)
-                await KillQuietlyAsync(containerId);
+            sessionReusable = await StopOrKillAsync(sessionLease, containerId).ConfigureAwait(false);
             stopwatch.Stop();
             if (profile is not null)
             {
-                OperationResult result = kind == RuntimeJobKind.Run
-                    ? CreateCancelledRunResult(stopwatch.Elapsed, profile) : CreateCancelledJitResult(stopwatch.Elapsed, profile);
-                measurementResult = result;
+                OperationResult result = kind == RuntimeJobKind.Run ? CreateCancelledRunResult(stopwatch.Elapsed, profile) : CreateCancelledJitResult(stopwatch.Elapsed, profile);
                 Append(operation, new TypedResultOperationEventPayload(result));
             }
 
@@ -604,19 +304,12 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
         }
         catch (OperationCanceledException)
         {
-            measurementFailureCode ??= "operation-timeout";
-            measurementFailureMessage ??= "The runtime operation exceeded its deadline.";
             telemetryOutcome = SharpLabNextTelemetryOutcome.TimedOut;
-            sessionReusable = sessionLease is not null
-                ? await StopSessionContainerQuietlyAsync(containerId).ConfigureAwait(false) : false;
-            if (sessionLease is null && measurement?.CollectResources != true)
-                await KillQuietlyAsync(containerId);
+            sessionReusable = await StopOrKillAsync(sessionLease, containerId).ConfigureAwait(false);
             stopwatch.Stop();
             if (profile is not null)
             {
-                OperationResult result = kind == RuntimeJobKind.Run
-                    ? CreateTimeoutRunResult(stopwatch.Elapsed, profile) : CreateTimeoutJitResult(stopwatch.Elapsed, profile);
-                measurementResult = result;
+                OperationResult result = kind == RuntimeJobKind.Run ? CreateTimeoutRunResult(stopwatch.Elapsed, profile) : CreateTimeoutJitResult(stopwatch.Elapsed, profile);
                 Append(operation, new TypedResultOperationEventPayload(result));
                 Append(operation, new CompletedOperationEventPayload(OperationCompletionStatus.Completed, stopwatch.Elapsed));
             }
@@ -627,83 +320,42 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
         }
         catch (RuntimeOutputLimitException)
         {
-            measurementFailureCode ??= "operation-output-limit-exceeded";
-            measurementFailureMessage ??= "The runtime operation exceeded its output limit.";
             telemetryOutcome = SharpLabNextTelemetryOutcome.Overloaded;
-            sessionReusable = sessionLease is not null
-                ? await StopSessionContainerQuietlyAsync(containerId).ConfigureAwait(false) : false;
-            if (sessionLease is null && measurement?.CollectResources != true)
-                await KillQuietlyAsync(containerId);
+            sessionReusable = await StopOrKillAsync(sessionLease, containerId).ConfigureAwait(false);
             stopwatch.Stop();
             if (profile is not null)
             {
-                OperationResult result = kind == RuntimeJobKind.Run
-                    ? CreateOutputLimitRunResult(stopwatch.Elapsed, profile) : CreateOutputLimitJitResult(stopwatch.Elapsed, profile);
-                measurementResult = result;
+                OperationResult result = kind == RuntimeJobKind.Run ? CreateOutputLimitRunResult(stopwatch.Elapsed, profile) : CreateOutputLimitJitResult(stopwatch.Elapsed, profile);
                 Append(operation, new TypedResultOperationEventPayload(result));
                 Append(operation, new CompletedOperationEventPayload(OperationCompletionStatus.Completed, stopwatch.Elapsed));
             }
         }
         catch (RuntimeJobFailureException exception)
         {
-            measurementFailureCode ??= exception.Code;
-            measurementFailureMessage ??= exception.PublicMessage;
             Fail(operation, exception.Code, exception.Category, exception.PublicMessage, exception.Retryable);
         }
         catch (Exception exception)
         {
-            measurementFailureCode ??= "runtime-job-failed";
-            measurementFailureMessage ??= exception.Message;
             LogRuntimeJobFailed(logger, operation.Handle.OperationId, exception);
             Fail(operation, "runtime-job-failed", WorkerErrorCategory.Unavailable, "The isolated runtime job could not be completed.", retryable: true);
         }
         finally
         {
-            runtimeExecution?.Dispose();
             stopwatch.Stop();
             if (attachedOutput is not null)
-            {
-                try
-                {
-                    await attachedOutput.DisposeAsync().ConfigureAwait(false);
-                }
-                catch (Exception exception)
-                {
-                    cleanupSucceeded = false;
-                    measurementFailureCode ??= "runtime-output-detach-failed";
-                    measurementFailureMessage ??= exception.Message;
-                }
-            }
-            if (resourceMonitor is not null)
-            {
-                try
-                {
-                    resourceUsage = await StopResourceMonitorAsync(resourceMonitor).ConfigureAwait(false);
-                    resourceMonitor = null;
-                }
-                catch (Exception exception)
-                {
-                    cleanupSucceeded = false;
-                    resourceMonitor = null;
-                    measurementFailureCode ??= "resource-monitor-stop-failed";
-                    measurementFailureMessage ??= exception.Message;
-                }
-            }
+                await attachedOutput.DisposeAsync().ConfigureAwait(false);
             SharpLabNextTelemetry.Metrics.RecordRuntime(kind == RuntimeJobKind.Run ? SharpLabNextRuntimeOperation.Run : SharpLabNextRuntimeOperation.Jit, runtimeProfileId, stopwatch.Elapsed, telemetryOutcome);
             if (sessionLease is not null)
             {
-                cleanupSucceeded = false;
                 await sessionLease.CompleteAsync(sessionReusable).ConfigureAwait(false);
             }
             else
             {
                 try
                 {
-                    cleanupSucceeded &= await RemoveQuietlyAsync(measurementSidecarContainerId);
-                    cleanupSucceeded &= await RemoveQuietlyAsync(containerId);
-                    cleanupSucceeded &= await RemoveQuietlyAsync(materializerContainerId);
-                    cleanupSucceeded &= await RemoveWorkspaceVolumeQuietlyAsync(workspaceVolumeName);
-                    cleanupSucceeded &= await RemoveWorkspaceVolumeQuietlyAsync(measurementVolumeName);
+                    await RemoveQuietlyAsync(containerId);
+                    await RemoveQuietlyAsync(materializerContainerId);
+                    await RemoveWorkspaceVolumeQuietlyAsync(workspaceVolumeName);
                 }
                 finally
                 {
@@ -711,90 +363,17 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
                         await oneShotAdmission.DisposeAsync().ConfigureAwait(false);
                 }
             }
-            cleanupSucceeded &= await ReleaseLeaseQuietlyAsync(leaseToken);
-            var audit = measurement is null
-                ? null : await CreateAuditAsync(containerId, command, implementation, descriptor, profile, capture, kind, cleanupSucceeded).ConfigureAwait(false);
-            measurement?.Complete(measurementFailureCode, measurementFailureMessage, resourceUsage, measurementResult, cleanupSucceeded, audit);
+            await ReleaseLeaseQuietlyAsync(leaseToken);
         }
     }
 
-    private async Task<RuntimeJobAudit?> CreateAuditAsync(string? containerId, IReadOnlyList<string>? command, string? implementation, ArtifactBundleDescriptor? descriptor, RuntimeProfileOptions? profile, RuntimeFrameCapture? capture, RuntimeJobKind kind, bool cleanupSucceeded)
+    // A session container survives a cancelled or failed job only if it can be stopped cleanly.
+    private async Task<bool> StopOrKillAsync(RuntimeSessionLease? sessionLease, string? containerId)
     {
-        if (containerId is null || command is null || implementation is null || descriptor is null || profile is null || capture is null)
-        {
-            return null;
-        }
-
-        var normalizedEntry = ArtifactPath.Normalize(descriptor.Manifest.EntryAssembly);
-        var entry = descriptor.Manifest.Files.SingleOrDefault(file => StringComparer.Ordinal.Equals(ArtifactPath.Normalize(file.Path), normalizedEntry));
-        if (entry is null)
-            return null;
-
-        var entryPath = kind == RuntimeJobKind.Jit
-            ? RuntimeProfileCommandBuilder.CreateJitCommand(profile, normalizedEntry, null).FirstOrDefault(token => IsWorkspaceAssemblyPath(token, profile.Operations?.Jit?.PathStyle)) : RuntimeProfileCommandBuilder.CreateRunCommand(profile, normalizedEntry, []).FirstOrDefault(token => IsWorkspaceAssemblyPath(token, profile.Operations?.Run?.PathStyle));
-        entryPath ??= command.FirstOrDefault(token => IsWorkspaceAssemblyPath(token, kind == RuntimeJobKind.Jit ? profile.Operations?.Jit?.PathStyle : profile.Operations?.Run?.PathStyle));
-        if (entryPath is null)
-            return null;
-
-        var containerRemoved = false;
-        if (cleanupSucceeded)
-        {
-            try
-            {
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                var remaining = await docker.ListManagedContainersAsync(_options.ContainerLabel, _options.ResourceScope, timeout.Token).ConfigureAwait(false);
-                containerRemoved = remaining.All(container => !StringComparer.Ordinal.Equals(container.Id, containerId));
-            }
-            catch (Exception exception)
-            {
-                LogAuditCleanupVerificationFailed(logger, containerId, exception);
-            }
-        }
-
-        return new RuntimeJobAudit(
-            containerId,
-            command.ToArray(),
-            implementation,
-            entryPath,
-            entry.Digest,
-            capture.RuntimeFrameCount,
-            new Dictionary<string, int>(capture.FrameKinds, StringComparer.Ordinal),
-            capture.Stdout.ToArray(),
-            capture.Stderr.ToArray(),
-            capture.InspectionPayloads.ToArray(),
-            capture.FlowPayloads.ToArray(),
-            MapObservedException(capture.Exception),
-            capture.Exit?.Status,
-            capture.Exit?.ExitCode,
-            ParseJitAuditMethods(capture.JitSummary.ToArray()),
-            containerRemoved,
-            containerRemoved);
-    }
-
-    private static bool IsWorkspaceAssemblyPath(string token, string? pathStyle) =>
-        StringComparer.Ordinal.Equals(pathStyle, RuntimeOperationPathStyles.WineZ)
-            ? token.StartsWith("Z:\\workspace\\", StringComparison.OrdinalIgnoreCase) &&
-              (token.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || token.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) : token.StartsWith("/workspace/", StringComparison.Ordinal) &&
-              (token.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || token.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
-
-    private static RuntimeObservedException? MapObservedException(ChildExceptionPayload? exception) =>
-        exception is null
-            ? null : new RuntimeObservedException(exception.TypeName, exception.Message, exception.StackTrace, MapObservedException(exception.InnerException));
-
-    private static RuntimeJitAuditMethod[] ParseJitAuditMethods(ReadOnlySpan<byte> summaryBytes)
-    {
-        if (summaryBytes.IsEmpty)
-            return [];
-
-        var summary = JsonSerializer.Deserialize<JitSummaryPayload>(summaryBytes, JsonOptions);
-        return summary?.Methods.Where(static method => method.Status == "prepared").Select(static method => new RuntimeJitAuditMethod(
-                method.Method,
-                method.DisplayName ?? method.Method,
-                method.NativeCodeSize,
-                method.InstructionCount,
-                method.EvidenceRanges?.Where(static range => range.IlOffset >= 0 && range.NativeStartOffset >= 0 && range.NativeEndOffset > range.NativeStartOffset && !string.IsNullOrWhiteSpace(range.Document) && range.StartLine >= 1 && range.StartColumn >= 1 && range.EndLine >= range.StartLine && range.EndColumn >= 1).Select(static range => new RuntimeJitEvidenceRange(range.IlOffset, range.NativeStartOffset, range.NativeEndOffset, range.Document, range.StartLine, range.StartColumn, range.EndLine, range.EndColumn))
-                    .ToArray() ?? [],
-                method.MappingSource ?? "none")).ToArray() ?? [];
+        if (sessionLease is not null)
+            return await StopSessionContainerQuietlyAsync(containerId).ConfigureAwait(false);
+        await KillQuietlyAsync(containerId);
+        return false;
     }
 
     private static ValueTask<object> ResolveResultAsync(object result) =>
@@ -1023,7 +602,7 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
         writer.WriteEntry(entry);
     }
 
-    private async Task CaptureFramesAsync(OperationStart operation, Stream logs, RuntimeFrameCapture capture, long maximumOutputBytes, RuntimeJobKind kind, RunInstrumentation? instrumentation, CancellationToken cancellationToken, Action? hangReadyObserver = null)
+    private async Task CaptureFramesAsync(OperationStart operation, Stream logs, RuntimeFrameCapture capture, long maximumOutputBytes, RuntimeJobKind kind, RunInstrumentation? instrumentation, CancellationToken cancellationToken)
     {
         var reader = new RuntimeFrameLogReader(logs);
         long previousSequence = 0;
@@ -1040,8 +619,6 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
             {
                 case RuntimeFrameKind.Stdout:
                     capture.Stdout.Write(frame.Payload.Span);
-                    if (hangReadyObserver is not null && capture.ObserveCapabilityMarker(CapabilityHangReadyMarkerBytes))
-                        hangReadyObserver?.Invoke();
                     EmitOutput(operation, capture, frame.Payload, OutputChannel.Stdout, maximumOutputBytes);
                     break;
                 case RuntimeFrameKind.Stderr:
@@ -1618,116 +1195,6 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
         }
     }
 
-    private static async Task<RuntimeContainerResourceUsage> StopResourceMonitorAsync(IRuntimeContainerResourceMonitor monitor)
-    {
-        try
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            return await monitor.StopAsync(timeout.Token).ConfigureAwait(false);
-        }
-        finally
-        {
-            await monitor.DisposeAsync().ConfigureAwait(false);
-        }
-    }
-
-    private static Task AwaitMeasurementPhaseAsync(Task phase, Task<RuntimeContainerExit> targetExit, string phaseName, CancellationToken cancellationToken) =>
-        AwaitMeasurementPhaseAsync(phase, targetExit, sidecarExit: null, phaseName, cancellationToken);
-
-    private static async Task AwaitMeasurementPhaseAsync(Task phase, Task<RuntimeContainerExit> targetExit, Task<RuntimeContainerExit>? sidecarExit, string phaseName, CancellationToken cancellationToken, bool allowSidecarExitAfterPhase = false)
-    {
-        var completed = await (sidecarExit is null ? Task.WhenAny(phase, targetExit) : Task.WhenAny(phase, targetExit, sidecarExit)).WaitAsync(cancellationToken).ConfigureAwait(false);
-        if (ReferenceEquals(completed, targetExit) || targetExit.IsCompleted)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            ObserveFault(phase);
-            throw await CreateEarlyTargetExitFailureAsync(targetExit, phaseName).ConfigureAwait(false);
-        }
-        if (sidecarExit is not null && ReferenceEquals(completed, sidecarExit) && !(allowSidecarExitAfterPhase && phase.IsCompletedSuccessfully))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            ObserveFault(phase);
-            throw await CreateEarlySidecarExitFailureAsync(sidecarExit, phaseName).ConfigureAwait(false);
-        }
-
-        await phase.ConfigureAwait(false);
-        if (targetExit.IsCompleted)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            throw await CreateEarlyTargetExitFailureAsync(targetExit, phaseName).ConfigureAwait(false);
-        }
-        if (!allowSidecarExitAfterPhase && sidecarExit?.IsCompleted == true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            throw await CreateEarlySidecarExitFailureAsync(sidecarExit, phaseName).ConfigureAwait(false);
-        }
-    }
-
-    private static Task<T> AwaitMeasurementPhaseAsync<T>(Task<T> phase, Task<RuntimeContainerExit> targetExit, string phaseName, CancellationToken cancellationToken) =>
-        AwaitMeasurementPhaseAsync(phase, targetExit, sidecarExit: null, phaseName, cancellationToken);
-
-    private static async Task<T> AwaitMeasurementPhaseAsync<T>(Task<T> phase, Task<RuntimeContainerExit> targetExit, Task<RuntimeContainerExit>? sidecarExit, string phaseName, CancellationToken cancellationToken, bool allowSidecarExitAfterPhase = false)
-    {
-        var completed = await (sidecarExit is null ? Task.WhenAny(phase, targetExit) : Task.WhenAny(phase, targetExit, sidecarExit)).WaitAsync(cancellationToken).ConfigureAwait(false);
-        if (ReferenceEquals(completed, targetExit) || targetExit.IsCompleted)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            ObserveFault(phase);
-            throw await CreateEarlyTargetExitFailureAsync(targetExit, phaseName).ConfigureAwait(false);
-        }
-        if (sidecarExit is not null && ReferenceEquals(completed, sidecarExit) && !(allowSidecarExitAfterPhase && phase.IsCompletedSuccessfully))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            ObserveFault(phase);
-            throw await CreateEarlySidecarExitFailureAsync(sidecarExit, phaseName).ConfigureAwait(false);
-        }
-
-        var result = await phase.ConfigureAwait(false);
-        if (targetExit.IsCompleted)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            throw await CreateEarlyTargetExitFailureAsync(targetExit, phaseName).ConfigureAwait(false);
-        }
-        if (!allowSidecarExitAfterPhase && sidecarExit?.IsCompleted == true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            throw await CreateEarlySidecarExitFailureAsync(sidecarExit, phaseName).ConfigureAwait(false);
-        }
-        return result;
-    }
-
-    private static async Task<RuntimeJobFailureException> CreateEarlyTargetExitFailureAsync(Task<RuntimeContainerExit> targetExit, string phaseName)
-    {
-        try
-        {
-            var exit = await targetExit.ConfigureAwait(false);
-            return MeasurementProtocolFailure($"The measured keeper exited during {phaseName} " + $"(status {exit.StatusCode}, OOM {exit.OomKilled}, error '{exit.Error ?? string.Empty}').");
-        }
-        catch (Exception exception)
-        {
-            return MeasurementProtocolFailure($"The measured keeper wait failed during {phaseName}: {exception.Message}");
-        }
-    }
-
-    private static async Task<RuntimeJobFailureException> CreateEarlySidecarExitFailureAsync(Task<RuntimeContainerExit> sidecarExit, string phaseName)
-    {
-        try
-        {
-            var exit = await sidecarExit.ConfigureAwait(false);
-            return MeasurementProtocolFailure($"The measurement sidecar exited during {phaseName} " + $"(status {exit.StatusCode}, OOM {exit.OomKilled}, error '{exit.Error ?? string.Empty}').");
-        }
-        catch (Exception exception)
-        {
-            return MeasurementProtocolFailure($"The measurement sidecar wait failed during {phaseName}: {exception.Message}");
-        }
-    }
-
-    private static void ObserveFault(Task task) =>
-        _ = task.ContinueWith(static completed => _ = completed.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-
-    private static RuntimeJobFailureException MeasurementProtocolFailure(string message) =>
-        new("runtime-measurement-protocol-failed", WorkerErrorCategory.Unavailable, message, retryable: false);
-
     private static string CreateContainerName(RuntimeJobKind kind) =>
         $"sln-{kind.ToString().ToLowerInvariant()}-{Guid.NewGuid():N}";
 
@@ -1756,43 +1223,6 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
         public List<RuntimeFlowPayload> FlowPayloads { get; } = [];
         public MemoryStream JitAssembly { get; } = new();
         public MemoryStream JitSummary { get; } = new();
-        public bool HangReadyMarkerObserved { get; private set; }
-        private int _markerScanOffset;
-
-        public bool ObserveCapabilityMarker(ReadOnlySpan<byte> marker)
-        {
-            if (HangReadyMarkerObserved || marker.IsEmpty || Stdout.Length > int.MaxValue)
-                return false;
-
-            var output = Stdout.GetBuffer().AsSpan(0, checked((int)Stdout.Length));
-            // Re-scan only the small overlap needed for a marker split across
-            // frames. This keeps marker recognition linear in captured output
-            // instead of repeatedly walking the complete stdout buffer.
-            var scanStart = Math.Max(0, _markerScanOffset - marker.Length - 1);
-            for (var offset = scanStart; offset <= output.Length - marker.Length; offset++)
-            {
-                if (!output.Slice(offset, marker.Length).SequenceEqual(marker))
-                    continue;
-
-                var startsLine = offset == 0 || output[offset - 1] is (byte)'\r' or (byte)'\n';
-                var end = offset + marker.Length;
-                // A frame boundary is not a line boundary. If the marker is
-                // the final bytes currently captured, defer recognition until
-                // a later frame supplies the required newline.
-                var endsLine = end < output.Length &&
-                    (output[end] is (byte)'\r' or (byte)'\n');
-                if (startsLine && endsLine)
-                {
-                    HangReadyMarkerObserved = true;
-                    return true;
-                }
-            }
-
-            _markerScanOffset = output.Length;
-
-            return false;
-        }
-
         public void RecordFrame(RuntimeFrameKind kind)
         {
             RuntimeFrameCount = checked(RuntimeFrameCount + 1);
@@ -1843,9 +1273,6 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
 
     [LoggerMessage(EventId = 4006, Level = LogLevel.Warning, Message = "Failed to stop reusable runtime session container {ContainerId} cleanly.")]
     private static partial void LogSessionContainerStopFailed(ILogger logger, string containerId, Exception exception);
-
-    [LoggerMessage(EventId = 4007, Level = LogLevel.Warning, Message = "Failed to verify removal of audited runtime container {ContainerId}.")]
-    private static partial void LogAuditCleanupVerificationFailed(ILogger logger, string containerId, Exception exception);
 }
 
 public sealed partial class RuntimeContainerReaper(IDockerEngineClient docker, IOptions<RuntimeSupervisorOptions> configuredOptions, ILogger<RuntimeContainerReaper> logger) : BackgroundService

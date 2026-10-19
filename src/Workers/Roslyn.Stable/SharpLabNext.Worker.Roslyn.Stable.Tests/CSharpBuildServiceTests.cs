@@ -46,7 +46,7 @@ public sealed class CSharpBuildServiceTests
             })
 .Build();
 
-        var settings = RoslynWorkerSettings.FromConfiguration(configuration);
+        var settings = RoslynWorkerSettings.FromConfiguration(configuration, AppContext.BaseDirectory);
 
         Assert.Equal(CSharpBuildService.GetLoadedCompilerVersion(), settings.Identity.CompilerVersion);
         Assert.Equal(["runtime.netfx48-wine"], settings.Identity.RequiredRuntimeFeatureTags);
@@ -87,45 +87,6 @@ public sealed class CSharpBuildServiceTests
     }
 
     [Fact]
-    public void ReferenceSetConfigurationOverridesTheLegacyWorkerArtifactContract()
-    {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["RoslynWorker:ReleaseId"] = "content",
-                ["RoslynWorker:ToolchainId"] = "roslyn-stable",
-                ["RoslynWorker:WorkerImageId"] = "content-worker-image",
-                ["RoslynWorker:ArtifactContract:RuntimeFamily"] = "legacy-family",
-                ["RoslynWorker:ArtifactContract:MetadataFeatureTags:0"] = "metadata.legacy",
-                ["ReferenceSets:custom-ref:Path"] = "custom-path",
-                ["ReferenceSets:custom-ref:TargetFramework"] = "net9.0",
-                ["ReferenceSets:custom-ref:FrameworkVersion"] = "9.0.7",
-                ["ReferenceSets:custom-ref:RuntimeFamily"] = "custom-coreclr",
-                ["ReferenceSets:custom-ref:FrameworkName"] = "Custom.Framework",
-                ["ReferenceSets:custom-ref:RuntimeFrameworkVersion"] = "9.0.1",
-                ["ReferenceSets:custom-ref:Architecture"] = "x64",
-                ["ReferenceSets:custom-ref:ExecutableExtension"] = ".exe",
-                ["ReferenceSets:custom-ref:LibraryExtension"] = ".dll",
-                ["ReferenceSets:custom-ref:RequiredRuntimeFeatureTags:0"] = "runtime.custom",
-                ["ReferenceSets:custom-ref:MetadataFeatureTags:0"] = "metadata.custom",
-                ["ReferenceSets:custom-ref:CompatibilityGroup"] = "custom-group",
-                ["ReferenceSets:custom-ref:IncludeSharpLabRuntime"] = "false"
-            })
-.Build();
-
-        var referenceSet = Assert.Single(RoslynWorkerSettings.FromConfiguration(configuration).ReferenceSets);
-
-        Assert.Equal("custom-coreclr", referenceSet.RuntimeFamily);
-        Assert.Equal("Custom.Framework", referenceSet.FrameworkName);
-        Assert.Equal("9.0.1", referenceSet.GetRuntimeFrameworkVersion());
-        Assert.Equal("x64", referenceSet.Architecture);
-        Assert.Equal(".exe", referenceSet.ExecutableFileExtension);
-        Assert.Equal(["runtime.custom"], referenceSet.RequiredRuntimeFeatureTags);
-        Assert.Equal(["metadata.custom"], referenceSet.MetadataFeatureTags);
-        Assert.Equal("custom-group", referenceSet.CompatibilityGroup);
-        Assert.False(referenceSet.IncludeSharpLabRuntime);
-    }
-
-    [Fact]
     public void FrameworkReferenceSetRetainsExactRuntimeVersionUnderNet48WorkerDefault()
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -141,12 +102,11 @@ public sealed class CSharpBuildServiceTests
                 ["RoslynWorker:ArtifactContract:LibraryFileExtension"] = ".dll",
                 ["ReferenceSets:netfx20-managed-ref:Path"] = "test-path",
                 ["ReferenceSets:netfx20-managed-ref:TargetFramework"] = "net20",
-                ["ReferenceSets:netfx20-managed-ref:FrameworkVersion"] = "1.0.3",
-                ["ReferenceSets:netfx20-managed-ref:RuntimeFrameworkVersion"] = "2.0"
+                ["ReferenceSets:netfx20-managed-ref:FrameworkVersion"] = "1.0.3"
             })
 .Build();
 
-        var settings = RoslynWorkerSettings.FromConfiguration(configuration);
+        var settings = RoslynWorkerSettings.FromConfiguration(configuration, AppContext.BaseDirectory);
         var referenceSet = Assert.Single(settings.ReferenceSets);
 
         Assert.Equal("4.8", settings.Identity.ArtifactFrameworkVersion);

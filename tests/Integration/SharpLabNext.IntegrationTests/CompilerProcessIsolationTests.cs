@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using SharpLabNext.Contracts;
 using SharpLabNext.RunnerFixture;
+using SharpLabNext.Testing;
 using SharpLabNext.WorkerHost;
 
 namespace SharpLabNext.IntegrationTests;
@@ -17,7 +18,6 @@ public sealed class CompilerProcessIsolationTests
         var outputDirectory = Path.Combine(root, projectDirectory, "bin", "Release", "net10.0");
         var assemblyPath = Path.Combine(outputDirectory, assemblyName);
         Assert.True(File.Exists(assemblyPath), assemblyPath);
-        var referencePath = FindReferencePath("net10-ref", "10.0.9", "net10.0");
         var workRoot = Path.Combine(Path.GetTempPath(), "SharpLabNext-CompilerChild", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workRoot);
         try
@@ -27,7 +27,9 @@ public sealed class CompilerProcessIsolationTests
                 ["ASPNETCORE_ENVIRONMENT"] = "Staging",
                 ["DOTNET_ENVIRONMENT"] = "Staging",
                 ["InternalServiceAuth__Required"] = "false",
-                ["ReferenceSets__net10-ref__Path"] = referencePath,
+                ["ReferenceSets__net10-ref__Path"] = TestReferenceSets.Net10.Path,
+                ["ReferenceSets__net10-ref__TargetFramework"] = "net10.0",
+                ["ReferenceSets__net10-ref__FrameworkVersion"] = TestReferenceSets.Net10.Version,
                 ["FSharpWorker__WorkRoot"] = workRoot,
                 ["PeachPie__WorkRoot"] = workRoot
             };
@@ -95,7 +97,9 @@ public sealed class CompilerProcessIsolationTests
                 ["ASPNETCORE_ENVIRONMENT"] = "Staging",
                 ["DOTNET_ENVIRONMENT"] = "Staging",
                 ["InternalServiceAuth__Required"] = "false",
-                ["ReferenceSets__net10-ref__Path"] = FindReferencePath("net10-ref", "10.0.9", "net10.0"),
+                ["ReferenceSets__net10-ref__Path"] = TestReferenceSets.Net10.Path,
+                ["ReferenceSets__net10-ref__TargetFramework"] = "net10.0",
+                ["ReferenceSets__net10-ref__FrameworkVersion"] = TestReferenceSets.Net10.Version,
                 ["PeachPie__WorkRoot"] = workRoot
             };
             using var runner = new CompilerProcessRunner(
@@ -252,33 +256,6 @@ public sealed class CompilerProcessIsolationTests
             current = current.Parent;
         }
         throw new DirectoryNotFoundException("The repository root was not found.");
-    }
-
-    private static string FindReferencePath(string id, string version, string targetFramework)
-    {
-        var materializedRoot = Environment.GetEnvironmentVariable("SHARPLABNEXT_TEST_CORECLR_REFERENCE_SETS");
-        if (!string.IsNullOrWhiteSpace(materializedRoot))
-        {
-            var materialized = Path.Combine(materializedRoot, id);
-            if (Directory.Exists(materialized))
-                return materialized;
-        }
-
-        var roots = new[]
-        {
-            Environment.GetEnvironmentVariable("DOTNET_ROOT"),
-            Environment.GetEnvironmentVariable("DOTNET_ROOT_X64"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet"),
-            "/usr/share/dotnet",
-            "/usr/local/share/dotnet"
-        };
-        foreach (var root in roots.Where(static value => !string.IsNullOrWhiteSpace(value)))
-        {
-            var candidate = Path.Combine(root!, "packs", "Microsoft.NETCore.App.Ref", version, "ref", targetFramework);
-            if (Directory.Exists(candidate))
-                return candidate;
-        }
-        throw new DirectoryNotFoundException($"The .NET {version} reference set was not found.");
     }
 
     private sealed record RawBuildExecution(JsonElement Result);

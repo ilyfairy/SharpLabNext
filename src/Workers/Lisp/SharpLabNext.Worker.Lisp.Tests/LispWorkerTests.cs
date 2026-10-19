@@ -18,7 +18,7 @@ public sealed class LispWorkerTests
             WriteRuntimeAssets(settings.DotclDirectory);
             var runner = new RecordingCompilerSandboxRunner(new LispCompilerResponse(123, CompilationSucceeded: true, EmitSucceeded: true, [0x4d, 0x5a, 1, 2, 3], []));
             var manifest = LoadManifest();
-            var service = new LispBuildService(new LispReferenceSetProvider(settings.ReferenceSets, requireAttestation: false), runner, settings, manifest);
+            var service = new LispBuildService(new LispReferenceSetProvider(settings.ReferenceSets), runner, settings, manifest);
 
             var execution = await service.BuildAsync(CreateRequest(BuildTarget.Artifact, "(format t \"hello~%\")"), TestContext.Current.CancellationToken);
 
@@ -59,8 +59,10 @@ public sealed class LispWorkerTests
     public void CompilerChildLoadsPinnedSettingsFromThePublishedApplicationDirectory()
     {
         var builder = LispCompilerChild.CreateBuilder();
+        // Production images mount /reference-sets; the host test points discovery at the materialized sets.
+        builder.Configuration["ReferenceSets:Root"] = TestReferenceSets.Root;
 
-        var settings = LispWorkerSettings.FromConfiguration(builder.Configuration);
+        var settings = LispWorkerSettings.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
 
         Assert.Equal(AppContext.BaseDirectory, builder.Environment.ContentRootPath);
         Assert.Equal(LispToolchain.ToolchainId, settings.CompilerSandbox.Id);
@@ -75,7 +77,7 @@ public sealed class LispWorkerTests
         Path.Combine(root, "dotcl"),
         Path.Combine(root, "dotcl", "runtime"),
         Path.Combine(root, "dotcl", LispToolchain.CoreName),
-        [new LispReferenceSetDefinition("net10-ref", TestReferenceSets.Net10.Path, "net10.0", TestReferenceSets.Net10.Version, TestReferenceSets.Net10.Digest)]);
+        [new LispReferenceSetDefinition("net10-ref", TestReferenceSets.Net10.Path, "net10.0", TestReferenceSets.Net10.Version)]);
 
     private static BuildRequest CreateRequest(BuildTarget target, string source, string path = "Program.lisp")
     {

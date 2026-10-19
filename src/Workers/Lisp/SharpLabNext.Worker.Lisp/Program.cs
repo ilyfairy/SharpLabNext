@@ -14,11 +14,11 @@ if (LispCompilerChild.IsInvocation(args))
 var builder = WebApplication.CreateBuilder(args);
 var internalServiceAuthentication = InternalServiceAuthenticationOptions.FromConfiguration(builder.Configuration, builder.Environment);
 var manifest = LanguageWorkerCapabilityManifestSerializer.Load(Path.Combine(AppContext.BaseDirectory, "language-worker.json"));
-var settings = LispWorkerSettings.FromConfiguration(builder.Configuration);
+var settings = LispWorkerSettings.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
 ValidateRuntimeAssets(settings);
-var referenceSets = new LispReferenceSetProvider(settings.ReferenceSets, builder.Environment.IsProduction() || builder.Configuration.GetValue("ReferenceSetAttestation:Required", false));
+var referenceSets = new LispReferenceSetProvider(settings.ReferenceSets);
 var identity = new ServiceIdentity(manifest.WorkerId, ServiceKind.ToolchainWorker, settings.Identity.ReleaseId, ProtocolVersion.WorkerV1, manifest.Capabilities, "ready");
-var hostMetadata = LanguageWorkerHostMetadata.Create(identity.Id, settings.Identity.WorkerImageId, referenceSets.Attestations);
+var hostMetadata = LanguageWorkerHostMetadata.Create(identity.Id, settings.Identity.WorkerImageId, referenceSets.Installed);
 
 builder.AddSharpLabNextObservability(identity.Id, identity.ReleaseId);
 builder.Services.AddSingleton(settings);

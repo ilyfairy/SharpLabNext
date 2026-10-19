@@ -24,10 +24,8 @@ public sealed class MiniLanguageWorkerEndpointTests : IClassFixture<WebApplicati
         {
             builder.UseSetting("ReferenceSets:net10-ref:Path", TestReferenceSets.Net10.Path);
             builder.UseSetting("ReferenceSets:net10-ref:FrameworkVersion", TestReferenceSets.Net10.Version);
-            builder.UseSetting("ReferenceSets:net10-ref:Digest", TestReferenceSets.Net10.Digest);
             builder.UseSetting("ReferenceSets:net11-preview-ref:Path", TestReferenceSets.Net11.Path);
             builder.UseSetting("ReferenceSets:net11-preview-ref:FrameworkVersion", TestReferenceSets.Net11.Version);
-            builder.UseSetting("ReferenceSets:net11-preview-ref:Digest", TestReferenceSets.Net11.Digest);
         });
     }
 

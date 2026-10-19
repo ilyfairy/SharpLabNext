@@ -98,6 +98,6 @@ public sealed class RoslynWorkerHealthService(ReferenceSetProvider referenceSets
             profileIds,
             processIdentity.StartedAtUtc,
             compilerIdentity,
-            referenceSets.Attestations);
+            referenceSets.Installed);
     }
 }
