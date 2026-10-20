@@ -29,12 +29,5 @@
       "pathStyle": "wine-z",
       "command": { "executable": "dotnet", "argv": ["/opt/sharplabnext/SharpLabNext.WineRunner.dll", "bridge", "/usr/lib/wine/wine64", "{entryAssembly}", "--", "{arguments}"] }
     }
-  },
-  "layout": {
-    "runnerKind": "wine-jsharp20",
-    "dotNetHostPath": "dotnet",
-    "wineHostPath": "/usr/lib/wine/wine64",
-    "winePrefixPath": "/opt/wine-jsharp20",
-    "runnerAssemblyPath": "/opt/sharplabnext/SharpLabNext.WineRunner.dll"
   }
 }

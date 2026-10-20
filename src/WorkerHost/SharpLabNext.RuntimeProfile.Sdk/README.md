@@ -7,7 +7,8 @@ A runtime package declares:
 
 - immutable image and runtime/JIT identities;
 - accepted artifact formats and required feature tags;
-- the container/environment kind plus its trusted host and helper layout;
+- the container, Wine prefix, artifact formats, capabilities and helpers its
+  runtime family allows (see below);
 - a fixed Run/JIT executable and argv template bound to a stable helper
   `implementationId`;
 - allowed one-shot container security policies;
@@ -43,11 +44,21 @@ The default modern CoreCLR image contains `SharpLabNext.Runner.dll`,
 UID/GID 1654. New Mono and `wine-netfx` matrix candidates contain
 `SharpLabNext.TargetRuntimeRunner.exe`, expose Run only, and bind it to
 `/usr/bin/mono` or `/usr/lib/wine/wine64` respectively. The .NET Framework 4.8
-row alone may accept an audited x64 mixed PE in addition to managed PE. The
+row may also accept an audited x64 mixed PE in addition to managed PE (only a
+CLR 4 release can; `profiles/versions.json` enables it per release). The
 closed Wine sandbox still runs as the Supervisor's fixed root-Wine profile;
 profiles cannot declare arbitrary users or writable paths. The separately
 reviewed J# compiler/runtime profile continues to use `SharpLabNext.WineRunner`
-and an operator-supplied `vjc.exe` toolchain.
+and an operator-supplied `vjc.exe` toolchain. It is a dedicated runtime: it
+requires the runtime feature it provides from every artifact
+(`requiredArtifactRuntimeFeatureTags`) and keeps a Wine prefix of its own.
+
+Each supported pair of runtime family and Run helper has one descriptor in
+`RuntimeFamilies`: its container (isolation, environment, user), Wine prefix
+rule (none, fixed, one per release, or dedicated), artifact formats,
+capabilities and JIT helpers. Validation checks every profile against the
+descriptor of its family and Run helper, so a new runtime version is one row in
+`profiles/versions.json`, and a new family is one descriptor plus its template.
 
 Every runtime accepts a read-only artifact volume at `/workspace`. Runtime
 containers are networkless, read-only, capability-free and protected by
@@ -57,6 +68,6 @@ environment, resource policy and isolation kind fingerprint remains identical;
 changing any of them destroys that generation.
 
 Start with `samples/Runtimes/dotnet-runtime-template`, validate
-`runtime-profile.json` against the schema included in this package, add the
-matching Catalog and release-lock entries, then run the Supervisor contract and
-security tests before promotion.
+`runtime-profile.json` against the schema included in this package, add its
+version row (or template) under `profiles/` and regenerate, then run the
+Supervisor contract and security tests before promotion.

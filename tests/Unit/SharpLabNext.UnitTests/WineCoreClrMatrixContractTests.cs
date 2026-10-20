@@ -42,8 +42,6 @@ public sealed class WineCoreClrMatrixContractTests
         Assert.Equal(RuntimeContainerEnvironmentKinds.Wine, profile.Container.EnvironmentKind);
         Assert.Equal(RuntimeContainerExecutionUsers.NonRoot, profile.Container.ExecutionUser);
         Assert.Equal(WinePrefix, profile.Container.WinePrefixPath);
-        Assert.Equal(RuntimeRunnerKinds.WineCoreClr, profile.Layout.RunnerKind);
-        Assert.Equal(WinePrefix, profile.Layout.WinePrefixPath);
 
         Assert.Equal(
             [

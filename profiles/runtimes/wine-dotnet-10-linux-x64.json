@@ -146,13 +146,6 @@
       "sourceMappingKind": "none"
     }
   },
-  "layout": {
-    "runnerKind": "wine-coreclr",
-    "dotNetHostPath": "/opt/wine-dotnet/drive_c/dotnet/dotnet.exe",
-    "wineHostPath": "/usr/lib/wine/wine64",
-    "winePrefixPath": "/opt/wine-dotnet",
-    "runnerAssemblyPath": "/opt/sharplabnext/SharpLabNext.LegacyJitInspector.dll"
-  },
   "securityPolicies": [
     {
       "id": "runtime-job-default",

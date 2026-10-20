@@ -24,10 +24,5 @@
         "argv": ["exec", "--fx-version", "${version}", "/opt/sharplabnext/SharpLabNext.LegacyJitInspector.dll", "--runtime-version", "${version}", "run", "{entryAssembly}", "--", "{arguments}"]
       }
     }
-  },
-  "layout": {
-    "runnerKind": "dotnet",
-    "dotNetHostPath": "/opt/sharplabnext/target-dotnet/dotnet",
-    "runnerAssemblyPath": "/opt/sharplabnext/SharpLabNext.LegacyJitInspector.dll"
   }
 }

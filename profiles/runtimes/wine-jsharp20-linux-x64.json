@@ -57,13 +57,6 @@
       }
     }
   },
-  "layout": {
-    "runnerKind": "wine-jsharp20",
-    "dotNetHostPath": "dotnet",
-    "wineHostPath": "/usr/lib/wine/wine64",
-    "winePrefixPath": "/opt/wine-jsharp20",
-    "runnerAssemblyPath": "/opt/sharplabnext/SharpLabNext.WineRunner.dll"
-  },
   "securityPolicies": [
     {
       "id": "runtime-job-wine-jsharp20",

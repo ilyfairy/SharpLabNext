@@ -30,7 +30,7 @@ public sealed class ConstGenericsRuntimeTests
         Assert.Equal(RuntimeImageTag, profile.RuntimeImageId);
         Assert.Equal(["runtime.const-generics.v1"], profile.ProvidedRuntimeFeatureTags);
         Assert.Equal(["metadata.const-generics.v1"], profile.ProvidedMetadataFeatureTags);
-        Assert.Equal("/usr/share/dotnet/dotnet", profile.Layout.DotNetHostPath);
+        Assert.Equal("/usr/share/dotnet/dotnet", profile.Operations?.Run?.Command.Executable);
     }
 
     [Fact]

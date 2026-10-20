@@ -39,7 +39,17 @@ namespace SharpLabNext.LegacyJitInspector
             if (expectedVersion == null)
                 return;
 
-                Version expected = ParseNumericPrefix(expectedVersion);
+            // A runtime image records its exact product version (including any preview suffix), so two previews of one
+            // release cannot stand in for each other.
+            string imageVersion = ReadImageVersion();
+            if (imageVersion != null)
+            {
+                if (!string.Equals(imageVersion, expectedVersion, StringComparison.Ordinal))
+                    throw new InvalidOperationException("The Legacy JIT helper is running on runtime " + imageVersion + ", but the operation selected " + expectedVersion + ".");
+                return;
+            }
+
+            Version expected = ParseNumericPrefix(expectedVersion);
             Version actual = CurrentRuntimeVersion();
             if (!IsCompatible(expected, actual))
             {
@@ -47,14 +57,20 @@ namespace SharpLabNext.LegacyJitInspector
             }
         }
 
-        internal static Version CurrentRuntimeVersion()
+        private static string ReadImageVersion()
         {
             const string imageVersionPath = "/opt/sharplabnext/runtime-version.txt";
-            if (File.Exists(imageVersionPath))
-            {
-                string imageVersion = File.ReadAllText(imageVersionPath).Trim();
+            if (!File.Exists(imageVersionPath))
+                return null;
+            string imageVersion = File.ReadAllText(imageVersionPath).Trim();
+            ValidateSyntax(imageVersion);
+            return imageVersion;
+        }
+
+        internal static Version CurrentRuntimeVersion()
+        {
+            if (ReadImageVersion() is string imageVersion)
                 return ParseNumericPrefix(imageVersion);
-            }
 
             // Environment.Version is the CLR compatibility version on old
             // CoreCLR (for example 4.0.30319.42000 for .NET Core 2.0). The

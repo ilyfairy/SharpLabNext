@@ -27,13 +27,5 @@
       "command": { "executable": "/usr/share/dotnet/dotnet", "argv": ["/opt/sharplabnext/SharpLabNext.WineRunner.dll", "desktop-jit", "{entryAssembly}", "{methodFilter}"] },
       "sourceMappingKind": "none"
     }
-  },
-  "layout": {
-    "runnerKind": "wine-netfx",
-    "dotNetHostPath": "/usr/lib/wine/wine64",
-    "wineHostPath": "/usr/lib/wine/wine64",
-    "winePrefixPath": "/opt/wine-netfx/${prefix}",
-    "runnerAssemblyPath": "/opt/sharplabnext/SharpLabNext.TargetRuntimeRunner.exe",
-    "jitInspectorAssemblyPath": "/opt/sharplabnext/SharpLabNext.WineRunner.dll"
   }
 }

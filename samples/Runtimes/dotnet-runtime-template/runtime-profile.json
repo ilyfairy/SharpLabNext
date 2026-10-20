@@ -23,10 +23,19 @@
     "environmentKind": "coreclr",
     "executionUser": "1654:1654"
   },
-  "layout": {
-    "dotNetHostPath": "dotnet",
-    "runnerAssemblyPath": "/opt/sharplabnext/SharpLabNext.Runner.dll",
-    "jitInspectorAssemblyPath": "/opt/sharplabnext/SharpLabNext.JitInspector.dll"
+  "operations": {
+    "run": {
+      "implementationId": "sharplabnext-runner-v1",
+      "pathStyle": "unix",
+      "command": { "executable": "/opt/sharplabnext/target-dotnet/dotnet", "argv": ["/opt/sharplabnext/SharpLabNext.Runner.dll", "{entryAssembly}", "--", "{arguments}"] }
+    },
+    "jit": {
+      "implementationId": "sharplabnext-jit-inspector-v1",
+      "pathStyle": "unix",
+      "command": { "executable": "/opt/sharplabnext/target-dotnet/dotnet", "argv": ["/opt/sharplabnext/SharpLabNext.JitInspector.dll", "{entryAssembly}", "{methodFilter}"] },
+      "sourceMappingKind": "linux-profiler",
+      "profilerPath": "/opt/sharplabnext/SharpLabNext.JitProfiler.so"
+    }
   },
   "securityPolicies": [
     {

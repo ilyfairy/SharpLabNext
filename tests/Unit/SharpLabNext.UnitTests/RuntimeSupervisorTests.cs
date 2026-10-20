@@ -200,7 +200,7 @@ public sealed class RuntimeSupervisorTests
         Assert.Equal("--image", environment["SHARPLABNEXT_RUNTIME_LAUNCH_ARG_0"]);
         Assert.Equal("{file:program.image}", environment["SHARPLABNEXT_RUNTIME_LAUNCH_ARG_1"]);
         Assert.DoesNotContain("SHARPLABNEXT_RUNTIME_LAUNCH_WORKDIR", environment);
-        Assert.Equal(profile.Layout.DotNetHostPath, environment["SHARPLABNEXT_DOTNET_HOST"]);
+        Assert.Equal(profile.Operations!.Run!.Command.Executable, environment["SHARPLABNEXT_DOTNET_HOST"]);
         ArtifactManifest[] invalid =
         [
             manifest with { Metadata = new Dictionary<string, string>(StringComparer.Ordinal) { [ArtifactRuntimeLaunchers.MetadataKey] = "other-launcher-v1" } },
@@ -1930,7 +1930,11 @@ public sealed class RuntimeSupervisorTests
                 Capabilities = ["run", "jit-asm"],
                 AllowedSecurityPolicyIds = ["runtime-job-default"],
                 Container = new RuntimeContainerDefinition { ExecutionUser = RuntimeContainerExecutionUsers.NonRoot },
-                Layout = new RuntimeImageLayout { JitInspectorAssemblyPath = "/opt/sharplabnext/SharpLabNext.JitInspector.dll" }
+                Operations = new RuntimeProfileOperations
+                {
+                    Run = new RuntimeRunOperationDefinition { ImplementationId = RuntimeOperationImplementationIds.Runner, Command = new RuntimeOperationCommandDefinition { Executable = "/usr/share/dotnet/dotnet", Argv = ["/opt/sharplabnext/SharpLabNext.Runner.dll", RuntimeOperationPlaceholders.EntryAssembly, "--", RuntimeOperationPlaceholders.Arguments] } },
+                    Jit = new RuntimeJitOperationDefinition { ImplementationId = RuntimeOperationImplementationIds.JitInspector, SourceMappingKind = RuntimeJitSourceMappingKinds.LinuxProfiler, ProfilerPath = "/opt/sharplabnext/SharpLabNext.JitProfiler.so", Command = new RuntimeOperationCommandDefinition { Executable = "/usr/share/dotnet/dotnet", Argv = ["/opt/sharplabnext/SharpLabNext.JitInspector.dll", RuntimeOperationPlaceholders.EntryAssembly, RuntimeOperationPlaceholders.MethodFilter] } }
+                }
             }
         ],
         SecurityPolicies = [new RuntimeSecurityPolicyOptions()]
@@ -1959,7 +1963,6 @@ public sealed class RuntimeSupervisorTests
         ProvidedRuntimeFeatureTags = ["runtime.netfx48-wine"],
         AllowedSecurityPolicyIds = ["runtime-job-wine-netfx"],
         Container = new RuntimeContainerDefinition { IsolationKind = RuntimeContainerIsolationKinds.Wine, EnvironmentKind = RuntimeContainerEnvironmentKinds.Wine, ExecutionUser = RuntimeContainerExecutionUsers.Root, WinePrefixPath = "/opt/wine-dotnet" },
-        Layout = new RuntimeImageLayout { RunnerKind = RuntimeRunnerKinds.WineNetFx, RunnerAssemblyPath = "/opt/sharplabnext/SharpLabNext.WineRunner.dll", WinePrefixPath = "/opt/wine-dotnet" }
     };
 
     private static RuntimeProfileOptions JSharpWineRuntimeProfile() => new()
@@ -1982,7 +1985,6 @@ public sealed class RuntimeSupervisorTests
         RequiredArtifactRuntimeFeatureTags = ["runtime.jsharp20-wine"],
         AllowedSecurityPolicyIds = ["runtime-job-wine-jsharp20"],
         Container = new RuntimeContainerDefinition { IsolationKind = RuntimeContainerIsolationKinds.Wine, EnvironmentKind = RuntimeContainerEnvironmentKinds.Wine, ExecutionUser = RuntimeContainerExecutionUsers.Root, WinePrefixPath = "/opt/wine-jsharp20" },
-        Layout = new RuntimeImageLayout { RunnerKind = RuntimeRunnerKinds.WineJSharp20, RunnerAssemblyPath = "/opt/sharplabnext/SharpLabNext.WineRunner.dll", WinePrefixPath = "/opt/wine-jsharp20" }
     };
 
     private static RuntimeProfileOptions WineNetFx20RuntimeProfile() => new()
@@ -2003,7 +2005,6 @@ public sealed class RuntimeSupervisorTests
         Capabilities = ["run"],
         AllowedSecurityPolicyIds = ["runtime-job-wine-netfx"],
         Container = new RuntimeContainerDefinition { IsolationKind = RuntimeContainerIsolationKinds.Wine, EnvironmentKind = RuntimeContainerEnvironmentKinds.Wine, ExecutionUser = RuntimeContainerExecutionUsers.Root, WinePrefixPath = "/opt/wine-netfx-clr2" },
-        Layout = new RuntimeImageLayout { RunnerKind = RuntimeRunnerKinds.WineNetFx, RunnerAssemblyPath = "/opt/sharplabnext/SharpLabNext.TargetRuntimeRunner.exe", WinePrefixPath = "/opt/wine-netfx-clr2" }
     };
 
     private static ArtifactManifest JSharpManifest()

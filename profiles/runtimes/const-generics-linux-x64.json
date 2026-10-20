@@ -69,12 +69,6 @@
       "profilerPath": "/opt/sharplabnext/SharpLabNext.JitProfiler.so"
     }
   },
-  "layout": {
-    "runnerKind": "dotnet",
-    "dotNetHostPath": "/usr/share/dotnet/dotnet",
-    "runnerAssemblyPath": "/opt/sharplabnext/SharpLabNext.Runner.dll",
-    "jitInspectorAssemblyPath": "/opt/sharplabnext/SharpLabNext.JitInspector.dll"
-  },
   "securityPolicies": [
     {
       "id": "runtime-job-default",

@@ -55,8 +55,6 @@ public class RuntimeProfileDefinition
 
     public RuntimeContainerDefinition Container { get; set; } = new();
 
-    public RuntimeImageLayout Layout { get; set; } = new();
-
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RuntimeProfileOperations? Operations { get; set; }
 
@@ -213,30 +211,11 @@ public sealed class RuntimeFrameworkCompatibilityDefinition
     public string? ExactVersion { get; set; }
 }
 
-public sealed class RuntimeImageLayout
+/// <summary>Fixed paths every runtime image provides to a job.</summary>
+public static class RuntimeImageLayout
 {
     public const string WorkspacePath = "/workspace";
     public const string TemporaryPath = "/tmp";
-
-    public string DotNetHostPath { get; set; } = "dotnet";
-
-    public string RunnerKind { get; set; } = RuntimeRunnerKinds.DotNet;
-
-    public string RunnerAssemblyPath { get; set; } = "/opt/sharplabnext/SharpLabNext.Runner.dll";
-
-    public string? JitInspectorAssemblyPath { get; set; }
-
-    public string WineHostPath { get; set; } = "wine";
-
-    public string? WinePrefixPath { get; set; }
-}
-
-public static class RuntimeRunnerKinds
-{
-    public const string DotNet = "dotnet";
-    public const string WineCoreClr = "wine-coreclr";
-    public const string WineNetFx = "wine-netfx";
-    public const string WineJSharp20 = "wine-jsharp20";
 }
 
 public class RuntimeSecurityPolicyDefinition

@@ -4,7 +4,7 @@
   "title": "SharpLabNext Runtime Profile Package",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "id", "image", "family", "runtimeVersion", "runtimeCommit", "jitVersion", "jitCommit", "runtimeImageId", "rid", "architecture", "cpuFeatureProfile", "acceptedArtifactFormats", "capabilities", "providedRuntimeFeatureTags", "providedMetadataFeatureTags", "allowedSecurityPolicyIds", "layout", "securityPolicies"],
+  "required": ["schemaVersion", "id", "image", "family", "runtimeVersion", "runtimeCommit", "jitVersion", "jitCommit", "runtimeImageId", "rid", "architecture", "cpuFeatureProfile", "acceptedArtifactFormats", "capabilities", "providedRuntimeFeatureTags", "providedMetadataFeatureTags", "allowedSecurityPolicyIds", "container", "operations", "securityPolicies"],
   "properties": {
     "schemaVersion": { "const": 1 },
     "id": { "$ref": "#/$defs/id" },
@@ -34,9 +34,17 @@
     "capabilities": { "$ref": "#/$defs/idsNonEmpty" },
     "providedRuntimeFeatureTags": { "$ref": "#/$defs/ids" },
     "providedMetadataFeatureTags": { "$ref": "#/$defs/ids" },
+    "requiredArtifactRuntimeFeatureTags": {
+      "description": "Runtime features every artifact must request; a dedicated runtime (for example J#) serves only artifacts that ask for it. Must be provided by the profile.",
+      "$ref": "#/$defs/ids"
+    },
+    "runtimeLaunchers": {
+      "description": "Launchers for artifacts that start through a language runtime (metadata feature tag artifact.runtime-launcher.<id>).",
+      "type": "array",
+      "items": { "$ref": "#/$defs/runtimeLauncher" }
+    },
     "allowedSecurityPolicyIds": { "$ref": "#/$defs/idsNonEmpty" },
     "container": { "$ref": "#/$defs/container" },
-    "layout": { "$ref": "#/$defs/layout" },
     "operations": { "$ref": "#/$defs/operations" },
     "securityPolicies": {
       "type": "array",
@@ -288,55 +296,38 @@
         "jit": { "$ref": "#/$defs/jitOperation" }
       }
     },
-    "layout": {
-      "anyOf": [
-        { "$ref": "#/$defs/dotnetLayout" },
-        { "$ref": "#/$defs/wineLayout" }
-      ]
+    "artifactRelativePath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^(?!.*(?:^|/)\\.{1,2}(?:/|$))[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$"
     },
-    "dotnetLayout": {
+    "runtimeLauncher": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["dotNetHostPath", "runnerAssemblyPath"],
+      "required": ["id", "entry", "arguments", "files"],
       "properties": {
-        "runnerKind": { "const": "dotnet" },
-        "dotNetHostPath": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 512,
-          "pattern": "^(?:[A-Za-z0-9._-]+|/[^\\\\\\u0000]+)$"
+        "id": { "$ref": "#/$defs/id" },
+        "entry": { "$ref": "#/$defs/artifactRelativePath" },
+        "workingDirectory": { "$ref": "#/$defs/artifactRelativePath" },
+        "arguments": {
+          "description": "Literal arguments, or {file:<artifact path>} for a file of the artifact.",
+          "type": "array",
+          "maxItems": 64,
+          "items": { "type": "string", "minLength": 1, "maxLength": 256 }
         },
-        "wineHostPath": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 512,
-          "pattern": "^(?:[A-Za-z0-9._-]+|/[^\\\\\\u0000]+)$"
-        },
-        "runnerAssemblyPath": { "$ref": "#/$defs/linuxAbsolutePath" },
-        "jitInspectorAssemblyPath": { "$ref": "#/$defs/linuxAbsolutePath" }
-      }
-    },
-    "wineLayout": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["runnerKind", "dotNetHostPath", "wineHostPath", "winePrefixPath", "runnerAssemblyPath"],
-      "properties": {
-        "runnerKind": { "enum": ["wine-coreclr", "wine-netfx", "wine-jsharp20"] },
-        "dotNetHostPath": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 512,
-          "pattern": "^(?:[A-Za-z0-9._-]+|/[^\\\\\\u0000]+)$"
-        },
-        "wineHostPath": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 512,
-          "pattern": "^(?:[A-Za-z0-9._-]+|/[^\\\\\\u0000]+)$"
-        },
-        "winePrefixPath": { "$ref": "#/$defs/linuxAbsolutePath" },
-        "runnerAssemblyPath": { "$ref": "#/$defs/linuxAbsolutePath" },
-        "jitInspectorAssemblyPath": { "$ref": "#/$defs/linuxAbsolutePath" }
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["role", "path"],
+            "properties": {
+              "role": { "$ref": "#/$defs/id" },
+              "path": { "$ref": "#/$defs/artifactRelativePath" }
+            }
+          }
+        }
       }
     },
     "securityPolicy": {

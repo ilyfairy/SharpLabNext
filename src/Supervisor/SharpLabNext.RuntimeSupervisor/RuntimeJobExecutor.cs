@@ -749,7 +749,7 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
         for (var index = 0; index < launcher.Arguments.Count; index++)
             environment[$"SHARPLABNEXT_RUNTIME_LAUNCH_ARG_{index}"] = launcher.Arguments[index];
         if (profile.Container.EnvironmentKind == RuntimeContainerEnvironmentKinds.CoreClr)
-            environment["SHARPLABNEXT_DOTNET_HOST"] = profile.Layout.DotNetHostPath;
+            environment["SHARPLABNEXT_DOTNET_HOST"] = profile.Operations?.Run?.Command.Executable ?? throw new InvalidOperationException("The runtime profile does not declare a Run command.");
         else
             environment["SHARPLABNEXT_STDIN_PATH"] = @"Z:\workspace\.sharplabnext\stdin.txt";
     }

@@ -29,11 +29,5 @@
       "command": { "executable": "/usr/share/dotnet/dotnet", "argv": ["/opt/sharplabnext/SharpLabNext.MonoJitInspector.dll", "{entryAssembly}", "{methodFilter}"] },
       "sourceMappingKind": "none"
     }
-  },
-  "layout": {
-    "runnerKind": "dotnet",
-    "dotNetHostPath": "/usr/bin/mono",
-    "runnerAssemblyPath": "/opt/sharplabnext/SharpLabNext.TargetRuntimeRunner.exe",
-    "jitInspectorAssemblyPath": "/opt/sharplabnext/SharpLabNext.MonoJitInspector.dll"
   }
 }

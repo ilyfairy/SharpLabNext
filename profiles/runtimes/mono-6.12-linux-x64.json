@@ -67,12 +67,6 @@
       "sourceMappingKind": "none"
     }
   },
-  "layout": {
-    "runnerKind": "dotnet",
-    "dotNetHostPath": "/usr/bin/mono",
-    "runnerAssemblyPath": "/opt/sharplabnext/SharpLabNext.TargetRuntimeRunner.exe",
-    "jitInspectorAssemblyPath": "/opt/sharplabnext/SharpLabNext.MonoJitInspector.dll"
-  },
   "securityPolicies": [
     {
       "id": "runtime-job-default",

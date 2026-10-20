@@ -8,21 +8,6 @@ public sealed class RuntimeProfileSdkTests
     private static readonly JsonSerializerOptions WebJsonOptions = new(JsonSerializerDefaults.Web);
 
     [Fact]
-    public void RuntimeProfileBuildsCommandsFromDeclaredImageLayout()
-    {
-        var profile = Profile();
-        profile.Layout.DotNetHostPath = "/runtime/dotnet";
-        profile.Layout.RunnerAssemblyPath = "/helpers/Runner.dll";
-        profile.Layout.JitInspectorAssemblyPath = "/helpers/Jit.dll";
-
-        var run = RuntimeProfileCommandBuilder.CreateRunCommand(profile, "app/Program.dll", ["first", "second"]);
-        var jit = RuntimeProfileCommandBuilder.CreateJitCommand(profile, "app/Program.dll", "Program:Main");
-
-        Assert.Equal(["/runtime/dotnet", "/helpers/Runner.dll", "/workspace/app/Program.dll", "--", "first", "second"], run);
-        Assert.Equal(["/runtime/dotnet", "/helpers/Jit.dll", "/workspace/app/Program.dll", "Program:Main"], jit);
-    }
-
-    [Fact]
     public void RunOperationBuildsALinuxDirectCommandAndKeepsArgumentsLiteral()
     {
         var profile = Profile();
@@ -120,10 +105,9 @@ public sealed class RuntimeProfileSdkTests
     }
 
     [Fact]
-    public void OperationsReplaceTheLegacyRunnerEnumAndMustMatchCapabilities()
+    public void OperationsMustMatchCapabilities()
     {
         var profile = OperationProfile();
-        profile.Layout.RunnerKind = "not-a-product-enum";
 
         var failures = RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false);
 
@@ -266,8 +250,6 @@ public sealed class RuntimeProfileSdkTests
         profile.AcceptedArtifactFormats = ["dotnet-framework-managed-pe-v1"];
         profile.Container = new RuntimeContainerDefinition { IsolationKind = RuntimeContainerIsolationKinds.Standard, EnvironmentKind = RuntimeContainerEnvironmentKinds.Mono, ExecutionUser = RuntimeContainerExecutionUsers.NonRoot };
         profile.Operations!.Jit = null;
-        profile.Layout.DotNetHostPath = "/usr/bin/mono";
-        profile.Layout.RunnerAssemblyPath = "/opt/sharplabnext/SharpLabNext.TargetRuntimeRunner.exe";
         profile.Operations.Run!.ImplementationId = RuntimeOperationImplementationIds.TargetRuntimeRunner;
         profile.Operations.Run.Command = new RuntimeOperationCommandDefinition
         {
@@ -285,8 +267,6 @@ public sealed class RuntimeProfileSdkTests
         Assert.Empty(RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false));
 
         profile.Capabilities = ["run", "jit-asm"];
-        profile.Layout.JitInspectorAssemblyPath =
-            "/opt/sharplabnext/SharpLabNext.MonoJitInspector.dll";
         profile.Operations.Jit = new RuntimeJitOperationDefinition
         {
             ImplementationId = RuntimeOperationImplementationIds.MonoJitInspector,
@@ -321,16 +301,15 @@ public sealed class RuntimeProfileSdkTests
     }
 
     [Fact]
-    public void WineOperationProfilesCannotBypassFamilyChecksWithDotNetRunnerKind()
+    public void StandardCoreClrFamilyCannotRunInAWineContainer()
     {
         var profile = OperationProfile();
         profile.Container = new RuntimeContainerDefinition { IsolationKind = RuntimeContainerIsolationKinds.Wine, EnvironmentKind = RuntimeContainerEnvironmentKinds.Wine, ExecutionUser = RuntimeContainerExecutionUsers.Root, WinePrefixPath = "/opt/not-the-coreclr-prefix" };
-        profile.Layout.RunnerKind = RuntimeRunnerKinds.DotNet;
 
         var failures = RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false);
 
-        Assert.Contains(failures, static failure => failure.Contains("wine-coreclr runner", StringComparison.Ordinal));
-        Assert.Contains(failures, static failure => failure.Contains("/opt/wine-dotnet", StringComparison.Ordinal));
+        Assert.Contains(failures, static failure => failure.Contains("requires a 'standard' container", StringComparison.Ordinal));
+        Assert.Contains(failures, static failure => failure.Contains("cannot declare a Wine prefix", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -505,14 +484,14 @@ public sealed class RuntimeProfileSdkTests
     public void ExplicitAcceptedRuntimeFamiliesMustIncludeTheProfileFamily()
     {
         var profile = OperationProfile();
-        profile.AcceptedRuntimeFamilies = ["coreclr-wine", "coreclr"];
+        profile.AcceptedRuntimeFamilies = ["coreclr", "coreclr-const-generics"];
 
         Assert.Empty(RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false));
 
-        profile.AcceptedRuntimeFamilies = ["coreclr"];
+        profile.AcceptedRuntimeFamilies = ["coreclr-const-generics"];
         var failures = RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false);
 
-        Assert.Contains(failures, static failure => failure.Contains("must include its own family 'coreclr-wine'", StringComparison.Ordinal));
+        Assert.Contains(failures, static failure => failure.Contains("must include its own family 'coreclr'", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -623,44 +602,37 @@ public sealed class RuntimeProfileSdkTests
     }
 
     [Fact]
-    public void WineNetFxProfileBuildsDedicatedRunnerCommandAndRejectsJitWithoutTheDesktopClrProvider()
-    {
-        var profile = WineProfile();
-        profile.Layout.DotNetHostPath = "/runtime/dotnet";
-        profile.Layout.RunnerAssemblyPath = "/helpers/WineRunner.dll";
-        profile.Layout.WineHostPath = "/opt/wine/bin/wine";
-
-        var run = RuntimeProfileCommandBuilder.CreateRunCommand(profile, "app/Program.exe", ["first", "second"]);
-
-        Assert.Equal(
-            [
-                "/runtime/dotnet",
-                "/helpers/WineRunner.dll",
-                "bridge",
-                "/opt/wine/bin/wine",
-                "/workspace/app/Program.exe",
-                "--",
-                "first",
-                "second"
-            ],
-            run);
-        Assert.Throws<NotSupportedException>(() => RuntimeProfileCommandBuilder.CreateJitCommand(profile, "app/Program.exe", null));
-        Assert.Null(profile.Layout.JitInspectorAssemblyPath);
-    }
-
-    [Fact]
     public void WineNetFxProfileCannotExpandTheRootRunnerBoundary()
     {
         var profile = WineProfile();
         profile.Family = "coreclr";
-        profile.Capabilities = ["run", "jit-asm"];
-        profile.AcceptedArtifactFormats = ["dotnet-managed-pe-v1"];
 
         var failures = RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false);
 
-        Assert.Contains(failures, static failure => failure.Contains("netfx-clr-wine", StringComparison.Ordinal));
-        Assert.Contains(failures, static failure => failure.Contains("only the run capability", StringComparison.Ordinal));
-        Assert.Contains(failures, static failure => failure.Contains("requires managed .NET Framework PE", StringComparison.Ordinal));
+        Assert.Contains(failures, static failure => failure.Contains("which no runtime family descriptor supports", StringComparison.Ordinal));
+
+        profile = WineProfile();
+        profile.Capabilities = ["run", "inspection"];
+        profile.AcceptedArtifactFormats = ["dotnet-managed-pe-v1"];
+        failures = RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false);
+
+        Assert.Contains(failures, static failure => failure.Contains("exposes only the capabilities run, jit-asm", StringComparison.Ordinal));
+        Assert.Contains(failures, static failure => failure.Contains("accepts 'dotnet-framework-managed-pe-v1' artifacts", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void MixedPeRequiresAnExactClr4FrameworkRelease()
+    {
+        var profile = WineProfile();
+        Assert.Empty(RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false));
+
+        profile.RuntimeVersion = "3.5";
+        profile.AcceptedFrameworks = [new RuntimeFrameworkCompatibilityDefinition { Name = ".NETFramework", ExactVersion = "3.5" }];
+        profile.Container.WinePrefixPath = "/opt/wine-netfx/netfx35";
+
+        Assert.Contains(RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false), static failure => failure.Contains("on an exact CLR 4 Framework", StringComparison.Ordinal));
+        profile.AcceptedArtifactFormats = ["dotnet-framework-managed-pe-v1"];
+        Assert.Empty(RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false));
     }
 
     [Fact]
@@ -681,7 +653,7 @@ public sealed class RuntimeProfileSdkTests
 
         profile.Operations!.Jit!.ImplementationId = RuntimeOperationImplementationIds.LegacyJitInspector;
         var oldProviderFailures = RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false);
-        Assert.Contains(oldProviderFailures, static failure => failure.Contains("Desktop CLR JIT provider", StringComparison.Ordinal));
+        Assert.Contains(oldProviderFailures, static failure => failure.Contains($"requires JIT implementation '{RuntimeOperationImplementationIds.DesktopClrJitInspector}'", StringComparison.Ordinal));
 
         profile = DesktopClrJitWineProfile();
         profile.Operations!.Jit!.SourceMappingKind = RuntimeJitSourceMappingKinds.LinuxProfiler;
@@ -692,7 +664,6 @@ public sealed class RuntimeProfileSdkTests
         profile.Operations!.Jit = null;
         var missingOperationFailures = RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false);
         Assert.Contains(missingOperationFailures, static failure => failure.Contains("capability 'jit-asm' without a JIT operation", StringComparison.Ordinal));
-        Assert.Contains(missingOperationFailures, static failure => failure.Contains("only the run capability unless", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -701,7 +672,6 @@ public sealed class RuntimeProfileSdkTests
         foreach (var prefix in new[] { "/opt/wine-netfx/netfx20", "/opt/wine-netfx/netfx48" })
         {
             var profile = WineProfile();
-            profile.Layout.WinePrefixPath = prefix;
             profile.Container = new RuntimeContainerDefinition { IsolationKind = RuntimeContainerIsolationKinds.Wine, EnvironmentKind = RuntimeContainerEnvironmentKinds.Wine, ExecutionUser = RuntimeContainerExecutionUsers.Root, WinePrefixPath = prefix };
 
             Assert.Empty(RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false));
@@ -725,7 +695,6 @@ public sealed class RuntimeProfileSdkTests
             Capabilities = ["run", "jit-asm"],
             AllowedSecurityPolicyIds = ["runtime-job-default"],
             Container = new RuntimeContainerDefinition { IsolationKind = RuntimeContainerIsolationKinds.Wine, EnvironmentKind = RuntimeContainerEnvironmentKinds.Wine, ExecutionUser = RuntimeContainerExecutionUsers.NonRoot, WinePrefixPath = "/opt/wine-dotnet" },
-            Layout = new RuntimeImageLayout { RunnerKind = RuntimeRunnerKinds.WineCoreClr, DotNetHostPath = "/opt/wine-dotnet/drive_c/dotnet/dotnet.exe", WineHostPath = "/usr/lib/wine/wine64", WinePrefixPath = "/opt/wine-dotnet", RunnerAssemblyPath = "/opt/sharplabnext/SharpLabNext.LegacyJitInspector.dll" },
             Operations = new RuntimeProfileOperations
             {
                 Run = new RuntimeRunOperationDefinition
@@ -809,9 +778,10 @@ public sealed class RuntimeProfileSdkTests
             ],
             RuntimeProfileCommandBuilder.CreateJitCommand(profile, "Program.dll", "Program:Main"));
 
-        profile.Layout.WinePrefixPath = "/opt/wine-netfx-clr4";
+        profile.Container.WinePrefixPath = "/opt/wine-other";
         var failures = RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false);
         Assert.Contains(failures, static failure => failure.Contains("/opt/wine-dotnet", StringComparison.Ordinal));
+        Assert.Contains(failures, static failure => failure.Contains("must start the Windows .NET host inside its Wine prefix", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -849,11 +819,11 @@ public sealed class RuntimeProfileSdkTests
         Assert.Equal(["mono", "netfx-clr-wine"], mono.AcceptedRuntimeFamilies);
         Assert.Equal(RuntimeOperationImplementationIds.TargetRuntimeRunner, mono.Operations?.Run?.ImplementationId);
         Assert.Equal("/usr/bin/mono", mono.Operations?.Run?.Command.Executable);
-        Assert.Equal("/opt/sharplabnext/SharpLabNext.TargetRuntimeRunner.exe", mono.Layout.RunnerAssemblyPath);
+        Assert.Equal("/opt/sharplabnext/SharpLabNext.TargetRuntimeRunner.exe", mono.Operations?.Run?.Command.Argv[0]);
         Assert.Equal(RuntimeOperationImplementationIds.MonoJitInspector, mono.Operations?.Jit?.ImplementationId);
         Assert.Equal(RuntimeJitSourceMappingKinds.None, mono.Operations?.Jit?.SourceMappingKind);
         Assert.Equal("/usr/share/dotnet/dotnet", mono.Operations?.Jit?.Command.Executable);
-        Assert.Equal("/opt/sharplabnext/SharpLabNext.MonoJitInspector.dll", mono.Layout.JitInspectorAssemblyPath);
+        Assert.Equal("/opt/sharplabnext/SharpLabNext.MonoJitInspector.dll", mono.Operations?.Jit?.Command.Argv[0]);
 
         foreach (var fileName in new[]
                  {
@@ -865,8 +835,8 @@ public sealed class RuntimeProfileSdkTests
             Assert.Equal(RuntimeOperationImplementationIds.Runner, linuxCoreClr.Operations?.Run?.ImplementationId);
             Assert.Equal(RuntimeOperationImplementationIds.JitInspector, linuxCoreClr.Operations?.Jit?.ImplementationId);
             Assert.Equal(RuntimeJitSourceMappingKinds.LinuxProfiler, linuxCoreClr.Operations?.Jit?.SourceMappingKind);
-            Assert.Equal("/opt/sharplabnext/SharpLabNext.Runner.dll", linuxCoreClr.Layout.RunnerAssemblyPath);
-            Assert.Equal("/opt/sharplabnext/SharpLabNext.JitInspector.dll", linuxCoreClr.Layout.JitInspectorAssemblyPath);
+            Assert.Equal("/opt/sharplabnext/SharpLabNext.Runner.dll", linuxCoreClr.Operations?.Run?.Command.Argv[0]);
+            Assert.Equal("/opt/sharplabnext/SharpLabNext.JitInspector.dll", linuxCoreClr.Operations?.Jit?.Command.Argv[0]);
         }
 
         foreach (var (fileName, minimum, maximum) in new[]
@@ -1005,14 +975,14 @@ public sealed class RuntimeProfileSdkTests
     }
 
     [Fact]
-    public void WineNetFxRunOnlyProfileRejectsAFakeJitInspectorPath()
+    public void WineNetFxRunOnlyProfileRejectsAJitOperation()
     {
         var profile = WineProfile();
-        profile.Layout.JitInspectorAssemblyPath = "/helpers/Jit.dll";
+        profile.Operations!.Jit = DesktopClrJitWineProfile().Operations!.Jit;
 
         var failures = RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false);
 
-        Assert.Contains(failures, static failure => failure.Contains("cannot declare a JIT inspector", StringComparison.Ordinal));
+        Assert.Contains(failures, static failure => failure.Contains("JIT operation without capability 'jit-asm'", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -1047,10 +1017,10 @@ public sealed class RuntimeProfileSdkTests
         Assert.Contains(frameworkFailures, static failure => failure.Contains("accept exactly '.NETFramework' version '4.8'", StringComparison.Ordinal));
 
         profile = LoadCandidateProfileForValidation("wine-netfx48-linux-x64.json");
-        profile.Layout.DotNetHostPath = "/usr/bin/mono";
+        profile.Operations!.Run!.Command.Executable = "/usr/bin/mono";
         var hostFailures = RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false);
 
-        Assert.Contains(hostFailures, static failure => failure.Contains("DotNetHostPath", StringComparison.Ordinal));
+        Assert.Contains(hostFailures, static failure => failure.Contains("fixed target CLR host", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -1068,16 +1038,16 @@ public sealed class RuntimeProfileSdkTests
                 "/opt/sharplabnext/SharpLabNext.WineRunner.dll",
                 "bridge",
                 "/usr/lib/wine/wine64",
-                "/workspace/SharpLabNext.User.exe",
+                @"Z:\workspace\SharpLabNext.User.exe",
                 "--"
             ],
             run);
-        Assert.Equal("/opt/wine-jsharp20", profile.Layout.WinePrefixPath);
+        Assert.Equal("/opt/wine-jsharp20", profile.Container.WinePrefixPath);
         Assert.Throws<NotSupportedException>(() => RuntimeProfileCommandBuilder.CreateJitCommand(profile, "SharpLabNext.User.exe", null));
     }
 
     [Fact]
-    public void WineJSharp20ProfileRejectsAnyCpuNet48AndSharedPrefixSubstitutions()
+    public void DedicatedJSharpProfileRejectsAnyCpuMixedPeForeignFeaturesAndSharedPrefixes()
     {
         var profile = JSharpWineProfile();
         profile.Architecture = "anycpu";
@@ -1087,34 +1057,45 @@ public sealed class RuntimeProfileSdkTests
             "dotnet-framework-mixed-pe-v1"
         ];
         profile.ProvidedRuntimeFeatureTags = ["runtime.netfx48-wine"];
-        profile.Layout.WinePrefixPath = "/opt/wine-dotnet";
 
         var failures = RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false);
 
         Assert.Contains(failures, static failure => failure.Contains("linux-x64/x64", StringComparison.Ordinal));
-        Assert.Contains(failures, static failure => failure.Contains("only managed", StringComparison.Ordinal));
-        Assert.Contains(failures, static failure => failure.Contains("runtime.jsharp20-wine", StringComparison.Ordinal));
-        Assert.Contains(failures, static failure => failure.Contains("/opt/wine-jsharp20", StringComparison.Ordinal));
+        Assert.Contains(failures, static failure => failure.Contains("accepts only 'dotnet-framework-managed-pe-v1'", StringComparison.Ordinal));
+        Assert.Contains(failures, static failure => failure.Contains("must require exactly the runtime features it provides", StringComparison.Ordinal));
+
+        foreach (var sharedPrefix in new[] { "/opt/wine-dotnet", "/opt/wine-netfx/netfx20" })
+        {
+            profile = JSharpWineProfile();
+            profile.Container.WinePrefixPath = sharedPrefix;
+            Assert.Contains(RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false), static failure => failure.Contains("a Wine prefix of its own", StringComparison.Ordinal));
+        }
+
+        profile = JSharpWineProfile();
+        profile.RequiredArtifactRuntimeFeatureTags = [];
+        Assert.Contains(RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false), static failure => failure.Contains("must require exactly the runtime features it provides", StringComparison.Ordinal));
     }
 
     [Fact]
     public void RuntimeProfileRejectsFloatingImageAndUnsafeHelperPath()
     {
-        var profile = Profile();
+        var profile = OperationProfile();
         profile.Image = "example/runtime:latest";
-        profile.Layout.RunnerAssemblyPath = "/opt/../unsafe.dll";
+        profile.Operations!.Run!.Command.Executable = "/opt/../unsafe/dotnet";
 
         var failures = RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: true);
 
         Assert.Contains(failures, static failure => failure.Contains("digest-pinned", StringComparison.Ordinal));
         Assert.Contains(failures, static failure => failure.Contains("floating latest", StringComparison.Ordinal));
-        Assert.Contains(failures, static failure => failure.Contains("Runner assembly path", StringComparison.Ordinal));
+        Assert.Contains(failures, static failure => failure.Contains("normalized absolute Linux path", StringComparison.Ordinal));
     }
 
     [Fact]
     public void PromotionReceiptRequiresCanonicalProfilePathDigestAndRegistryImage()
     {
-        var profile = Profile();
+        var profile = OperationProfile();
+        profile.Id = "example-runtime";
+        profile.Operations!.Jit = null;
         profile.AcceptedArtifactFormats = ["dotnet-managed-pe-v1"];
         profile.Capabilities = ["run"];
         profile.AllowedSecurityPolicyIds = ["runtime-job-default"];
@@ -1158,7 +1139,7 @@ public sealed class RuntimeProfileSdkTests
     {
         Id = "operation-runtime",
         Image = "example/runtime@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        Family = "coreclr-wine",
+        Family = "coreclr",
         RuntimeVersion = "11.0.0",
         RuntimeImageId = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         JitVersion = "11.0.0",
@@ -1202,14 +1183,18 @@ public sealed class RuntimeProfileSdkTests
         }
     };
 
+    // A run-only .NET Framework 4.8 release profile (the target runtime runner inside its own Wine prefix).
     private static RuntimeProfileDefinition WineProfile() => new()
     {
         Id = "wine-netfx48-linux-x64",
         Image = "example/wine-runtime@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         Family = "netfx-clr-wine",
-        RuntimeVersion = "wine-9.0+netfx48",
+        AcceptedFrameworks = [new RuntimeFrameworkCompatibilityDefinition { Name = ".NETFramework", ExactVersion = "4.8" }],
+        RuntimeVersion = "4.8",
+        RuntimeCommit = "not-applicable",
         RuntimeImageId = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        JitVersion = "not-supported",
+        JitVersion = "not-applicable",
+        JitCommit = "not-applicable",
         Rid = "linux-x64",
         Architecture = "x64",
         AcceptedArtifactFormats =
@@ -1221,60 +1206,36 @@ public sealed class RuntimeProfileSdkTests
         ProvidedRuntimeFeatureTags = ["runtime.netfx48-wine"],
         AllowedSecurityPolicyIds = ["runtime-job-wine-netfx"],
         Container = new RuntimeContainerDefinition { IsolationKind = RuntimeContainerIsolationKinds.Wine, EnvironmentKind = RuntimeContainerEnvironmentKinds.Wine, ExecutionUser = RuntimeContainerExecutionUsers.Root, WinePrefixPath = "/opt/wine-netfx/netfx48" },
-        Layout = new RuntimeImageLayout { RunnerKind = RuntimeRunnerKinds.WineNetFx, RunnerAssemblyPath = "/opt/sharplabnext/SharpLabNext.WineRunner.dll", WineHostPath = "/usr/lib/wine/wine64", WinePrefixPath = "/opt/wine-netfx/netfx48" }
-    };
-
-    private static RuntimeProfileDefinition DesktopClrJitWineProfile()
-    {
-        var profile = WineProfile();
-        profile.RuntimeVersion = "4.8";
-        profile.RuntimeCommit = "not-applicable";
-        profile.JitVersion = "not-applicable";
-        profile.JitCommit = "not-applicable";
-        profile.AcceptedFrameworks = [new RuntimeFrameworkCompatibilityDefinition
-        {
-            Name = ".NETFramework",
-            ExactVersion = "4.8"
-        }];
-        profile.Capabilities = ["run", "jit-asm"];
-        profile.Layout.DotNetHostPath = "/usr/lib/wine/wine64";
-        profile.Layout.RunnerAssemblyPath = "/opt/sharplabnext/SharpLabNext.TargetRuntimeRunner.exe";
-        profile.Layout.JitInspectorAssemblyPath = "/opt/sharplabnext/SharpLabNext.WineRunner.dll";
-        profile.Operations = new RuntimeProfileOperations
+        Operations = new RuntimeProfileOperations
         {
             Run = new RuntimeRunOperationDefinition
             {
                 ImplementationId = RuntimeOperationImplementationIds.TargetRuntimeRunner,
                 PathStyle = RuntimeOperationPathStyles.WineZ,
-                Command = new RuntimeOperationCommandDefinition
-                {
-                    Executable = "/usr/lib/wine/wine64",
-                    Argv =
-                    [
-                        @"Z:\opt\sharplabnext\SharpLabNext.TargetRuntimeRunner.exe",
-                        "run",
-                        RuntimeOperationPlaceholders.EntryAssembly,
-                        "--",
-                        RuntimeOperationPlaceholders.Arguments
-                    ]
-                }
-            },
-            Jit = new RuntimeJitOperationDefinition
+                Command = new RuntimeOperationCommandDefinition { Executable = "/usr/lib/wine/wine64", Argv = [@"Z:\opt\sharplabnext\SharpLabNext.TargetRuntimeRunner.exe", "run", RuntimeOperationPlaceholders.EntryAssembly, "--", RuntimeOperationPlaceholders.Arguments] }
+            }
+        }
+    };
+
+    private static RuntimeProfileDefinition DesktopClrJitWineProfile()
+    {
+        var profile = WineProfile();
+        profile.Capabilities = ["run", "jit-asm"];
+        profile.Operations!.Jit = new RuntimeJitOperationDefinition
+        {
+            ImplementationId = RuntimeOperationImplementationIds.DesktopClrJitInspector,
+            PathStyle = RuntimeOperationPathStyles.Unix,
+            SourceMappingKind = RuntimeJitSourceMappingKinds.None,
+            Command = new RuntimeOperationCommandDefinition
             {
-                ImplementationId = RuntimeOperationImplementationIds.DesktopClrJitInspector,
-                PathStyle = RuntimeOperationPathStyles.Unix,
-                SourceMappingKind = RuntimeJitSourceMappingKinds.None,
-                Command = new RuntimeOperationCommandDefinition
-                {
-                    Executable = "/usr/share/dotnet/dotnet",
-                    Argv =
-                    [
-                        "/opt/sharplabnext/SharpLabNext.WineRunner.dll",
-                        "desktop-jit",
-                        RuntimeOperationPlaceholders.EntryAssembly,
-                        RuntimeOperationPlaceholders.MethodFilter
-                    ]
-                }
+                Executable = "/usr/share/dotnet/dotnet",
+                Argv =
+                [
+                    "/opt/sharplabnext/SharpLabNext.WineRunner.dll",
+                    "desktop-jit",
+                    RuntimeOperationPlaceholders.EntryAssembly,
+                    RuntimeOperationPlaceholders.MethodFilter
+                ]
             }
         };
         return profile;
@@ -1293,9 +1254,18 @@ public sealed class RuntimeProfileSdkTests
         AcceptedArtifactFormats = ["dotnet-framework-managed-pe-v1"],
         Capabilities = ["run"],
         ProvidedRuntimeFeatureTags = ["runtime.jsharp20-wine"],
+        RequiredArtifactRuntimeFeatureTags = ["runtime.jsharp20-wine"],
         AllowedSecurityPolicyIds = ["runtime-job-wine-jsharp20"],
         Container = new RuntimeContainerDefinition { IsolationKind = RuntimeContainerIsolationKinds.Wine, EnvironmentKind = RuntimeContainerEnvironmentKinds.Wine, ExecutionUser = RuntimeContainerExecutionUsers.Root, WinePrefixPath = "/opt/wine-jsharp20" },
-        Layout = new RuntimeImageLayout { RunnerKind = RuntimeRunnerKinds.WineJSharp20, RunnerAssemblyPath = "/opt/sharplabnext/SharpLabNext.WineRunner.dll", WineHostPath = "/usr/lib/wine/wine64", WinePrefixPath = "/opt/wine-jsharp20" }
+        Operations = new RuntimeProfileOperations
+        {
+            Run = new RuntimeRunOperationDefinition
+            {
+                ImplementationId = RuntimeOperationImplementationIds.WineRunner,
+                PathStyle = RuntimeOperationPathStyles.WineZ,
+                Command = new RuntimeOperationCommandDefinition { Executable = "dotnet", Argv = ["/opt/sharplabnext/SharpLabNext.WineRunner.dll", "bridge", "/usr/lib/wine/wine64", RuntimeOperationPlaceholders.EntryAssembly, "--", RuntimeOperationPlaceholders.Arguments] }
+            }
+        }
     };
 
     private static RuntimeProfileDefinition LoadCandidateProfileForValidation(string fileName)

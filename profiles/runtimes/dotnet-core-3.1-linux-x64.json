@@ -58,11 +58,6 @@
       }
     }
   },
-  "layout": {
-    "runnerKind": "dotnet",
-    "dotNetHostPath": "/opt/sharplabnext/target-dotnet/dotnet",
-    "runnerAssemblyPath": "/opt/sharplabnext/SharpLabNext.LegacyJitInspector.dll"
-  },
   "securityPolicies": [
     {
       "id": "runtime-job-default",

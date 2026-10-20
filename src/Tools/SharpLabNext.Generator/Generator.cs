@@ -238,7 +238,7 @@ internal static class Generator
         [
             "schemaVersion", "id", "image", "family", "acceptedRuntimeFamilies", "acceptedFrameworks", "runtimeVersion", "runtimeCommit", "jitVersion", "jitCommit", "runtimeImageId",
             "rid", "architecture", "cpuFeatureProfile", "acceptedArtifactFormats", "capabilities", "providedRuntimeFeatureTags", "providedMetadataFeatureTags", "requiredArtifactRuntimeFeatureTags", "runtimeLaunchers", "allowedSecurityPolicyIds",
-            "container", "operations", "layout", "securityPolicies"
+            "container", "operations", "securityPolicies"
         ];
 
         private static JsonObject Reorder(JsonObject json)

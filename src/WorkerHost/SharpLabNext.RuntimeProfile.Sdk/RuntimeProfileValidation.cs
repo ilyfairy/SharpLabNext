@@ -18,6 +18,7 @@ public static class RuntimeProfileValidation
     private const string TargetRuntimeRunnerAssemblyPath = "/opt/sharplabnext/SharpLabNext.TargetRuntimeRunner.exe";
     private const string WineTargetRuntimeRunnerAssemblyPath = @"Z:\opt\sharplabnext\SharpLabNext.TargetRuntimeRunner.exe";
     private const string FrameworkRuntimeName = ".NETFramework";
+    private const string WineHostPath = "/usr/lib/wine/wine64";
     private const string NotApplicableRuntimeIdentity = "not-applicable";
     private const string JitProfilerPath = "/opt/sharplabnext/SharpLabNext.JitProfiler.so";
     private static readonly HashSet<string> ShellExecutableNames = new(
@@ -121,9 +122,8 @@ public static class RuntimeProfileValidation
         if (profile.Operations is { } operations)
             ValidateOperations(profile, operations, failures);
         else
-            ValidateLegacyLayout(profile, failures);
-
-        ValidateRunnerSemantics(profile, failures);
+            failures.Add($"Runtime profile '{profile.Id}' must declare its operations.");
+        ValidateFamily(profile, failures);
         if (requireDigestPinnedImage && !IsImmutableImageReference(profile.Image))
             failures.Add($"Runtime profile '{profile.Id}' must use a digest-pinned image or immutable local image ID.");
         if (requireDigestPinnedImage && !IsSha256(profile.RuntimeImageId))
@@ -472,152 +472,19 @@ public static class RuntimeProfileValidation
             return;
 
         // Instrumentation is a Run-time sink, not a standalone operation. It
-        // is intentionally restricted to the operation-based standard CoreCLR
-        // runner until another runtime family supplies equivalent evidence.
+        // is intentionally restricted to the runtime families whose Run helper
+        // supplies the evidence (the standard CoreCLR runner).
         if (profile.Operations is null)
         {
             failures.Add($"Runtime profile '{profile.Id}' cannot declare instrumentation capabilities without operation-based Run support.");
         }
-        var isSupportedCoreClrFamily = profile.Family is "coreclr" or "coreclr-const-generics";
-        if (!isSupportedCoreClrFamily || profile.Container is null || !StringComparer.Ordinal.Equals(profile.Container.IsolationKind, RuntimeContainerIsolationKinds.Standard) || !StringComparer.Ordinal.Equals(profile.Container.EnvironmentKind, RuntimeContainerEnvironmentKinds.CoreClr) || !StringComparer.Ordinal.Equals(profile.Layout.RunnerKind, RuntimeRunnerKinds.DotNet))
+        if (RuntimeFamilies.Find(profile.Family, profile.Operations?.Run?.ImplementationId) is not { SupportsInstrumentation: true })
         {
             failures.Add($"Runtime profile '{profile.Id}' instrumentation capabilities are supported only by the standard CoreCLR runner.");
         }
         if (profile.Operations?.Run?.ImplementationId is not RuntimeOperationImplementationIds.Runner)
         {
             failures.Add($"Runtime profile '{profile.Id}' instrumentation capabilities require Run implementation '{RuntimeOperationImplementationIds.Runner}'.");
-        }
-    }
-
-    private static void ValidateLegacyLayout(RuntimeProfileDefinition profile, List<string> failures)
-    {
-        if (profile.Layout is null)
-        {
-            failures.Add($"Runtime profile '{profile.Id}' must declare operations or a legacy image layout.");
-            return;
-        }
-        if (profile.Layout.RunnerKind is not (RuntimeRunnerKinds.DotNet or RuntimeRunnerKinds.WineCoreClr or RuntimeRunnerKinds.WineNetFx or RuntimeRunnerKinds.WineJSharp20))
-            failures.Add($"Runtime runner kind '{profile.Layout.RunnerKind}' is not supported.");
-        ValidateCommand(profile.Layout.DotNetHostPath, "dotnet host", allowCommandName: true, failures);
-        ValidateCommand(profile.Layout.RunnerAssemblyPath, "Runner assembly", allowCommandName: false, failures);
-        var requiresJitInspector = profile.Capabilities.Contains("jit-asm", StringComparer.Ordinal);
-        if (requiresJitInspector)
-        {
-            ValidateCommand(profile.Layout.JitInspectorAssemblyPath ?? string.Empty, "JIT inspector assembly", allowCommandName: false, failures);
-        }
-        else if (!string.IsNullOrWhiteSpace(profile.Layout.JitInspectorAssemblyPath))
-        {
-            failures.Add("A run-only legacy profile cannot declare a JIT inspector assembly.");
-        }
-        if (profile.Layout.RunnerKind is RuntimeRunnerKinds.WineCoreClr or RuntimeRunnerKinds.WineNetFx or RuntimeRunnerKinds.WineJSharp20)
-        {
-            ValidateCommand(profile.Layout.WineHostPath, "Wine host", allowCommandName: true, failures);
-            ValidateCommand(profile.Layout.WinePrefixPath ?? string.Empty, "Wine prefix", allowCommandName: false, failures);
-            if (StringComparer.Ordinal.Equals(profile.Layout.RunnerKind, RuntimeRunnerKinds.WineCoreClr))
-                ValidateWineCoreClrProfile(profile, failures);
-            else if (StringComparer.Ordinal.Equals(profile.Layout.RunnerKind, RuntimeRunnerKinds.WineNetFx))
-                ValidateWineNetFxProfile(profile, failures);
-            else
-                ValidateWineJSharp20Profile(profile, failures);
-        }
-    }
-
-    private static void ValidateRunnerSemantics(RuntimeProfileDefinition profile, List<string> failures)
-    {
-        // Mono is a managed compatibility runner, not a CoreCLR host.  Keep
-        // this invariant in the profile SDK so a hand-authored profile cannot
-        // advertise CoreCLR-only JIT/instrumentation and fail later inside the
-        // Supervisor after a job has already been scheduled.
-        if (profile.Container is { EnvironmentKind: RuntimeContainerEnvironmentKinds.Mono } ||
-            StringComparer.Ordinal.Equals(profile.Family, "mono"))
-        {
-            ValidateMonoProfile(profile, failures);
-        }
-
-        // Operation-based profiles still carry a layout for discovery and backwards
-        // compatibility. Apply the same product-specific invariants to that layout
-        // so a syntactically valid profile cannot select the wrong runtime family.
-        // Infer the product boundary from the family/container as well as the
-        // runner kind.  J# deliberately shares the netfx family string, but
-        // has a different artifact contract, prefix, and feature tag; applying
-        // the ordinary Framework rules to it would reject the built-in
-        // operation-based profile.  Dispatch by the concrete runner kind so
-        // every Wine profile is checked exactly once.
-        if (profile.Container is { EnvironmentKind: RuntimeContainerEnvironmentKinds.Wine })
-        {
-            var runnerKind = profile.Layout?.RunnerKind;
-            switch (runnerKind)
-            {
-                case RuntimeRunnerKinds.WineCoreClr:
-                    if (profile.Operations is not null)
-                        ValidateWineCoreClrProfile(profile, failures);
-                    break;
-                case RuntimeRunnerKinds.WineNetFx:
-                    if (profile.Operations is not null)
-                        ValidateWineNetFxProfile(profile, failures);
-                    break;
-                case RuntimeRunnerKinds.WineJSharp20:
-                    if (profile.Operations is not null)
-                        ValidateWineJSharp20Profile(profile, failures);
-                    break;
-                default:
-                    // An operation-based profile must still identify its
-                    // family with a supported runner kind.  Dispatch by the
-                    // declared family here as well, so changing the runner
-                    // kind cannot bypass the product-specific checks.
-                    if (StringComparer.Ordinal.Equals(profile.Family, "coreclr-wine"))
-                        ValidateWineCoreClrProfile(profile, failures);
-                    else if (StringComparer.Ordinal.Equals(profile.Family, "netfx-clr-wine"))
-                        ValidateWineNetFxProfile(profile, failures);
-                    else
-                        failures.Add($"Wine runtime profile '{profile.Id}' must use a supported Wine runner kind.");
-                    break;
-            }
-        }
-    }
-
-    private static void ValidateMonoProfile(RuntimeProfileDefinition profile, List<string> failures)
-    {
-        if (!StringComparer.Ordinal.Equals(profile.Family, "mono"))
-            failures.Add("The Mono environment requires runtime family 'mono'.");
-        if (profile.Container is null || !StringComparer.Ordinal.Equals(profile.Container.IsolationKind, RuntimeContainerIsolationKinds.Standard) || !StringComparer.Ordinal.Equals(profile.Container.EnvironmentKind, RuntimeContainerEnvironmentKinds.Mono) || profile.Container.WinePrefixPath is not null)
-        {
-            failures.Add("The Mono runner requires standard container isolation with no Wine prefix.");
-        }
-        if (!StringComparer.Ordinal.Equals(profile.Rid, "linux-x64") || !StringComparer.Ordinal.Equals(profile.Architecture, "x64"))
-        {
-            failures.Add("The Mono runner currently supports only linux-x64/x64.");
-        }
-
-        var acceptedFormats = new HashSet<string>(profile.AcceptedArtifactFormats, StringComparer.Ordinal);
-        if (acceptedFormats.Count != 1 || !acceptedFormats.Contains("dotnet-framework-managed-pe-v1"))
-        {
-            failures.Add("The Mono runner accepts only managed .NET Framework PE artifacts.");
-        }
-
-        var capabilities = new HashSet<string>(profile.Capabilities, StringComparer.Ordinal);
-        if (!capabilities.Contains("run") || capabilities.Any(static capability => capability is not ("run" or "jit-asm")))
-        {
-            failures.Add("The Mono runner exposes Run and optional bounded Mono JIT ASM only.");
-        }
-        if (profile.Operations?.Jit is { } monoJit &&
-            (!StringComparer.Ordinal.Equals(monoJit.ImplementationId, RuntimeOperationImplementationIds.MonoJitInspector) || !StringComparer.Ordinal.Equals(monoJit.SourceMappingKind, RuntimeJitSourceMappingKinds.None)))
-        {
-            failures.Add($"The Mono runner requires JIT implementation '{RuntimeOperationImplementationIds.MonoJitInspector}' with source mapping kind '{RuntimeJitSourceMappingKinds.None}'.");
-        }
-        if (profile.Operations?.Run is { ImplementationId: not RuntimeOperationImplementationIds.TargetRuntimeRunner })
-        {
-            failures.Add($"The Mono runner requires Run implementation '{RuntimeOperationImplementationIds.TargetRuntimeRunner}'.");
-        }
-        if (!StringComparer.Ordinal.Equals(profile.Layout.RunnerKind, RuntimeRunnerKinds.DotNet))
-            failures.Add("The Mono runner must use the operation-based managed-runner layout.");
-        if (!StringComparer.Ordinal.Equals(profile.Layout.DotNetHostPath, "/usr/bin/mono") || !StringComparer.Ordinal.Equals(profile.Layout.RunnerAssemblyPath, TargetRuntimeRunnerAssemblyPath))
-        {
-            failures.Add($"The Mono runner layout must invoke '{TargetRuntimeRunnerAssemblyPath}' through '/usr/bin/mono'.");
-        }
-        if (capabilities.Contains("jit-asm") && !StringComparer.Ordinal.Equals(profile.Layout.JitInspectorAssemblyPath, MonoJitInspectorAssemblyPath))
-        {
-            failures.Add($"The Mono runner JIT layout requires helper '{MonoJitInspectorAssemblyPath}'.");
         }
     }
 
@@ -650,12 +517,12 @@ public static class RuntimeProfileValidation
                     wineRunnerArgv.Count != 6 ||
                     !TokenEquals(operation.Command, 0, WineRunnerAssemblyPath) ||
                     !TokenEquals(operation.Command, 1, "bridge") ||
-                    !IsFixedToken(wineRunnerArgv[2]) ||
+                    !TokenEquals(operation.Command, 2, WineHostPath) ||
                     !TokenEquals(operation.Command, 3, RuntimeOperationPlaceholders.EntryAssembly) ||
                     !TokenEquals(operation.Command, 4, "--") ||
                     !TokenEquals(operation.Command, 5, RuntimeOperationPlaceholders.Arguments))
                 {
-                    failures.Add($"Run implementation '{RuntimeOperationImplementationIds.WineRunner}' must invoke '{WineRunnerAssemblyPath}' exactly as '<runner> bridge <fixed-host> {{entryAssembly}} -- {{arguments}}'.");
+                    failures.Add($"Run implementation '{RuntimeOperationImplementationIds.WineRunner}' must invoke '{WineRunnerAssemblyPath}' exactly as '<runner> bridge {WineHostPath} {{entryAssembly}} -- {{arguments}}'.");
                 }
                 break;
             case RuntimeOperationImplementationIds.TargetRuntimeRunner:
@@ -691,7 +558,7 @@ public static class RuntimeProfileValidation
         var expectedExecutable = operation.PathStyle switch
         {
             RuntimeOperationPathStyles.Unix => "/usr/bin/mono",
-            RuntimeOperationPathStyles.WineZ => "/usr/lib/wine/wine64",
+            RuntimeOperationPathStyles.WineZ => WineHostPath,
             _ => string.Empty
         };
         if (!StringComparer.Ordinal.Equals(operation.Command?.Executable, expectedExecutable) ||
@@ -812,8 +679,8 @@ public static class RuntimeProfileValidation
         };
         if (StringComparer.Ordinal.Equals(operation.PathStyle, RuntimeOperationPathStyles.Unix))
             RequireDotNetExecutable(operation.Command, operationName, failures);
-        else if (!StringComparer.Ordinal.Equals(operation.Command.Executable, "/usr/lib/wine/wine64"))
-            failures.Add($"{operationName} legacy Wine implementation requires executable '/usr/lib/wine/wine64'.");
+        else if (!StringComparer.Ordinal.Equals(operation.Command.Executable, WineHostPath))
+            failures.Add($"{operationName} legacy Wine implementation requires executable '{WineHostPath}'.");
 
         var invocation = verb == "run"
             ? new List<string> { helperPath, verb, RuntimeOperationPlaceholders.EntryAssembly, "--", RuntimeOperationPlaceholders.Arguments }
@@ -1060,175 +927,99 @@ public static class RuntimeProfileValidation
         return ShellExecutableNames.Contains(fileName);
     }
 
-    private static void ValidateWineNetFxProfile(RuntimeProfileDefinition profile, List<string> failures)
+    // Every profile is checked against the descriptor of its family and Run helper (RuntimeFamilies): container, Wine prefix,
+    // artifact formats, capabilities and JIT helper. The helper commands themselves are checked by their implementation contracts.
+    private static void ValidateFamily(RuntimeProfileDefinition profile, List<string> failures)
     {
-        if (!StringComparer.Ordinal.Equals(profile.Family, "netfx-clr-wine"))
-            failures.Add("The wine-netfx runner requires runtime family 'netfx-clr-wine'.");
-        if (!StringComparer.Ordinal.Equals(profile.Rid, "linux-x64") || !StringComparer.Ordinal.Equals(profile.Architecture, "x64"))
+        var run = profile.Operations?.Run;
+        if (RuntimeFamilies.Find(profile.Family, run?.ImplementationId) is not { } family || run is null)
         {
-            failures.Add("The wine-netfx runner currently supports only linux-x64/x64.");
-        }
-        var acceptedFormats = new HashSet<string>(profile.AcceptedArtifactFormats, StringComparer.Ordinal);
-        var allowsManaged = acceptedFormats.Contains("dotnet-framework-managed-pe-v1");
-        var allowsMixed = acceptedFormats.Contains("dotnet-framework-mixed-pe-v1");
-        if (!allowsManaged || acceptedFormats.Any(static format => format is not ("dotnet-framework-managed-pe-v1" or "dotnet-framework-mixed-pe-v1")) || (allowsMixed && !StringComparer.Ordinal.Equals(profile.Id, "wine-netfx48-linux-x64")))
-        {
-            failures.Add("The wine-netfx runner requires managed .NET Framework PE; mixed PE is restricted to the audited wine-netfx48 profile.");
-        }
-        var capabilities = new HashSet<string>(profile.Capabilities, StringComparer.Ordinal);
-        var desktopClrJit = profile.Operations?.Jit;
-        var allowsDesktopClrJit = desktopClrJit is { } &&
-            StringComparer.Ordinal.Equals(desktopClrJit.ImplementationId, RuntimeOperationImplementationIds.DesktopClrJitInspector);
-        if (allowsDesktopClrJit)
-        {
-            if (!capabilities.SetEquals(["run", "jit-asm"]))
-            {
-                failures.Add("The wine-netfx Desktop CLR JIT provider requires exactly the run and jit-asm capabilities.");
-            }
-            if (!StringComparer.Ordinal.Equals(profile.Layout.JitInspectorAssemblyPath, WineRunnerAssemblyPath))
-            {
-                failures.Add($"The wine-netfx Desktop CLR JIT provider requires helper '{WineRunnerAssemblyPath}'.");
-            }
-        }
-        else if (profile.Capabilities.Count != 1 || !StringComparer.Ordinal.Equals(profile.Capabilities[0], "run"))
-        {
-            failures.Add("The wine-netfx runner exposes only the run capability unless it uses the Desktop CLR JIT provider.");
-        }
-        if (profile.Operations?.Run is { ImplementationId: not (
-                RuntimeOperationImplementationIds.TargetRuntimeRunner or
-                RuntimeOperationImplementationIds.WineRunner) })
-        {
-            failures.Add($"The wine-netfx runner requires Run implementation '{RuntimeOperationImplementationIds.TargetRuntimeRunner}' or the active legacy implementation '{RuntimeOperationImplementationIds.WineRunner}'.");
-        }
-        var prefix = profile.Layout.WinePrefixPath;
-        // One prefix per Framework release: /opt/wine-netfx/<release id>.
-        if (prefix is null || !prefix.StartsWith("/opt/wine-netfx/", StringComparison.Ordinal) || !prefix["/opt/wine-netfx/".Length..].All(static c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c)) || prefix.Length == "/opt/wine-netfx/".Length)
-            failures.Add("The wine-netfx runner requires a dedicated '/opt/wine-netfx/<release>' prefix.");
-        if (!StringComparer.Ordinal.Equals(profile.Layout.WineHostPath, "/usr/lib/wine/wine64"))
-            failures.Add("The wine-netfx runner requires the explicit x64 Wine host '/usr/lib/wine/wine64'.");
-        if (StringComparer.Ordinal.Equals(profile.Operations?.Run?.ImplementationId, RuntimeOperationImplementationIds.TargetRuntimeRunner) && !StringComparer.Ordinal.Equals(profile.Layout.RunnerAssemblyPath, TargetRuntimeRunnerAssemblyPath))
-        {
-            failures.Add($"The wine-netfx target-runtime layout requires helper '{TargetRuntimeRunnerAssemblyPath}'.");
+            failures.Add($"Runtime profile '{profile.Id}' combines family '{profile.Family}' with Run implementation '{run?.ImplementationId}', which no runtime family descriptor supports.");
+            return;
         }
 
-        // TargetRuntimeRunner profiles are the data-driven Framework matrix
-        // rows.  Unlike the legacy WineRunner/J# profile, their runtime
-        // identity is the exact Framework version in RuntimeVersion and the
-        // Desktop CLR does not provide a product/runtime commit or a JIT
-        // inspector.  Keep this contract fail-closed so a hand-authored
-        // profile cannot route a different Framework artifact into the same
-        // Wine prefix or advertise unverifiable JIT metadata.
-        if (StringComparer.Ordinal.Equals(profile.Operations?.Run?.ImplementationId, RuntimeOperationImplementationIds.TargetRuntimeRunner))
+        var name = $"Runtime profile '{profile.Id}' ({family.Family} with '{family.RunImplementationId}')";
+        if (!StringComparer.Ordinal.Equals(profile.Rid, family.Rid) || !StringComparer.Ordinal.Equals(profile.Architecture, family.Architecture))
+            failures.Add($"{name} supports only {family.Rid}/{family.Architecture}.");
+        if (!StringComparer.Ordinal.Equals(run.PathStyle, family.RunPathStyle))
+            failures.Add($"{name} requires Run path style '{family.RunPathStyle}'.");
+
+        var container = profile.Container;
+        if (container is null || !StringComparer.Ordinal.Equals(container.IsolationKind, family.IsolationKind) || !StringComparer.Ordinal.Equals(container.EnvironmentKind, family.EnvironmentKind) || !StringComparer.Ordinal.Equals(container.ExecutionUser, family.ExecutionUser))
+            failures.Add($"{name} requires a '{family.IsolationKind}' container with the '{family.EnvironmentKind}' environment running as '{family.ExecutionUser}'.");
+        var prefix = container?.WinePrefixPath;
+        var prefixMatches = family.PrefixRule switch
         {
-            ValidateTargetRuntimeFrameworkIdentity(profile, failures);
+            RuntimeWinePrefixRule.None => prefix is null,
+            RuntimeWinePrefixRule.Fixed => StringComparer.Ordinal.Equals(prefix, family.WinePrefix),
+            RuntimeWinePrefixRule.PerRelease => prefix is not null && prefix.Length > family.WinePrefix!.Length && prefix.StartsWith(family.WinePrefix, StringComparison.Ordinal) && prefix[family.WinePrefix.Length..].All(static character => char.IsAsciiLetterLower(character) || char.IsAsciiDigit(character)),
+            RuntimeWinePrefixRule.Dedicated => prefix is not null && !RuntimeFamilies.IsSharedWinePrefix(prefix),
+            _ => false
+        };
+        if (!prefixMatches)
+        {
+            failures.Add(family.PrefixRule switch
+            {
+                RuntimeWinePrefixRule.None => $"{name} cannot declare a Wine prefix.",
+                RuntimeWinePrefixRule.Fixed => $"{name} requires the Wine prefix '{family.WinePrefix}'.",
+                RuntimeWinePrefixRule.PerRelease => $"{name} requires a dedicated '{family.WinePrefix}<release>' Wine prefix.",
+                _ => $"{name} requires a Wine prefix of its own that no other runtime family shares."
+            });
+        }
+        // A Windows .NET host started through Wine must come from the profile's own prefix.
+        foreach (var operation in new RuntimeOperationDefinition?[] { run, profile.Operations?.Jit })
+        {
+            if (operation is { PathStyle: RuntimeOperationPathStyles.WineZ, Command.Argv: [var host, ..] } && host.EndsWith(@"\dotnet.exe", StringComparison.OrdinalIgnoreCase) &&
+                (prefix is null || !host.StartsWith("Z:" + prefix.Replace('/', '\\') + "\\", StringComparison.Ordinal)))
+            {
+                failures.Add($"{name} must start the Windows .NET host inside its Wine prefix.");
+            }
         }
 
-        if (profile.Container is null || !StringComparer.Ordinal.Equals(profile.Container.IsolationKind, RuntimeContainerIsolationKinds.Wine) || !StringComparer.Ordinal.Equals(profile.Container.EnvironmentKind, RuntimeContainerEnvironmentKinds.Wine) || !StringComparer.Ordinal.Equals(profile.Container.WinePrefixPath, prefix))
+        var mixedAllowed = family.MixedArtifactFormat is not null && IsClr4Framework(profile);
+        var formats = profile.AcceptedArtifactFormats;
+        if (!formats.Contains(family.ArtifactFormat, StringComparer.Ordinal) || formats.Any(format => !StringComparer.Ordinal.Equals(format, family.ArtifactFormat) && !(mixedAllowed && StringComparer.Ordinal.Equals(format, family.MixedArtifactFormat))))
         {
-            failures.Add("The wine-netfx runner layout and container must use the same dedicated Wine prefix.");
+            failures.Add(family.MixedArtifactFormat is null
+                ? $"{name} accepts only '{family.ArtifactFormat}' artifacts."
+                : $"{name} accepts '{family.ArtifactFormat}' artifacts and, on an exact CLR 4 Framework, '{family.MixedArtifactFormat}'.");
+        }
+        if (!profile.Capabilities.Contains("run", StringComparer.Ordinal) || profile.Capabilities.Except(family.Capabilities, StringComparer.Ordinal).Any())
+            failures.Add($"{name} exposes only the capabilities {string.Join(", ", family.Capabilities)} and must support run.");
+        if (profile.Operations?.Jit is { } jit && !family.JitImplementationIds.Contains(jit.ImplementationId, StringComparer.Ordinal))
+        {
+            failures.Add(family.JitImplementationIds.Count == 0
+                ? $"{name} has no JIT implementation."
+                : $"{name} requires JIT implementation {string.Join(" or ", family.JitImplementationIds.Select(static id => $"'{id}'"))}.");
+        }
+
+        if (family.ExactFrameworkIdentity)
+            ValidateExactFrameworkIdentity(profile, name, failures);
+        if (family.Dedicated)
+        {
+            if (profile.RequiredArtifactRuntimeFeatureTags.Count == 0 || !profile.RequiredArtifactRuntimeFeatureTags.ToHashSet(StringComparer.Ordinal).SetEquals(profile.ProvidedRuntimeFeatureTags))
+                failures.Add($"{name} is a dedicated runtime: it must require exactly the runtime features it provides from every artifact.");
+            if (profile.ProvidedMetadataFeatureTags.Count != 0)
+                failures.Add($"{name} is a dedicated runtime and cannot provide metadata feature tags.");
         }
     }
 
-    private static void ValidateTargetRuntimeFrameworkIdentity(RuntimeProfileDefinition profile, List<string> failures)
+    // A .NET Framework release profile is one exact Framework version with no CoreCLR product or JIT identity, so a different
+    // Framework artifact cannot be routed into its prefix and it cannot advertise unverifiable JIT metadata.
+    private static void ValidateExactFrameworkIdentity(RuntimeProfileDefinition profile, string name, List<string> failures)
     {
-        if (!StringComparer.Ordinal.Equals(profile.RuntimeCommit, NotApplicableRuntimeIdentity))
-        {
-            failures.Add($"The wine-netfx target-runtime profile must set RuntimeCommit to '{NotApplicableRuntimeIdentity}'.");
-        }
-        if (!StringComparer.Ordinal.Equals(profile.JitVersion, NotApplicableRuntimeIdentity))
-        {
-            failures.Add($"The wine-netfx target-runtime profile must set JitVersion to '{NotApplicableRuntimeIdentity}'.");
-        }
-        if (!StringComparer.Ordinal.Equals(profile.JitCommit, NotApplicableRuntimeIdentity))
-        {
-            failures.Add($"The wine-netfx target-runtime profile must set JitCommit to '{NotApplicableRuntimeIdentity}'.");
-        }
-        if (!StringComparer.Ordinal.Equals(profile.Layout.DotNetHostPath, "/usr/lib/wine/wine64"))
-        {
-            failures.Add("The wine-netfx target-runtime layout requires the fixed x64 Wine host '/usr/lib/wine/wine64' as DotNetHostPath.");
-        }
+        if (!StringComparer.Ordinal.Equals(profile.RuntimeCommit, NotApplicableRuntimeIdentity) || !StringComparer.Ordinal.Equals(profile.JitVersion, NotApplicableRuntimeIdentity) || !StringComparer.Ordinal.Equals(profile.JitCommit, NotApplicableRuntimeIdentity))
+            failures.Add($"{name} must set RuntimeCommit, JitVersion and JitCommit to '{NotApplicableRuntimeIdentity}'.");
 
         var acceptedFrameworks = profile.AcceptedFrameworks is null
             ? [] : profile.AcceptedFrameworks.Where(static framework => framework is not null && StringComparer.Ordinal.Equals(framework.Name, FrameworkRuntimeName)).ToArray();
         if (acceptedFrameworks.Length != 1 || !StringComparer.Ordinal.Equals(acceptedFrameworks[0]?.ExactVersion, profile.RuntimeVersion) || acceptedFrameworks[0]?.MinimumVersion is not null || acceptedFrameworks[0]?.MaximumVersion is not null)
-        {
-            failures.Add($"The wine-netfx target-runtime profile must accept exactly '{FrameworkRuntimeName}' version '{profile.RuntimeVersion}'.");
-        }
+            failures.Add($"{name} must accept exactly '{FrameworkRuntimeName}' version '{profile.RuntimeVersion}'.");
     }
 
-    private static void ValidateWineCoreClrProfile(RuntimeProfileDefinition profile, List<string> failures)
-    {
-        if (!StringComparer.Ordinal.Equals(profile.Family, "coreclr-wine"))
-            failures.Add("The wine-coreclr runner requires runtime family 'coreclr-wine'.");
-        if (!StringComparer.Ordinal.Equals(profile.Rid, "linux-x64") || !StringComparer.Ordinal.Equals(profile.Architecture, "x64"))
-        {
-            failures.Add("The wine-coreclr runner currently supports only linux-x64/x64.");
-        }
-        var acceptedFormats = new HashSet<string>(profile.AcceptedArtifactFormats, StringComparer.Ordinal);
-        if (acceptedFormats.Count != 1 || !acceptedFormats.Contains("dotnet-managed-pe-v1"))
-        {
-            failures.Add("The wine-coreclr runner accepts only dotnet-managed-pe-v1 artifacts.");
-        }
-        var capabilities = new HashSet<string>(profile.Capabilities, StringComparer.Ordinal);
-        if (capabilities.Count == 0 || capabilities.Any(capability => capability is not ("run" or "jit-asm")))
-        {
-            failures.Add("The wine-coreclr runner exposes only 'run' and optional 'jit-asm' capabilities.");
-        }
-        if (!StringComparer.Ordinal.Equals(profile.Layout.WinePrefixPath, "/opt/wine-dotnet"))
-            failures.Add("The wine-coreclr runner requires the dedicated '/opt/wine-dotnet' prefix.");
-        if (!StringComparer.Ordinal.Equals(profile.Layout.WineHostPath, "/usr/lib/wine/wine64"))
-            failures.Add("The wine-coreclr runner requires the explicit x64 Wine host '/usr/lib/wine/wine64'.");
-        if (profile.Container is null || !StringComparer.Ordinal.Equals(profile.Container.IsolationKind, RuntimeContainerIsolationKinds.Wine) || !StringComparer.Ordinal.Equals(profile.Container.EnvironmentKind, RuntimeContainerEnvironmentKinds.Wine) || !StringComparer.Ordinal.Equals(profile.Container.WinePrefixPath, "/opt/wine-dotnet"))
-        {
-            failures.Add("The wine-coreclr runner requires a Wine container using '/opt/wine-dotnet'.");
-        }
-        if (profile.Operations?.Jit is { SourceMappingKind: not RuntimeJitSourceMappingKinds.None })
-            failures.Add("The wine-coreclr runner does not support source-mapped JIT operations.");
-        if (profile.Operations?.Run is { ImplementationId: not RuntimeOperationImplementationIds.LegacyJitInspector })
-        {
-            failures.Add($"The wine-coreclr runner requires Run implementation '{RuntimeOperationImplementationIds.LegacyJitInspector}'.");
-        }
-        if (profile.Operations?.Jit is { ImplementationId: not RuntimeOperationImplementationIds.LegacyJitInspector })
-        {
-            failures.Add($"The wine-coreclr runner requires JIT implementation '{RuntimeOperationImplementationIds.LegacyJitInspector}'.");
-        }
-    }
-
-    private static void ValidateWineJSharp20Profile(RuntimeProfileDefinition profile, List<string> failures)
-    {
-        if (!StringComparer.Ordinal.Equals(profile.Id, "wine-jsharp20-linux-x64"))
-            failures.Add("The wine-jsharp20 runner requires profile ID 'wine-jsharp20-linux-x64'.");
-        if (!StringComparer.Ordinal.Equals(profile.Family, "netfx-clr-wine"))
-            failures.Add("The wine-jsharp20 runner requires runtime family 'netfx-clr-wine'.");
-        if (!StringComparer.Ordinal.Equals(profile.Rid, "linux-x64") || !StringComparer.Ordinal.Equals(profile.Architecture, "x64"))
-        {
-            failures.Add("The wine-jsharp20 runner supports only linux-x64/x64.");
-        }
-        if (profile.AcceptedArtifactFormats.Count != 1 || !StringComparer.Ordinal.Equals(profile.AcceptedArtifactFormats[0], "dotnet-framework-managed-pe-v1"))
-        {
-            failures.Add("The wine-jsharp20 runner accepts only managed .NET Framework PE artifacts.");
-        }
-        if (profile.Capabilities.Count != 1 || !StringComparer.Ordinal.Equals(profile.Capabilities[0], "run"))
-        {
-            failures.Add("The wine-jsharp20 runner exposes only the run capability.");
-        }
-        if (profile.ProvidedRuntimeFeatureTags.Count != 1 || !StringComparer.Ordinal.Equals(profile.ProvidedRuntimeFeatureTags[0], "runtime.jsharp20-wine"))
-        {
-            failures.Add("The wine-jsharp20 runner must provide only 'runtime.jsharp20-wine'.");
-        }
-        if (profile.ProvidedMetadataFeatureTags.Count != 0)
-            failures.Add("The wine-jsharp20 runner cannot provide metadata feature tags.");
-        if (!StringComparer.Ordinal.Equals(profile.Layout.WinePrefixPath, "/opt/wine-jsharp20"))
-            failures.Add("The wine-jsharp20 runner requires the dedicated '/opt/wine-jsharp20' prefix.");
-        if (!StringComparer.Ordinal.Equals(profile.Layout.WineHostPath, "/usr/lib/wine/wine64"))
-            failures.Add("The wine-jsharp20 runner requires the explicit x64 Wine host '/usr/lib/wine/wine64'.");
-        if (profile.AllowedSecurityPolicyIds.Count != 1 || !StringComparer.Ordinal.Equals(profile.AllowedSecurityPolicyIds[0], "runtime-job-wine-jsharp20"))
-        {
-            failures.Add("The wine-jsharp20 runner requires only security policy 'runtime-job-wine-jsharp20'.");
-        }
-        if (profile.Operations?.Run is { ImplementationId: not RuntimeOperationImplementationIds.WineRunner })
-            failures.Add($"The wine-jsharp20 runner requires Run implementation '{RuntimeOperationImplementationIds.WineRunner}'.");
-    }
+    // C++/CLI mixed images need CLR 4 (.NET Framework 4.x).
+    private static bool IsClr4Framework(RuntimeProfileDefinition profile) =>
+        profile.AcceptedFrameworks is [{ Name: FrameworkRuntimeName, ExactVersion: { } exactVersion }] && Version.TryParse(exactVersion, out var version) && version.Major == 4;
 
     public static IReadOnlyList<string> Validate(RuntimeSecurityPolicyDefinition policy)
     {

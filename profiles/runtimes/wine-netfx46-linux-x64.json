@@ -68,14 +68,6 @@
       "sourceMappingKind": "none"
     }
   },
-  "layout": {
-    "runnerKind": "wine-netfx",
-    "dotNetHostPath": "/usr/lib/wine/wine64",
-    "wineHostPath": "/usr/lib/wine/wine64",
-    "winePrefixPath": "/opt/wine-netfx/netfx46",
-    "runnerAssemblyPath": "/opt/sharplabnext/SharpLabNext.TargetRuntimeRunner.exe",
-    "jitInspectorAssemblyPath": "/opt/sharplabnext/SharpLabNext.WineRunner.dll"
-  },
   "securityPolicies": [
     {
       "id": "runtime-job-wine-netfx",
