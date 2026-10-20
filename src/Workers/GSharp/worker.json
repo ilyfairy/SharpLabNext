@@ -9,7 +9,7 @@
       "id": "gsharp",
       "displayName": "G#",
       "order": 3,
-      "monacoLanguageId": "gsharp",
+      "syntaxMode": "gsharp",
       "extensions": [
         ".gs"
       ],

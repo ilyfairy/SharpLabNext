@@ -71,11 +71,12 @@ export const visualStudioLightEditorTheme = EditorView.theme(
   { dark: false },
 )
 
-export function codeMirrorLanguageExtension(languageId: string): Extension {
+/** The grammar for a catalog syntax mode or an output renderer; anything unknown is plain text. */
+export function codeMirrorLanguageExtension(syntaxMode: string): Extension {
   languages ??= new Map<string, Extension>([
     ['csharp', StreamLanguage.define(withFunctionNames(csharp, 'csharp'))],
     ['jsharp', StreamLanguage.define(withFunctionNames(java, 'jsharp'))],
-    ['cppcli', StreamLanguage.define(withCppCliTokens(cpp))],
+    ['cpp', StreamLanguage.define(withCppCliTokens(cpp))],
     ['visual-basic', StreamLanguage.define(withFunctionNames(vb, 'visual-basic'))],
     ['fsharp', StreamLanguage.define(withFunctionNames(fSharp, 'fsharp'))],
     ['php', php()],
@@ -86,7 +87,7 @@ export function codeMirrorLanguageExtension(languageId: string): Extension {
     ['gsharp', StreamLanguage.define(createSimpleParser('gsharp'))],
     ['minilang', StreamLanguage.define(createSimpleParser('minilang'))],
   ])
-  return languages.get(languageId) ?? []
+  return languages.get(syntaxMode) ?? []
 }
 
 export function codeMirrorSyntaxExtensions(languageId: string): Extension[] {

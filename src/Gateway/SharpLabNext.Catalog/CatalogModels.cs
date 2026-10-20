@@ -22,7 +22,8 @@ public sealed record LanguageManifest
 {
     public required string Id { get; init; }
     public required string DisplayName { get; init; }
-    public required string MonacoLanguageId { get; init; }
+    /// <summary>The grammar both source editors use; a mode the frontend does not know falls back to plain text.</summary>
+    public required string SyntaxMode { get; init; }
     public required IReadOnlyList<string> Extensions { get; init; }
     public required string DefaultFileName { get; init; }
     public required string DefaultSource { get; init; }

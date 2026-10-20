@@ -248,7 +248,7 @@ describe('catalog selector filtering', () => {
     catalog.languages.push({
       id: 'minilang',
       displayName: 'MiniLang',
-      monacoLanguageId: 'plaintext',
+      syntaxMode: 'plaintext',
       extensions: ['.mini'],
       defaultFileName: 'Program.mini',
       defaultSource: 'print "Hello"\n',
@@ -362,7 +362,7 @@ describe('catalog selector filtering', () => {
     catalog.languages.push({
       id: 'php',
       displayName: 'PHP',
-      monacoLanguageId: 'php',
+      syntaxMode: 'php',
       extensions: ['.php'],
       defaultFileName: 'index.php',
       defaultSource: '<?php echo "Hello";\n',
@@ -453,10 +453,10 @@ describe('catalog selector filtering', () => {
     catalog.languages.push({
       id: 'jsharp',
       displayName: 'J#',
-      monacoLanguageId: 'plaintext',
-      extensions: ['.java'],
-      defaultFileName: 'Main.java',
-      defaultSource: 'class Main {}',
+      syntaxMode: 'jsharp',
+      extensions: ['.jsl'],
+      defaultFileName: 'Program.jsl',
+      defaultSource: 'public class Program {\n    public static void main(String[] args) {\n        System.Console.WriteLine("Hello from J#");\n    }\n}\n',
       defaultToolchainId: 'vjc-jsharp20',
       capabilities: ['diagnostics'],
       legacyAliases: ['j#'],
@@ -526,7 +526,7 @@ describe('catalog selector filtering', () => {
     expect(languageById(catalog, 'jsharp')).toMatchObject({
       id: 'jsharp',
       displayName: 'J#',
-      monacoLanguageId: 'jsharp',
+      syntaxMode: 'jsharp',
       extensions: ['.jsl'],
       defaultFileName: 'Program.jsl',
       defaultSource: expect.stringContaining('Hello from J#'),
@@ -553,7 +553,7 @@ describe('catalog selector filtering', () => {
     catalog.languages.push({
       id: 'cppcli',
       displayName: 'C++/CLI',
-      monacoLanguageId: 'cpp',
+      syntaxMode: 'cpp',
       extensions: ['.cpp'],
       defaultFileName: 'Program.cpp',
       defaultSource: 'using namespace System;\nint main() { return 0; }\n',

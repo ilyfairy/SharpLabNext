@@ -25,7 +25,7 @@
       "id": "cppcli",
       "displayName": "C++/CLI",
       "order": 5,
-      "monacoLanguageId": "cpp",
+      "syntaxMode": "cpp",
       "extensions": [
         ".cpp",
         ".cc",

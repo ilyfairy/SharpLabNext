@@ -56,7 +56,7 @@ vi.mock('monaco-editor/esm/vs/basic-languages/vb/vb.js', () => ({
   language: { tokenizer: { root: [] } },
 }))
 
-import { assemblyTokens, cppCliTokens, csharpVsTokens, editorLanguageId, ilTokens, javascriptTokens, lispTokens, registerSourceLanguages, sourceEditorTheme } from './languageRegistration'
+import { assemblyTokens, cppCliTokens, csharpVsTokens, ilTokens, javascriptTokens, lispTokens, registerSourceLanguages, sourceEditorTheme } from './languageRegistration'
 
 describe('Monaco language registration', () => {
   beforeAll(() => registerSourceLanguages())
@@ -79,7 +79,6 @@ describe('Monaco language registration', () => {
     expect(mocks.register).toHaveBeenCalledWith({ id: 'lisp', extensions: ['.lisp', '.cl'], aliases: ['Common Lisp', 'lisp'] })
     expect(mocks.setMonarchTokensProvider).toHaveBeenCalledWith('lisp', lispTokens)
     expect(lispTokens.keywords).toEqual(expect.arrayContaining(['defun', 'dotnet:invoke', 'format']))
-    expect(editorLanguageId('lisp', 'plaintext')).toBe('lisp')
   })
 
   it('registers the built-in C++ tokenizer for C++/CLI source files', () => {
@@ -162,22 +161,6 @@ describe('Monaco language registration', () => {
     )
   })
 
-  it.each([
-    ['csharp', 'csharp'],
-    ['visual-basic', 'visual-basic'],
-    ['fsharp', 'fsharp'],
-    ['gsharp', 'gsharp'],
-    ['php', 'php'],
-    ['cppcli', 'cpp'],
-    ['jsharp', 'jsharp'],
-    ['il', 'il'],
-    ['asm', 'asm'],
-    ['minilang', 'minilang'],
-    ['lisp', 'lisp'],
-  ])('keeps the built-in %s model on its registered language', (languageId, expected) => {
-    expect(editorLanguageId(languageId, 'plaintext')).toBe(expected)
-  })
-
   it('registers J# as an independent .jsl language backed by the Java tokenizer', () => {
     expect(mocks.register).toHaveBeenCalledWith({
       id: 'jsharp',
@@ -192,8 +175,6 @@ describe('Monaco language registration', () => {
         tokenizer: expect.objectContaining({ root: expect.any(Array) }),
       }),
     )
-    expect(editorLanguageId('jsharp', 'plaintext')).toBe('jsharp')
-    expect(editorLanguageId('jsharp', 'java')).toBe('jsharp')
   })
 
   it('registers assembly with method, label, opcode, register, and comment tokens', () => {

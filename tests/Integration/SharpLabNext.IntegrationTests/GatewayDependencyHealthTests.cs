@@ -555,7 +555,7 @@ public sealed class GatewayDependencyHealthTests
             ReleaseId = "test-release",
             Languages =
             [
-                new LanguageManifest { Id = LanguageId, DisplayName = "Test language", MonacoLanguageId = "plaintext", Extensions = [".test"], DefaultFileName = "Program.test", DefaultSource = "test", DefaultToolchainId = ToolchainId, Capabilities = ["diagnostics"] }
+                new LanguageManifest { Id = LanguageId, DisplayName = "Test language", SyntaxMode = "plaintext", Extensions = [".test"], DefaultFileName = "Program.test", DefaultSource = "test", DefaultToolchainId = ToolchainId, Capabilities = ["diagnostics"] }
             ],
             Toolchains = toolchains,
             ReferenceSets = referenceSets,

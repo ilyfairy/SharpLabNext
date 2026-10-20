@@ -14,7 +14,7 @@
       "id": "csharp",
       "displayName": "C#",
       "order": 0,
-      "monacoLanguageId": "csharp",
+      "syntaxMode": "csharp",
       "extensions": [
         ".cs"
       ],

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { BuildConfiguration, ResolveSelectionResponse } from '../api/types'
 import { createLanguageWorkspaceUri } from '../lsp/languageDocumentUri'
-import { editorLanguageId, registerSourceLanguages, sourceEditorTheme } from '../lsp/languageRegistration'
+import { registerSourceLanguages, sourceEditorTheme } from '../lsp/languageRegistration'
 import { createLanguageSessionKey, LanguageSessionLifecycle, type LanguageSessionStatusChange } from '../lsp/languageSessionLifecycle'
 import { createMonacoLanguageSessionDependencies, MonacoLanguageBridge } from '../lsp/monacoLanguageClient'
 import { type ExecutionFlowNavigationRequest, type ExecutionFlowSourceHit, type ExecutionFlowSourceModel, toEditorRange, validateSourceRange } from '../results/executionFlowModel'
@@ -35,7 +35,7 @@ export interface MonacoLanguageSessionOptions {
 export interface MonacoEditorProps {
   files: readonly MonacoWorkspaceFile[]
   activeFile: string
-  monacoLanguageId: string
+  syntaxMode: string
   languageSession: MonacoLanguageSessionOptions
   executionFlow: ExecutionFlowSourceModel | null
   sourceAssociations?: readonly SourceAssociation[]
@@ -85,7 +85,7 @@ export function MonacoEditor(props: MonacoEditorProps) {
   const workspaceIdRef = useRef(createWorkspaceId())
   const latestRef = useRef<LatestEditorState>({
     ...props,
-    modelLanguageId: editorLanguageId(props.languageSession.languageId, props.monacoLanguageId),
+    modelLanguageId: props.syntaxMode,
   })
 
   const clearSourceAssociationActivation = useCallback(() => {
@@ -104,7 +104,7 @@ export function MonacoEditor(props: MonacoEditorProps) {
   onCursorMethodChangeRef.current = props.onCursorMethodChange
   latestRef.current = {
     ...props,
-    modelLanguageId: editorLanguageId(props.languageSession.languageId, props.monacoLanguageId),
+    modelLanguageId: props.syntaxMode,
   }
 
   // The class identity changes during Vite HMR; remount so refs never retain an older bridge API.
@@ -338,7 +338,7 @@ export function MonacoEditor(props: MonacoEditorProps) {
   useEffect(() => {
     const editor = editorRef.current
     if (!editor) return
-    const modelLanguageId = editorLanguageId(props.languageSession.languageId, props.monacoLanguageId)
+    const modelLanguageId = props.syntaxMode
     const bridge = bridgeRef.current
     if (!bridge) return
     bridge.setLanguage(modelLanguageId)
@@ -443,7 +443,7 @@ export function MonacoEditor(props: MonacoEditorProps) {
     const position = editor.getPosition()
     if (position) emitCursorMethodRef.current(activeModel, position)
     else onCursorMethodChangeRef.current?.(null)
-  }, [clearSourceAssociationActivation, clearSourceAssociationMouseUp, props.activeFile, props.files, props.languageSession.languageId, props.monacoLanguageId])
+  }, [clearSourceAssociationActivation, clearSourceAssociationMouseUp, props.activeFile, props.files, props.syntaxMode])
 
   useEffect(() => {
     const editor = editorRef.current
@@ -592,7 +592,7 @@ export function MonacoEditor(props: MonacoEditorProps) {
       filePaths: props.files.map((file) => file.path),
       sourceOrder: session.sourceOrder,
     })
-    const modelLanguageId = editorLanguageId(session.languageId, props.monacoLanguageId)
+    const modelLanguageId = props.syntaxMode
     if (languageSessionKeyRef.current !== key || languageStatusRef.current !== 'ready') {
       bridgeRef.current?.setSessionStatus?.('connecting')
     }
@@ -611,7 +611,7 @@ export function MonacoEditor(props: MonacoEditorProps) {
             }
           : null,
     })
-  }, [props.files, props.languageSession, props.monacoLanguageId])
+  }, [props.files, props.languageSession, props.syntaxMode])
 
   emitCursorMethodRef.current = (model: monaco.editor.ITextModel | null, position: monaco.Position): void => {
     if (!model) {

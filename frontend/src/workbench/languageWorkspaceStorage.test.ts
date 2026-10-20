@@ -5,7 +5,7 @@ import { languageWorkspaceStorageKey, readLanguageWorkspace, writeLanguageWorksp
 const php: LanguageManifest = {
   id: 'php',
   displayName: 'PHP',
-  monacoLanguageId: 'php',
+  syntaxMode: 'php',
   extensions: ['.php'],
   defaultFileName: 'index.php',
   defaultSource: '<?php echo 49;\n',

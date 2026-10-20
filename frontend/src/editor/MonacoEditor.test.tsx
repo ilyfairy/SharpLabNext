@@ -278,7 +278,6 @@ vi.mock('./monacoCore', () => ({
 }))
 
 vi.mock('../lsp/languageRegistration', () => ({
-  editorLanguageId: (_languageId: string, monacoLanguageId: string) => monacoLanguageId,
   registerSourceLanguages: vi.fn(),
   sourceEditorTheme: 'sharplabnext-light',
 }))
@@ -396,7 +395,7 @@ function editor(executionFlow: ExecutionFlowSourceModel | null, navigationRevisi
     <MonacoEditor
       files={[{ path: 'Program.cs', text: source }]}
       activeFile="Program.cs"
-      monacoLanguageId="csharp"
+      syntaxMode="csharp"
       languageSession={languageSession}
       executionFlow={executionFlow}
       sourceNavigation={
@@ -438,7 +437,7 @@ describe('Monaco execution-flow presentation', () => {
       <MonacoEditor
         files={[{ path: 'Program.cs', text: 'class Utility { }' }]}
         activeFile="Program.cs"
-        monacoLanguageId="csharp"
+        syntaxMode="csharp"
         languageSession={initialSession}
         executionFlow={null}
         sourceNavigation={null}
@@ -459,7 +458,7 @@ describe('Monaco execution-flow presentation', () => {
       <MonacoEditor
         files={[{ path: 'Program.cs', text: 'class Utility { int Value; }' }]}
         activeFile="Program.cs"
-        monacoLanguageId="csharp"
+        syntaxMode="csharp"
         languageSession={{
           ...initialSession,
           resolution: null,
@@ -482,7 +481,7 @@ describe('Monaco execution-flow presentation', () => {
       <MonacoEditor
         files={[{ path: 'Program.cs', text: 'class Utility { int Value; }' }]}
         activeFile="Program.cs"
-        monacoLanguageId="csharp"
+        syntaxMode="csharp"
         languageSession={{
           ...initialSession,
           resolution: null,
@@ -508,7 +507,7 @@ describe('Monaco execution-flow presentation', () => {
       <MonacoEditor
         files={[{ path: 'Program.il', text: '.assembly Library {}' }]}
         activeFile="Program.il"
-        monacoLanguageId="il"
+        syntaxMode="il"
         languageSession={initialSession}
         executionFlow={null}
         sourceNavigation={null}
@@ -530,7 +529,7 @@ describe('Monaco execution-flow presentation', () => {
     expect(mocks.createEditor.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ fontSize: 14, lineHeight: 21 }))
 
     view.rerender(
-      <MonacoEditor files={[{ path: 'Program.cs', text: 'line 1' }]} activeFile="Program.cs" monacoLanguageId="csharp" languageSession={languageSession} executionFlow={null} sourceNavigation={null} fontSize={18} onChange={vi.fn()} />,
+      <MonacoEditor files={[{ path: 'Program.cs', text: 'line 1' }]} activeFile="Program.cs" syntaxMode="csharp" languageSession={languageSession} executionFlow={null} sourceNavigation={null} fontSize={18} onChange={vi.fn()} />,
     )
 
     await waitFor(() =>
@@ -637,7 +636,7 @@ describe('Monaco execution-flow presentation', () => {
     const props = {
       files: [{ path: 'Program.cs', text: source }],
       activeFile: 'Program.cs',
-      monacoLanguageId: 'csharp',
+      syntaxMode: 'csharp',
       languageSession,
       executionFlow: null,
       sourceNavigation: null,
@@ -684,7 +683,7 @@ describe('Monaco execution-flow presentation', () => {
       <MonacoEditor
         files={[{ path: 'Program.cs', text: 'a + b' }]}
         activeFile="Program.cs"
-        monacoLanguageId="csharp"
+        syntaxMode="csharp"
         languageSession={languageSession}
         executionFlow={null}
         sourceAssociations={[association]}
@@ -771,7 +770,7 @@ describe('Monaco execution-flow presentation', () => {
     const props = {
       files: [{ path: 'Program.cs', text: 'a + b' }],
       activeFile: 'Program.cs',
-      monacoLanguageId: 'csharp',
+      syntaxMode: 'csharp',
       languageSession,
       executionFlow: null,
       sourceAssociations: [association],
@@ -888,7 +887,7 @@ describe('Monaco execution-flow presentation', () => {
     const props = {
       files: [{ path: 'Program.cs', text: 'a + b' }],
       activeFile: 'Program.cs',
-      monacoLanguageId: 'csharp',
+      syntaxMode: 'csharp',
       languageSession,
       executionFlow: null,
       sourceAssociations: [wholeExpression, identifier],

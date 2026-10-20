@@ -14,7 +14,7 @@
       "id": "fsharp",
       "displayName": "F#",
       "order": 2,
-      "monacoLanguageId": "fsharp",
+      "syntaxMode": "fsharp",
       "extensions": [
         ".fs",
         ".fsx"

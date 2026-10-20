@@ -14,7 +14,7 @@
       "id": "lisp",
       "displayName": "Common Lisp",
       "order": 6,
-      "monacoLanguageId": "lisp",
+      "syntaxMode": "lisp",
       "extensions": [
         ".lisp",
         ".cl"

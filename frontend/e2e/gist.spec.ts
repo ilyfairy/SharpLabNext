@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import type { GistDocument, GistWorkspaceState } from '../src/api/types';
-import { decodeWire } from '../src/api/wire';
+import { decodeWire, encodeWire } from '../src/api/wire';
 
 const authenticatedStatus = {
   available: true,
@@ -45,7 +45,7 @@ async function openWorkbench(page: Page, fragment = '') {
 }
 
 async function mockAuthenticatedGitHub(page: Page) {
-  await page.route('**/api/v1/auth/github/status', (route) => route.fulfill({ status: 200, json: authenticatedStatus }));
+  await page.route('**/api/v1/auth/github/status', (route) => route.fulfill({ status: 200, json: encodeWire(authenticatedStatus) }));
 }
 
 test.describe('GitHub Gist browser workflows', () => {
@@ -55,7 +55,7 @@ test.describe('GitHub Gist browser workflows', () => {
 
   test('restores an anonymous public Gist fragment into the workbench', async ({ page }) => {
     const document = gist('abcde1', 'public static class RestoredFromPublicGist {}')
-    await page.route('**/api/v1/shares/gists/abcde1', (route) => route.fulfill({ status: 200, json: document }))
+    await page.route('**/api/v1/shares/gists/abcde1', (route) => route.fulfill({ status: 200, json: encodeWire(document) }))
 
     await openWorkbench(page, '#gist:abcde1')
 
@@ -83,12 +83,14 @@ test.describe('GitHub Gist browser workflows', () => {
       capturedCsrf = route.request().headers()['x-sharplabnext-csrf']
       await route.fulfill({
         status: 201,
-        json: gist('c0ffee', capturedRequest.workspace.files[0]?.text ?? '', {
-          isPublic: capturedRequest.isPublic,
-          canUpdate: true,
-          description: capturedRequest.description,
-          workspace: capturedRequest.workspace,
-        }),
+        json: encodeWire(
+          gist('c0ffee', capturedRequest.workspace.files[0]?.text ?? '', {
+            isPublic: capturedRequest.isPublic,
+            canUpdate: true,
+            description: capturedRequest.description,
+            workspace: capturedRequest.workspace,
+          }),
+        ),
       })
     })
 
@@ -124,7 +126,7 @@ test.describe('GitHub Gist browser workflows', () => {
     let capturedCsrf: string | undefined
     await page.route('**/api/v1/shares/gists/decaf1', async (route) => {
       if (route.request().method() === 'GET') {
-        await route.fulfill({ status: 200, json: current })
+        await route.fulfill({ status: 200, json: encodeWire(current) })
         return
       }
       capturedRequest = decodeWire<{
@@ -134,11 +136,11 @@ test.describe('GitHub Gist browser workflows', () => {
       capturedCsrf = route.request().headers()['x-sharplabnext-csrf']
       await route.fulfill({
         status: 200,
-        json: {
+        json: encodeWire({
           ...current,
           description: capturedRequest.description,
           workspace: capturedRequest.workspace,
-        },
+        }),
       })
     })
 
@@ -159,7 +161,7 @@ test.describe('GitHub Gist browser workflows', () => {
     await page.route('**/api/v1/shares/gists/deadbe', (route) =>
       route.fulfill({
         status: 404,
-        json: { message: 'The Gist was not found.' },
+        json: encodeWire({ message: 'The Gist was not found.' }),
       }),
     )
 
@@ -191,7 +193,7 @@ test.describe('GitHub Gist browser workflows', () => {
       await page.route('**/api/v1/shares/gists', (route) =>
         route.fulfill({
           status: scenario.status,
-          json: { message: scenario.message },
+          json: encodeWire({ message: scenario.message }),
         }),
       )
 

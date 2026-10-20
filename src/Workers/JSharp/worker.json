@@ -28,7 +28,7 @@
       "id": "jsharp",
       "displayName": "J#",
       "order": 7,
-      "monacoLanguageId": "java",
+      "syntaxMode": "jsharp",
       "extensions": [
         ".jsl"
       ],

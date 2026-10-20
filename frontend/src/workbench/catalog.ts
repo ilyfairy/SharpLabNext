@@ -1,5 +1,4 @@
 import type { ArtifactProcessorManifest, CatalogDocument, CompatibilityRuleKind, LanguageManifest, OutputManifest, ReferenceSetManifest, RuntimeManifest, ToolchainManifest } from '../api/types'
-import { languageForWorkbench } from './languageDefaults'
 
 export type MobilePane = 'code' | 'result'
 
@@ -33,7 +32,7 @@ function compareVersionLabelsDescending(left: string, right: string): number {
 export const fallbackLanguage: LanguageManifest = {
   id: 'csharp',
   displayName: 'C#',
-  monacoLanguageId: 'csharp',
+  syntaxMode: 'csharp',
   extensions: ['.cs'],
   defaultFileName: 'Program.cs',
   defaultSource: 'using System;\n\nConsole.WriteLine("Hello from SharpLabNext");\n',
@@ -88,7 +87,7 @@ function reachableArtifactFormats(catalog: CatalogDocument, toolchain: Toolchain
 
 export function languageById(catalog: CatalogDocument, languageId: string): LanguageManifest | undefined {
   const language = catalog.languages.find((candidate) => candidate.id === languageId)
-  return language ? languageForWorkbench(language) : undefined
+  return language
 }
 
 export function toolchainById(catalog: CatalogDocument, toolchainId: string | null): ToolchainManifest | undefined {

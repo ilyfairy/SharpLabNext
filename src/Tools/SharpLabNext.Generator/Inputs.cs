@@ -130,7 +130,7 @@ internal sealed record LanguageDescriptor(
     string Id,
     string DisplayName,
     int Order,
-    string MonacoLanguageId,
+    string SyntaxMode,
     IReadOnlyList<string> Extensions,
     string DefaultFileName,
     string DefaultSourceFile,

@@ -11,7 +11,8 @@ export interface ComponentAvailability {
 export interface LanguageManifest {
   id: string
   displayName: string
-  monacoLanguageId: string
+  /** Grammar for both source editors; an unknown mode falls back to plain text. */
+  syntaxMode: string
   extensions: string[]
   defaultFileName: string
   defaultSource: string

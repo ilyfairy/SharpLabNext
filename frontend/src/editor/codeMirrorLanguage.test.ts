@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { describe, expect, it } from 'vitest'
+import type { CatalogDocument } from '../api/types'
 import { codeMirrorLanguageExtension, semanticTokenCssClass, visualStudioLightEditorTheme } from './codeMirrorLanguage'
 
 if (!Range.prototype.getClientRects) {
@@ -14,6 +17,15 @@ if (!Range.prototype.getBoundingClientRect) {
     value: () => new DOMRect(0, 0, 0, 0),
   })
 }
+
+describe('CodeMirror grammars', () => {
+  // A worker.json syntaxMode without a grammar would silently edit as plain text.
+  it('has a grammar for every syntax mode in the repository catalog', () => {
+    const catalog = JSON.parse(readFileSync(resolve(process.cwd(), '..', 'profiles/catalog/catalog.json'), 'utf8')) as CatalogDocument
+    const missing = catalog.languages.filter((language) => [codeMirrorLanguageExtension(language.syntaxMode)].flat().length === 0).map((language) => `${language.id}: ${language.syntaxMode}`)
+    expect(missing).toEqual([])
+  })
+})
 
 describe('CodeMirror semantic token palette', () => {
   it.each([
@@ -311,7 +323,7 @@ describe('CodeMirror semantic token palette', () => {
   it('uses the C++ mode for C++/CLI keywords, types, and managed handles', () => {
     const state = EditorState.create({
       doc: ['using namespace System;', 'int main(array<String^>^ args) {', '    Object^ value = gcnew Object();', '    Console::WriteLine(value);', '}'].join('\n'),
-      extensions: [codeMirrorLanguageExtension('cppcli')],
+      extensions: [codeMirrorLanguageExtension('cpp')],
     })
     const tree = ensureSyntaxTree(state, state.doc.length, 100)
     const tokens: Array<{ name: string; text: string }> = []

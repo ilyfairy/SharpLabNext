@@ -9,7 +9,7 @@ export function createCatalogFixture(): CatalogDocument {
       {
         id: 'csharp',
         displayName: 'C#',
-        monacoLanguageId: 'csharp',
+        syntaxMode: 'csharp',
         extensions: ['.cs'],
         defaultFileName: 'Program.cs',
         defaultSource: 'Console.WriteLine("C#");\n',
@@ -20,7 +20,7 @@ export function createCatalogFixture(): CatalogDocument {
       {
         id: 'fsharp',
         displayName: 'F#',
-        monacoLanguageId: 'fsharp',
+        syntaxMode: 'fsharp',
         extensions: ['.fs'],
         defaultFileName: 'Program.fs',
         defaultSource: 'printfn "F#"\n',

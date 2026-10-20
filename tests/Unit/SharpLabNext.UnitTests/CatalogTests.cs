@@ -72,7 +72,7 @@ public sealed class CatalogTests
         Assert.Contains(catalog.ArtifactProcessors, static processor => processor.Id == "artifacts-jsil" && processor.WorkerId == "artifacts-jsil" && processor.AcceptsArtifactFormats.SequenceEqual(["dotnet-managed-pe-v1"], StringComparer.Ordinal) && processor.ProducesArtifactFormats.SequenceEqual(["javascript-v1"], StringComparer.Ordinal) && processor.Capabilities.SequenceEqual(["javascript"], StringComparer.Ordinal));
         Assert.Contains(catalog.Outputs, static output => output.Id == "execution-flow" && output.RequiredCapabilities.Contains("portable-pdb", StringComparer.Ordinal));
         Assert.Contains(catalog.Presets, static preset => preset.Id == "php-peachpie-stable-net10" && preset.DefaultOutputId == "decompiled-csharp" && preset.DefaultRuntimeId == "dotnet-10-linux-x64");
-        Assert.Contains(catalog.Languages, static language => language.Id == "minilang" && language.MonacoLanguageId == "minilang");
+        Assert.Contains(catalog.Languages, static language => language.Id == "minilang" && language.SyntaxMode == "minilang");
         Assert.Contains(catalog.ArtifactProcessors, static processor => processor.Id == "il-assembler" && processor.Transformations.Any(transformation => transformation.Id == "assemble-il" && transformation.InputArtifactFormat == "cil-text-v1" && transformation.OutputArtifactFormat == "dotnet-managed-pe-v1"));
         Assert.Contains(catalog.Languages, static language => language.Id == "cppcli" && language.DefaultToolchainId == "msvc-cppcli-netfx48" && language.DefaultFileName == "Program.cpp");
         Assert.Contains(catalog.Toolchains, static toolchain => toolchain.Id == "msvc-cppcli-netfx48" && toolchain.DefaultReferenceSetId == "netfx48-ref" && toolchain.ProducesArtifactFormats.SequenceEqual(["dotnet-framework-mixed-pe-v1"], StringComparer.Ordinal));
@@ -106,7 +106,7 @@ public sealed class CatalogTests
     [Fact]
     public void DuplicateLanguageIdsAreRejected()
     {
-        var language = new LanguageManifest { Id = "csharp", DisplayName = "C#", MonacoLanguageId = "csharp", Extensions = [".cs"], DefaultFileName = "Program.cs", DefaultSource = "", DefaultToolchainId = "missing", Capabilities = [] };
+        var language = new LanguageManifest { Id = "csharp", DisplayName = "C#", SyntaxMode = "csharp", Extensions = [".cs"], DefaultFileName = "Program.cs", DefaultSource = "", DefaultToolchainId = "missing", Capabilities = [] };
         var catalog = new CatalogDocument { SchemaVersion = 1, Revision = "test", ReleaseId = "test", Languages = [language, language], Toolchains = [], ReferenceSets = [], Runtimes = [], ArtifactProcessors = [], Outputs = [], Compatibility = [], Presets = [] };
 
         var errors = CatalogValidator.Validate(catalog);

@@ -8,7 +8,7 @@
       "id": "minilang",
       "displayName": "MiniLang",
       "order": 9,
-      "monacoLanguageId": "minilang",
+      "syntaxMode": "minilang",
       "extensions": [
         ".mini"
       ],

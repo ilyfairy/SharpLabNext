@@ -1525,7 +1525,7 @@ function App() {
                 <MonacoEditor
                   files={files}
                   activeFile={activeFile}
-                  monacoLanguageId={language.monacoLanguageId}
+                  syntaxMode={language.syntaxMode}
                   languageSession={editorLanguageSession}
                   executionFlow={activeExecutionFlow}
                   sourceAssociations={sourceAssociations}
@@ -1540,6 +1540,7 @@ function App() {
                 <CodeMirrorEditor
                   files={files}
                   activeFile={activeFile}
+                  syntaxMode={language.syntaxMode}
                   languageSession={editorLanguageSession}
                   executionFlow={activeExecutionFlow}
                   sourceAssociations={sourceAssociations}

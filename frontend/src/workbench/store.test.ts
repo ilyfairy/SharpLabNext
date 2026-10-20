@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { LanguageManifest } from '../api/types'
-import { jsharpDefaultSource } from './languageDefaults'
 import { resetWorkbenchStore, useWorkbenchStore } from './store'
+
+const jsharpDefaultSource = ['public class Program {', '    public static void main(String[] args) {', '        System.Console.WriteLine("Hello from J#");', '    }', '}', ''].join('\n')
 
 describe('selection response protection', () => {
   beforeEach(() => resetWorkbenchStore())
@@ -64,7 +65,7 @@ describe('workspace template restoration', () => {
   const csharp: LanguageManifest = {
     id: 'csharp',
     displayName: 'C#',
-    monacoLanguageId: 'csharp',
+    syntaxMode: 'csharp',
     extensions: ['.cs'],
     defaultFileName: 'Program.cs',
     defaultSource: 'Console.WriteLine("C#");\n',
@@ -84,7 +85,7 @@ describe('workspace template restoration', () => {
   const fsharp: LanguageManifest = {
     id: 'fsharp',
     displayName: 'F#',
-    monacoLanguageId: 'fsharp',
+    syntaxMode: 'fsharp',
     extensions: ['.fs', '.fsx'],
     defaultFileName: 'Program.fs',
     defaultSource: 'printfn "F#"\n',
@@ -102,7 +103,7 @@ describe('workspace template restoration', () => {
   const php: LanguageManifest = {
     id: 'php',
     displayName: 'PHP',
-    monacoLanguageId: 'php',
+    syntaxMode: 'php',
     extensions: ['.php'],
     defaultFileName: 'index.php',
     defaultSource: '<?php echo 49, PHP_EOL;\n',
@@ -120,7 +121,7 @@ describe('workspace template restoration', () => {
   const cppcli: LanguageManifest = {
     id: 'cppcli',
     displayName: 'C++/CLI',
-    monacoLanguageId: 'cpp',
+    syntaxMode: 'cpp',
     extensions: ['.cpp'],
     defaultFileName: 'Program.cpp',
     defaultSource: 'using namespace System;\nint main() { return 0; }\n',
@@ -140,7 +141,7 @@ describe('workspace template restoration', () => {
   const jsharp: LanguageManifest = {
     id: 'jsharp',
     displayName: 'J#',
-    monacoLanguageId: 'jsharp',
+    syntaxMode: 'jsharp',
     extensions: ['.jsl'],
     defaultFileName: 'Program.jsl',
     defaultSource: jsharpDefaultSource,

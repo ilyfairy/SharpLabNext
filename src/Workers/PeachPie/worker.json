@@ -13,7 +13,7 @@
       "id": "php",
       "displayName": "PHP",
       "order": 4,
-      "monacoLanguageId": "php",
+      "syntaxMode": "php",
       "extensions": [
         ".php"
       ],

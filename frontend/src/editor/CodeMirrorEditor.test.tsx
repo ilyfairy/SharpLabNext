@@ -1151,6 +1151,7 @@ function editorProps(activeFile: string, onChange: CodeMirrorEditorProps['onChan
       { path: 'Other.cs', text: 'second' },
     ],
     activeFile,
+    syntaxMode: 'csharp',
     languageSession: {
       enabled: false,
       resolution: null,

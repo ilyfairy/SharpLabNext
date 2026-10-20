@@ -238,7 +238,7 @@ internal static class CatalogBuilder
             {
                 Id = pair.language.Id,
                 DisplayName = pair.language.DisplayName,
-                MonacoLanguageId = pair.language.MonacoLanguageId,
+                SyntaxMode = pair.language.SyntaxMode,
                 Extensions = pair.language.Extensions,
                 DefaultFileName = pair.language.DefaultFileName,
                 DefaultSource = File.ReadAllText(Path.Combine(pair.worker.Directory, pair.language.DefaultSourceFile)).ReplaceLineEndings("\n"),

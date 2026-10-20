@@ -100,6 +100,7 @@ export interface CodeMirrorLanguageSessionOptions {
 export interface CodeMirrorEditorProps {
   files: readonly CodeMirrorWorkspaceFile[]
   activeFile: string
+  syntaxMode: string
   languageSession: CodeMirrorLanguageSessionOptions
   executionFlow: ExecutionFlowSourceModel | null
   sourceAssociations?: readonly SourceAssociation[]
@@ -139,7 +140,7 @@ interface CodeMirrorFileModel {
   path: string
   state: EditorState
   version: number
-  languageId: string
+  syntaxMode: string
   language: Compartment
   scrollTop: number
   scrollLeft: number
@@ -186,7 +187,7 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
         path: latestRef.current.activeFile,
         text: '',
       }
-    const model = createFileModel(initial.path, initial.text, latestRef.current.languageSession.languageId, bridgeRef.current, handleViewUpdate, () => latestRef.current.languageSession.languageId)
+    const model = createFileModel(initial.path, initial.text, latestRef.current.syntaxMode, bridgeRef.current, handleViewUpdate, () => latestRef.current.languageSession.languageId)
     modelsRef.current.set(initial.path, model)
     activePathRef.current = initial.path
 
@@ -363,14 +364,14 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
     for (const file of props.files) {
       let model = modelsRef.current.get(file.path)
       if (!model) {
-        model = createFileModel(file.path, file.text, props.languageSession.languageId, bridgeRef.current, handleViewUpdate, () => latestRef.current.languageSession.languageId)
+        model = createFileModel(file.path, file.text, props.syntaxMode, bridgeRef.current, handleViewUpdate, () => latestRef.current.languageSession.languageId)
         modelsRef.current.set(file.path, model)
       }
-      if (model.languageId !== props.languageSession.languageId) {
+      if (model.syntaxMode !== props.syntaxMode) {
         applyModelTransaction(model, {
-          effects: model.language.reconfigure(codeMirrorLanguageExtension(props.languageSession.languageId)),
+          effects: model.language.reconfigure(codeMirrorLanguageExtension(props.syntaxMode)),
         })
-        model.languageId = props.languageSession.languageId
+        model.syntaxMode = props.syntaxMode
       }
       if (model.state.doc.toString() !== file.text) {
         applyModelTransaction(model, {
@@ -404,7 +405,7 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
       view.scrollDOM.scrollLeft = next.scrollLeft
     }
     emitCursorMethod(next.state)
-  }, [props.activeFile, props.files, props.languageSession.languageId])
+  }, [props.activeFile, props.files, props.languageSession.languageId, props.syntaxMode])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the CSS font-size variable changes outside the editor state.
   useEffect(() => {
@@ -561,19 +562,19 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
     />
   )
 
-  function createFileModel(path: string, text: string, languageId: string, bridge: CodeMirrorLanguageBridge, onUpdate: (path: string, update: ViewUpdate) => void, currentLanguageId: () => string): CodeMirrorFileModel {
+  function createFileModel(path: string, text: string, syntaxMode: string, bridge: CodeMirrorLanguageBridge, onUpdate: (path: string, update: ViewUpdate) => void, currentLanguageId: () => string): CodeMirrorFileModel {
     const language = new Compartment()
     return {
       path,
       version: 1,
-      languageId,
+      syntaxMode,
       language,
       scrollTop: 0,
       scrollLeft: 0,
       documentSymbols: undefined,
       state: EditorState.create({
         doc: text,
-        extensions: codeMirrorExtensions(path, language, languageId, currentLanguageId, bridge, onUpdate, (candidatePath) => (activePathRef.current === candidatePath ? (modelsRef.current.get(candidatePath)?.version ?? null) : null)),
+        extensions: codeMirrorExtensions(path, language, syntaxMode, currentLanguageId, bridge, onUpdate, (candidatePath) => (activePathRef.current === candidatePath ? (modelsRef.current.get(candidatePath)?.version ?? null) : null)),
       }),
     }
   }
@@ -753,7 +754,7 @@ export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
   }
 }
 
-function codeMirrorExtensions(path: string, language: Compartment, languageId: string, currentLanguageId: () => string, bridge: CodeMirrorLanguageBridge, onUpdate: (path: string, update: ViewUpdate) => void, activeDocumentVersion: (path: string) => number | null): Extension[] {
+function codeMirrorExtensions(path: string, language: Compartment, syntaxMode: string, currentLanguageId: () => string, bridge: CodeMirrorLanguageBridge, onUpdate: (path: string, update: ViewUpdate) => void, activeDocumentVersion: (path: string) => number | null): Extension[] {
   return [
     lineNumbers(),
     highlightActiveLineGutter(),
@@ -786,7 +787,7 @@ function codeMirrorExtensions(path: string, language: Compartment, languageId: s
     sourceAssociationDecorationField,
     signatureHelpField,
     lspFoldingExtension,
-    language.of(codeMirrorLanguageExtension(languageId)),
+    language.of(codeMirrorLanguageExtension(syntaxMode)),
     hoverTooltip(hoverSource(path, bridge), {
       hideOnChange: true,
       hoverTime: 300,

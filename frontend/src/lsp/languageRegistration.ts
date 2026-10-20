@@ -13,20 +13,6 @@ let registered = false
 
 export const sourceEditorTheme = 'sharplabnext-light'
 
-const registeredLanguageIds: Readonly<Record<string, string>> = {
-  csharp: 'csharp',
-  'visual-basic': 'visual-basic',
-  fsharp: 'fsharp',
-  gsharp: 'gsharp',
-  php: 'php',
-  cppcli: 'cpp',
-  jsharp: 'jsharp',
-  il: 'il',
-  asm: 'asm',
-  minilang: 'minilang',
-  lisp: 'lisp',
-}
-
 const dotclKeywords = ['defun', 'defmacro', 'lambda', 'let', 'let*', 'if', 'when', 'unless', 'cond', 'and', 'or', 'not', 'progn', 'quote', 'function', 'setf', 'setq', 'multiple-value-bind', 'handler-case', 'dotnet:new', 'dotnet:invoke', 'dotnet:static', 'dotnet:type', 'dotnet:cast', 'dotnet:field', 'dotnet:property', 'dotnet:array', 'dotnet:ref', 'dotnet:out', 'dotnet:using', 'format'] as const
 const dotclPackageForms = /\bdotnet:(?:new|invoke|static|type|cast|field|property|array|ref|out|using)\b/i
 
@@ -224,10 +210,6 @@ function registerLanguage(id: string, extensions: string[], aliases: string[], c
   }
   monaco.languages.setLanguageConfiguration(id, configuration)
   monaco.languages.setMonarchTokensProvider(id, tokens)
-}
-
-export function editorLanguageId(languageId: string, monacoLanguageId: string): string {
-  return registeredLanguageIds[languageId] ?? monacoLanguageId
 }
 
 const cppCliTypeKeywords = ['bool', 'char', 'char16_t', 'char32_t', 'double', 'float', 'int', 'long', 'short', 'signed', 'unsigned', 'void', 'wchar_t']

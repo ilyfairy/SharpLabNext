@@ -14,7 +14,7 @@
       "id": "visual-basic",
       "displayName": "Visual Basic",
       "order": 1,
-      "monacoLanguageId": "vb",
+      "syntaxMode": "visual-basic",
       "extensions": [
         ".vb"
       ],

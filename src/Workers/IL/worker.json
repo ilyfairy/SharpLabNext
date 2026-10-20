@@ -13,7 +13,7 @@
       "id": "il",
       "displayName": "IL",
       "order": 8,
-      "monacoLanguageId": "il",
+      "syntaxMode": "il",
       "extensions": [
         ".il"
       ],

@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "revision": "catalog-7dd440eaf93e11b1",
+  "revision": "catalog-8e06c8fce42e6b81",
   "releaseId": "content",
   "languages": [
     {
       "id": "csharp",
       "displayName": "C#",
-      "monacoLanguageId": "csharp",
+      "syntaxMode": "csharp",
       "extensions": [
         ".cs"
       ],
@@ -32,7 +32,7 @@
     {
       "id": "visual-basic",
       "displayName": "Visual Basic",
-      "monacoLanguageId": "vb",
+      "syntaxMode": "visual-basic",
       "extensions": [
         ".vb"
       ],
@@ -57,7 +57,7 @@
     {
       "id": "fsharp",
       "displayName": "F#",
-      "monacoLanguageId": "fsharp",
+      "syntaxMode": "fsharp",
       "extensions": [
         ".fs",
         ".fsx"
@@ -83,7 +83,7 @@
     {
       "id": "gsharp",
       "displayName": "G#",
-      "monacoLanguageId": "gsharp",
+      "syntaxMode": "gsharp",
       "extensions": [
         ".gs"
       ],
@@ -109,7 +109,7 @@
     {
       "id": "php",
       "displayName": "PHP",
-      "monacoLanguageId": "php",
+      "syntaxMode": "php",
       "extensions": [
         ".php"
       ],
@@ -128,7 +128,7 @@
     {
       "id": "cppcli",
       "displayName": "C++/CLI",
-      "monacoLanguageId": "cpp",
+      "syntaxMode": "cpp",
       "extensions": [
         ".cpp",
         ".cc",
@@ -148,7 +148,7 @@
     {
       "id": "lisp",
       "displayName": "Common Lisp",
-      "monacoLanguageId": "lisp",
+      "syntaxMode": "lisp",
       "extensions": [
         ".lisp",
         ".cl"
@@ -172,7 +172,7 @@
     {
       "id": "jsharp",
       "displayName": "J#",
-      "monacoLanguageId": "java",
+      "syntaxMode": "jsharp",
       "extensions": [
         ".jsl"
       ],
@@ -188,7 +188,7 @@
     {
       "id": "il",
       "displayName": "IL",
-      "monacoLanguageId": "il",
+      "syntaxMode": "il",
       "extensions": [
         ".il"
       ],
@@ -214,7 +214,7 @@
     {
       "id": "minilang",
       "displayName": "MiniLang",
-      "monacoLanguageId": "minilang",
+      "syntaxMode": "minilang",
       "extensions": [
         ".mini"
       ],

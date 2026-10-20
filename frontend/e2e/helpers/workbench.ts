@@ -111,48 +111,41 @@ export function workbenchPane(page: Page, pane: 'source' | 'result'): Locator {
   return page.locator(`[data-workbench-pane="${pane}"]`);
 }
 
+const editorNames: Record<EditorKind, string> = { monaco: 'Monaco', codemirror: 'CodeMirror' }
+
+/** The status-bar toggle, named "Editor: <current>. Click to switch to <other>". */
 export function editorSwitch(page: Page): Locator {
-  return page.getByRole('toolbar', { name: 'Editor', includeHidden: true });
+  return page.getByRole('button', { name: /^Editor: (Monaco|CodeMirror)\./, includeHidden: true })
 }
 
+// Wide layouts show the toggle in the status bar; narrow ones keep it behind Editor settings.
 async function revealEditorSwitch(page: Page) {
   const control = editorSwitch(page)
-  if (await control.isVisible()) return
   const settings = page.getByRole('button', { name: 'Editor settings' })
+  await expect(control.or(settings).first()).toBeVisible()
+  if (await control.isVisible()) return
   await settings.click()
   await expect(settings).toHaveAttribute('aria-expanded', 'true')
   await expect(control).toBeVisible()
 }
 
 export async function expectActiveEditor(page: Page, editor: EditorKind) {
-  const activeName = editor === 'monaco' ? 'Monaco' : 'CodeMirror'
-  const inactiveName = editor === 'monaco' ? 'CodeMirror' : 'Monaco'
   const control = editorSwitch(page)
-
-  if (await control.isVisible()) {
-    await expect(control.getByRole('button', { name: activeName, exact: true })).toHaveAttribute('aria-pressed', 'true')
-    await expect(control.getByRole('button', { name: inactiveName, exact: true })).toHaveAttribute('aria-pressed', 'false')
-  }
+  if (await control.isVisible()) await expect(control).toHaveAccessibleName(new RegExp(`^Editor: ${editorNames[editor]}\\.`))
   await expect(editorHost(page, editor)).toBeVisible()
   await expect(editorHost(page, editor === 'monaco' ? 'codemirror' : 'monaco')).toHaveCount(0)
 }
 
 export async function switchEditor(page: Page, editor: EditorKind) {
-  const name = editor === 'monaco' ? 'Monaco' : 'CodeMirror'
   await revealEditorSwitch(page)
-  await editorSwitch(page).getByRole('button', { name, exact: true }).click()
+  const control = editorSwitch(page)
+  if (!(await control.getAttribute('aria-label'))?.startsWith(`Editor: ${editorNames[editor]}.`)) await control.click()
   await expectActiveEditor(page, editor)
 }
 
 export async function expectEditorSwitchFits(page: Page) {
   await revealEditorSwitch(page)
-  const control = editorSwitch(page)
-  const monaco = await visibleBox(control.getByRole('button', { name: 'Monaco', exact: true }), 'Monaco editor switch')
-  const codeMirror = await visibleBox(control.getByRole('button', { name: 'CodeMirror', exact: true }), 'CodeMirror editor switch')
-
-  expect(monaco.x + monaco.width).toBeLessThanOrEqual(codeMirror.x + 0.5)
-  await expectInsideViewport(page, monaco, 'Monaco editor switch')
-  await expectInsideViewport(page, codeMirror, 'CodeMirror editor switch')
+  await expectInsideViewport(page, await visibleBox(editorSwitch(page), 'editor switch'), 'editor switch')
 }
 
 export async function replaceSource(page: Page, source: string) {
