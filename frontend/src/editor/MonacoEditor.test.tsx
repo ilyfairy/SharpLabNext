@@ -609,7 +609,7 @@ describe('Monaco execution-flow presentation', () => {
         lineNumbersMinChars: 2,
         folding: true,
         stickyScroll: { enabled: false },
-        lineDecorationsWidth: 0,
+        lineDecorationsWidth: 3,
         showFoldingControls: 'always',
       }),
     )

@@ -370,8 +370,9 @@
     padding-left: 2px;
   }
 
-  .codemirror-host .cm-gutters .cm-foldGutter,
-  .codemirror-host .cm-gutters .cm-gutter-lint {
+  /* Only the source editor gives up these lanes; result documents (also .codemirror-host) keep folding. */
+  .codemirror-host:not(.code-document-view) .cm-gutters .cm-foldGutter,
+  .codemirror-host:not(.code-document-view) .cm-gutters .cm-gutter-lint {
     display: none !important;
   }
 }

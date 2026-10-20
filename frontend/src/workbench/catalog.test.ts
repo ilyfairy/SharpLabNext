@@ -317,7 +317,7 @@ describe('catalog selector filtering', () => {
       },
     )
 
-    expect(outputOptionsFor(catalog, 'minilang', 'minilang-stable', 'net10-ref').map((item) => item.id)).toEqual(['compile-check', 'il', 'decompiled-csharp', 'run', 'generated-il'])
+    expect(outputOptionsFor(catalog, 'minilang', 'minilang-stable', 'net10-ref').map((item) => item.id)).toEqual(['run', 'decompiled-csharp', 'il', 'compile-check', 'generated-il'])
     expect(runtimeOptionsFor(catalog, 'minilang-stable', 'net10-ref', 'run').map((item) => item.id)).toEqual(['dotnet-10-linux-x64', 'dotnet-11-linux-x64'])
   })
 

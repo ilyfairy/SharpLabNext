@@ -1265,6 +1265,8 @@ function App() {
       style={
         {
           '--code-font-size': `${editorPreference.fontSize}px`,
+          '--source-pane-track': `${paneSplitPreference.sourcePercent}fr`,
+          '--result-pane-track': `${100 - paneSplitPreference.sourcePercent}fr`,
         } as CSSProperties
       }
       onPointerDownCapture={handleWorkbenchPointerDownCapture}
@@ -1417,16 +1419,7 @@ function App() {
         </div>
       </header>
 
-      <main
-        ref={paneGrid}
-        className="pane-grid"
-        style={
-          {
-            '--source-pane-track': `${paneSplitPreference.sourcePercent}fr`,
-            '--result-pane-track': `${100 - paneSplitPreference.sourcePercent}fr`,
-          } as CSSProperties
-        }
-      >
+      <main ref={paneGrid} className="pane-grid">
         <section className="pane source-pane" data-active={mobilePane === 'code'} data-workbench-pane="source" aria-label="Source pane">
           <div className="file-tabs" data-mobile-expanded={mobileFilesExpanded}>
             <div id="workspace-file-tabs" className="file-tabs-list" role="tablist" aria-label="Workspace files" hidden={editorPreference.isMobileViewport && !mobileFilesExpanded}>

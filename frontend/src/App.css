@@ -1250,6 +1250,11 @@
   cursor: pointer;
 }
 
+/* The diagnostics count comes and goes while editing; reserving room for "Diagnostics (99)" keeps the tabs after it still. */
+.result-tabs button[data-result-tab="diagnostics"] {
+  min-width: calc(15ch + 22px);
+}
+
 .result-tabs button[aria-selected="true"] {
   color: var(--text);
   background: #fbfcfd;
@@ -1367,6 +1372,12 @@
   border-color: transparent !important;
 }
 
+/* Both editors paint selections beneath the text, where association fills would hide them; a real selection wins. */
+.monaco-editor:has(.view-overlays .selected-text) .monaco-source-association-exact-active,
+.codemirror-host:has(.cm-selectionLayer .cm-selectionBackground) .cm-source-association-exact-active {
+  background-color: transparent;
+}
+
 .source-association {
   --source-association-background: transparent;
 
@@ -1423,6 +1434,13 @@
   outline: none;
   outline-width: 0;
   box-shadow: none;
+}
+
+/* A focused association shows only its exact source span; the whole-line fill returns when focus leaves.
+   CodeMirror's selected lines keep their own selection tint. */
+.monaco-editor .monaco-source-association-line.monaco-source-association-line-active,
+.codemirror-host .cm-line.cm-source-association-line.cm-source-association-line-active:not(.cm-selection-line) {
+  background-color: transparent;
 }
 
 .monaco-editor .monaco-source-association-exact-active,
@@ -2194,7 +2212,10 @@
   display: grid;
   grid-column: 1;
   grid-row: 3;
-  grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+  /* The same tracks as .pane-grid, so the result status follows the resizable split. */
+  grid-template-columns:
+    minmax(0, var(--source-pane-track, 1fr)) 5px
+    minmax(0, var(--result-pane-track, 1fr));
   min-width: 0;
   padding: 0;
   overflow: hidden;

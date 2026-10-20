@@ -351,20 +351,23 @@ async function expectSourceSelectionAboveAssociations(page: Page, editor: Result
           if (right - left >= 2 && bottom - top >= 2) {
             return {
               point: { x: (left + right) / 2, y: (top + bottom) / 2 },
+              rect: { left, top, right, bottom },
               found: true,
             }
           }
         }
       }
-      return { point: fallback, found: false }
+      return { point: fallback, rect: null, found: false }
     },
     { editorKind: editor, fallback: activeMarkPoint },
   )
   expect(overlap.found, 'The exact association and selection rectangles do not overlap.').toBe(true)
   const afterSelectionPng = await page.screenshot()
-  const beforeSelection = pngPixelAtCssPoint(beforeSelectionPng, overlap.point, viewport)
-  const afterSelection = pngPixelAtCssPoint(afterSelectionPng, overlap.point, viewport)
-  expect(pixelDistance(beforeSelection, afterSelection), 'The real selection did not visibly replace the association color at the sampled source pixel.').toBeGreaterThan(12)
+  // Glyph ink looks the same selected or not, so compare a grid of points and require the background ones to change.
+  const rect = overlap.rect ?? { left: overlap.point.x, top: overlap.point.y, right: overlap.point.x, bottom: overlap.point.y }
+  const samples = [0.15, 0.5, 0.85].flatMap((fx) => [0.15, 0.5, 0.85].map((fy) => ({ x: rect.left + (rect.right - rect.left) * fx, y: rect.top + (rect.bottom - rect.top) * fy })))
+  const largestChange = Math.max(...samples.map((point) => pixelDistance(pngPixelAtCssPoint(beforeSelectionPng, point, viewport), pngPixelAtCssPoint(afterSelectionPng, point, viewport))))
+  expect(largestChange, 'The real selection did not visibly replace the association color at the sampled source pixels.').toBeGreaterThan(12)
 
   const copied = await page.evaluate(() => navigator.clipboard.readText())
   expect(copied.replaceAll('\r\n', '\n').trimEnd()).toBe(linkedSource.trimEnd())

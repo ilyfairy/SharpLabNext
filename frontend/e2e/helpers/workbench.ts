@@ -270,6 +270,12 @@ export async function expectResultContentFillsPane(page: Page) {
   await expect(page.locator('.result-header')).toHaveCount(0)
 }
 
+/** A result code document's rendered text, whichever editor renders it. */
+export function codeDocument(page: Page, ariaLabel: string): Locator {
+  return page.locator('.code-document-view').filter({ has: page.getByRole('textbox', { name: ariaLabel, exact: true }) })
+}
+
+// The two layout checks below measure CodeMirror's result document; callers switch to CodeMirror first.
 export async function expectCodeDocumentHorizontalScrollAtPanelBottom(page: Page, ariaLabel: string) {
   const document = page.getByRole('textbox', { name: ariaLabel, exact: true })
   await expect(document).toBeVisible()
@@ -321,15 +327,19 @@ export async function expectCodeDocumentHasNoVerticalOverflow(page: Page, ariaLa
     if (!(scroller instanceof HTMLElement)) {
       throw new Error('Result CodeMirror scroller is missing.')
     }
+    const lines = scroller.querySelector('.cm-content')
+    if (!(lines instanceof HTMLElement)) throw new Error('Result CodeMirror content is missing.')
     return {
       clientHeight: scroller.clientHeight,
       scrollHeight: scroller.scrollHeight,
+      contentBottom: lines.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top + scroller.scrollTop,
       overflowY: getComputedStyle(scroller).overflowY,
     }
   })
 
+  // Scrolling may reach the end of the document, never past it: no trailing blank space creates a scroll range.
   expect(metrics.overflowY).toMatch(/auto|scroll/)
-  expect(metrics.scrollHeight).toBeLessThanOrEqual(metrics.clientHeight + 1)
+  expect(metrics.scrollHeight).toBeLessThanOrEqual(Math.max(metrics.clientHeight, Math.ceil(metrics.contentBottom)) + 1)
 }
 
 export async function waitForCompletedOperation(page: Page) {

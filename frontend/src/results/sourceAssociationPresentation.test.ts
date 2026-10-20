@@ -61,7 +61,7 @@ describe('source association presentation', () => {
   it.each([
     ['Monaco', 'monaco-editor', 'monaco-source-association-line monaco-source-association-line-active'],
     ['CodeMirror', 'codemirror-host', 'cm-line cm-source-association-line cm-source-association-line-active'],
-  ])('keeps the whole-line %s association while its exact source span is active', (_editor, hostClass, lineClass) => {
+  ])('clears the whole-line %s association while its exact source span is active', (_editor, hostClass, lineClass) => {
     const host = document.createElement('div')
     host.className = hostClass
     const line = document.createElement('div')
@@ -74,8 +74,8 @@ describe('source association presentation', () => {
     document.body.append(host)
 
     const style = getComputedStyle(line)
-    expect(style.backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
-    expect(style.backgroundColor).toBe(getComputedStyle(inactiveLine).backgroundColor)
+    expect(getComputedStyle(inactiveLine).backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
+    expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)')
     expect(style.borderTopWidth).toBe('0px')
     expect(style.outlineWidth).toBe('0px')
     expect(style.boxShadow).toBe('none')

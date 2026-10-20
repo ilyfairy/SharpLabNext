@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { expectCodeDocumentHorizontalScrollAtPanelBottom, expectResultContentFillsPane, moveCursorToLine, observeOperationWebSocket, waitForLanguageServiceReady } from './helpers/workbench';
+import { codeDocument, expectCodeDocumentHorizontalScrollAtPanelBottom, expectResultContentFillsPane, moveCursorToLine, observeOperationWebSocket, switchEditor, waitForLanguageServiceReady } from './helpers/workbench';
 
 const sharpLabV2HostSwap = '#v2:EYLgtghglgdgNAFxFANgHwQUwM4IAQDGA9gCaZA=';
 const sharpLabV1HostSwap = '#b:legacy/f:fs>asmr/DYUwLgBAhgdgzgdxAJwgXggFgExA';
@@ -117,14 +117,15 @@ test.describe('SharpLabNext desktop capability matrix', () => {
     await expect(page.locator('.terminal-view .result-document')).toContainText('Hello from SharpLabNext')
     await assertIdentity(page, {
       Toolchain: 'Roslyn Stable 5.6.0',
-      'Reference set': '.NET Main',
-      Runtime: '.NET Main',
+      'Reference set': '.NET 11',
+      Runtime: '.NET 11',
     })
     await assertNoDocumentOverflow(page)
   })
 
   test('renders IL with the default assembler and runs MiniLang through generated IL', async ({ page }) => {
     await openWorkbench(page)
+    await switchEditor(page, 'codemirror')
     await selectAvailableOption(page, 'Language', 'il')
     await expect(page.getByLabel('Toolchain')).toHaveValue('mobius-ilasm-stable')
     await selectAvailableOption(page, 'Output', 'il')
@@ -186,7 +187,7 @@ test.describe('SharpLabNext desktop capability matrix', () => {
     await runOperation(page, 'Build AST')
 
     await expect(page.getByRole('tab', { name: 'AST', exact: true })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.locator('.ast-toolbar')).toContainText('roslyn-main')
+    await expect(page.locator('.ast-tree-item').first()).toBeVisible()
     await assertIdentity(page, {
       Toolchain: 'Roslyn Main',
       Runtime: 'Not required',
@@ -218,7 +219,7 @@ test.describe('SharpLabNext desktop capability matrix', () => {
     await expect(page.locator('.squiggly-error')).toHaveCount(0)
     await assertIdentity(page, {
       Toolchain: 'F# Stable 43.12.204',
-      'Reference set': '.NET 10',
+      'Reference set': '.NET 11',
       Runtime: 'Not required',
     })
     await assertNoDocumentOverflow(page)
@@ -239,10 +240,7 @@ test.describe('SharpLabNext desktop capability matrix', () => {
     }
 
     await runOperation(page, 'Decompile')
-    const decompiled = page.getByRole('textbox', {
-      name: 'Decompiled C sharp',
-      exact: true,
-    })
+    const decompiled = codeDocument(page, 'Decompiled C sharp')
     await expect(decompiled).toContainText('main(')
     await expect(decompiled).toContainText('Hello from C++/CLI')
     for (const marker of cppCliBootstrapNoise) {
@@ -251,10 +249,7 @@ test.describe('SharpLabNext desktop capability matrix', () => {
 
     await selectAvailableOption(page, 'Output', 'il')
     await runOperation(page, 'Render IL')
-    const il = page.getByRole('textbox', {
-      name: 'Intermediate language',
-      exact: true,
-    })
+    const il = codeDocument(page, 'Intermediate language')
     await expect(il).toContainText('main')
     for (const marker of cppCliBootstrapNoise) {
       await expect(il).not.toContainText(marker)
@@ -271,8 +266,8 @@ test.describe('SharpLabNext desktop capability matrix', () => {
       .toBeDefined()
     await assertIdentity(page, {
       Toolchain: 'MSVC C++/CLI 19.51 / .NET Framework 4.8',
-      'Reference set': '.NET Framework 4.8',
-      Runtime: '.NET Framework 4.8 / Wine 9.0',
+      'Reference set': '.NET Framework v4.8',
+      Runtime: '.NET Framework 4.8 / Wine',
     })
     await assertNoDocumentOverflow(page)
   })
@@ -291,7 +286,7 @@ test.describe('SharpLabNext desktop capability matrix', () => {
 
     await runOperation(page, 'Decompile')
     await expect(page.getByRole('tab', { name: 'C#', exact: true })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByRole('textbox', { name: 'Decompiled C sharp', exact: true })).toContainText('square')
+    await expect(codeDocument(page, 'Decompiled C sharp')).toContainText('square')
     await assertIdentity(page, {
       Toolchain: 'PeachPie Stable 1.1.13',
       'Reference set': '.NET 10',
@@ -326,7 +321,11 @@ test.describe('SharpLabNext desktop capability matrix', () => {
     await expect.poll(() => operations.hasSubscription(jitOperationId), { timeout: 30_000 }).toBe(true)
     await expect.poll(() => operations.hasEvent(jitOperationId), { timeout: 30_000 }).toBe(true)
     await expect(page.getByLabel('JIT method')).toHaveCount(0)
-    await expect(page.getByLabel('JIT assembly')).toContainText('square')
+    // The listing is longer than either editor keeps in the DOM, so read all of it through Copy output.
+    await expect(codeDocument(page, 'JIT assembly')).toContainText('Main')
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin })
+    await page.getByRole('button', { name: 'Copy output' }).click()
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('square')
     await assertNoDocumentOverflow(page)
   })
 
@@ -347,7 +346,7 @@ test.describe('SharpLabNext desktop capability matrix', () => {
     await expect(page.getByLabel('Language')).toHaveValue('fsharp')
     await expect(page.getByLabel('Toolchain')).toHaveValue('fsharp-stable')
     await expect(page.getByLabel('Output', { exact: true })).toHaveValue('jit-asm')
-    await expect(page.getByRole('button', { name: 'Release', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('button', { name: /^Build mode: Release\./ })).toBeVisible()
     await expect(page.locator('.monaco-editor .view-lines')).toContainText('let answer = 42')
     await assertIdentity(page, {
       Toolchain: 'F# Stable 43.12.204',

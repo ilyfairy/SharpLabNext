@@ -944,8 +944,9 @@ describe('SharpLabNext workbench', () => {
     const separator = screen.getByRole('separator', {
       name: 'Resize source and result panes',
     })
-    const grid = document.querySelector<HTMLElement>('.pane-grid')
-    if (!grid) throw new Error('The workbench pane grid was not rendered.')
+    // The split tracks live on the workbench so the panes and the status bar share them.
+    const grid = document.querySelector<HTMLElement>('.workbench')
+    if (!grid) throw new Error('The workbench was not rendered.')
 
     expect(separator).toHaveAttribute('aria-orientation', 'vertical')
     expect(grid.style.getPropertyValue('--source-pane-track')).toBe('50fr')

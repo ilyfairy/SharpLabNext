@@ -24,7 +24,8 @@ test.describe('CodeMirror interaction stability', () => {
 
     const selection = editorHost(page, 'codemirror').locator('.cm-selectionBackground').first();
     await expect(selection).toBeVisible();
-    await expect(selection).toHaveCSS('background-color', 'rgb(159, 174, 190)');
+    // The light theme palette (codeMirrorLanguage.ts): focused #add6ff, inactive #d8e2ec.
+    await expect(selection).toHaveCSS('background-color', 'rgb(173, 214, 255)');
 
     const selectedTextColor = await editorHost(page, 'codemirror')
       .locator('.cm-content')
@@ -36,7 +37,7 @@ test.describe('CodeMirror interaction stability', () => {
 
     await page.getByLabel('Language').focus();
     await expect(selection).toBeVisible();
-    await expect(selection).toHaveCSS('background-color', 'rgb(205, 214, 222)');
+    await expect(selection).toHaveCSS('background-color', 'rgb(216, 226, 236)');
   });
 
   test('renders Roslyn fenced hover content without exposing Markdown fences', async ({ page }) => {

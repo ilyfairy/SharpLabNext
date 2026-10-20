@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import { decodeV3 } from '../src/share';
 import {
   editorHost,
+  codeDocument,
   editorSwitch,
   expectActiveEditor,
   expectCodeDocumentHasNoVerticalOverflow,
@@ -179,9 +180,7 @@ test.describe('workbench experience contract', () => {
   test('keeps live result geometry stable and selects diagnostics without discarding the last output', async ({ page, isMobile }) => {
     await openWorkbench(page)
     await waitForCompletedOperation(page)
-    const stableOutput = page.getByRole('textbox', {
-      name: 'Decompiled C sharp',
-    })
+    const stableOutput = codeDocument(page, 'Decompiled C sharp')
     await expect(stableOutput).toBeVisible()
     const stableText = await stableOutput.textContent()
     expect(stableText?.trim().length ?? 0).toBeGreaterThan(0)
@@ -427,6 +426,7 @@ test.describe('workbench experience contract', () => {
     test.skip(isMobile, 'Compact-height desktop result coverage.')
     await page.setViewportSize({ width: 1106, height: 498 })
     await openWorkbench(page)
+    await switchEditor(page, 'codemirror')
     await waitForCompletedOperation(page)
 
     await replaceSource(
@@ -490,7 +490,7 @@ test.describe('workbench experience contract', () => {
     await expect(page.locator('.select-field > span:not(.visually-hidden)')).toHaveCount(0)
     await expect(page.locator('.identity-strip')).toBeHidden()
     await expect(page.locator('.status-bar')).not.toContainText(/Workspace r|Selection r|Catalog|LSP/)
-    await expect(page.getByRole('toolbar', { name: 'Editor' })).toBeVisible()
+    await expect(editorSwitch(page)).toBeVisible()
   })
 
   test('editor selection stays browser-local across reloads and pages without changing shared state', async ({ page, context, isMobile }) => {
@@ -810,7 +810,11 @@ test.describe('workbench experience contract', () => {
     await expect.poll(() => operations.hasEvent(jitOperationId), { timeout: 30_000 }).toBe(true)
     await waitForCompletedOperation(page)
     await expect(page.getByLabel('JIT method')).toHaveCount(0)
-    await expect(page.getByLabel('JIT assembly')).toContainText('square')
+    // The listing is longer than CodeMirror keeps in the DOM, so read all of it through Copy output.
+    await expect(page.getByLabel('JIT assembly')).toContainText('Main')
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin })
+    await page.getByRole('button', { name: 'Copy output' }).click()
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('square')
     await expect(page.locator('.jit-view .run-status')).toHaveCount(0)
     await expect(page.locator('.status-bar').getByRole('status', { name: 'JIT status' })).toContainText('JIT ready')
     await expectResultContentFillsPane(page)

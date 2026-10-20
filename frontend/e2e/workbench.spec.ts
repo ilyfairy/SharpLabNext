@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, type TestInfo, test } from '@playwright/test';
-import { replaceSource, waitForLanguageServiceReady } from './helpers/workbench';
+import { replaceSource, switchEditor, waitForLanguageServiceReady } from './helpers/workbench';
 
 async function openWorkbench(page: Page) {
   await page.goto('/');
@@ -112,6 +112,7 @@ test.describe('SharpLabNext workbench', () => {
   test('filters the F# toolchain and restores a v3 URL before rendering IL', async ({ page, isMobile }, testInfo) => {
     test.skip(isMobile, 'Desktop workbench coverage.')
     await openWorkbench(page)
+    await switchEditor(page, 'codemirror')
     await page.getByLabel('Language').selectOption('fsharp')
     await expect(page.getByLabel('Toolchain')).toHaveValue('fsharp-stable')
     await expect(page.getByLabel('Toolchain').locator('option')).toHaveCount(1)
@@ -205,7 +206,7 @@ public static class Program
       await collapsed.first().click()
     }
     await expect(page.getByLabel('Abstract syntax tree')).toContainText('LiteralTypeArgument')
-    await expect(page.locator('.ast-toolbar')).toContainText('roslyn-const-generics')
+    await expect(page.getByLabel('Toolchain')).toHaveValue('roslyn-const-generics')
     await assertNoDocumentOverflow(page)
     await capture(page, testInfo, 'desktop-const-generics-ast.png')
   })

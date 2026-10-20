@@ -655,8 +655,8 @@ export function monacoGutterOptions(isMobileViewport: boolean) {
     glyphMargin: false,
     lineNumbersMinChars: isMobileViewport ? 2 : 3,
     folding: true,
-    // Monaco adds its own 16px folding lane. Mobile does not need the default extra 10px.
-    lineDecorationsWidth: isMobileViewport ? 0 : 10,
+    // Monaco 0.55 draws a 13px folding lane; on mobile 3px more makes the 16px touch target instead of the default extra 10px.
+    lineDecorationsWidth: isMobileViewport ? 3 : 10,
     showFoldingControls: isMobileViewport ? ('always' as const) : ('mouseover' as const),
   }
 }
