@@ -26,19 +26,9 @@ process.
   Emitted managed PE can still run and JIT on approved compatible .NET 10 or
   .NET 11 runtime profiles.
 
-For local tests, build both fixed source checkouts first:
-
-```powershell
-dotnet restore artifacts/source-cache/gsharp-v0.3.33/src/Compiler/Compiler.csproj --configfile artifacts/source-cache/gsharp-v0.3.33/nuget.config
-dotnet restore artifacts/source-cache/gsharp-v0.3.33/src/LanguageServer/LanguageServer.csproj --configfile artifacts/source-cache/gsharp-v0.3.33/nuget.config
-dotnet build artifacts/source-cache/gsharp-v0.3.33/src/Compiler/Compiler.csproj -c Release --no-restore
-dotnet build artifacts/source-cache/gsharp-v0.3.33/src/LanguageServer/LanguageServer.csproj -c Release --no-restore
-dotnet restore artifacts/source-cache/gsharp-v0.3.8/src/Compiler/Compiler.csproj --configfile artifacts/source-cache/gsharp-v0.3.8/nuget.config
-dotnet restore artifacts/source-cache/gsharp-v0.3.8/src/LanguageServer/LanguageServer.csproj --configfile artifacts/source-cache/gsharp-v0.3.8/nuget.config
-dotnet build artifacts/source-cache/gsharp-v0.3.8/src/Compiler/Compiler.csproj -c Release --no-restore
-dotnet build artifacts/source-cache/gsharp-v0.3.8/src/LanguageServer/LanguageServer.csproj -c Release --no-restore
-dotnet test src/Workers/GSharp/SharpLabNext.Worker.GSharp.Tests/SharpLabNext.Worker.GSharp.Tests.csproj -c Release
-```
+The worker tests run both pinned releases from `artifacts/source-cache/gsharp-v<version>`.
+`eng/test.ps1` downloads the commits pinned in `profiles/versions.json`, checks their SHA-256 and
+builds them there when they are missing (the worker image builds the same commits).
 
 Production configuration must provide both profiles' compiler and
 language-server paths, the reference-set directory and attestation, and the
