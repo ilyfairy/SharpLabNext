@@ -20,14 +20,7 @@ internal static class GatewayTestCatalog
     public static async Task<CatalogDocument> LoadRepositoryAsync(CancellationToken cancellationToken)
     {
         var repositoryRoot = FindRepositoryRoot();
-        var catalog = await CatalogLoader.LoadCatalogAsync(Path.Combine(repositoryRoot, "profiles", "catalog", "catalog.json"), cancellationToken);
-        var releaseLock = await CatalogLoader.LoadReleaseLockAsync(Path.Combine(repositoryRoot, "profiles", "lock.json"), cancellationToken);
-        if (!string.Equals(catalog.ReleaseId, releaseLock.ReleaseId, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException($"Test Catalog release '{catalog.ReleaseId}' does not match release lock '{releaseLock.ReleaseId}'.");
-        }
-
-        return catalog;
+        return await CatalogLoader.LoadCatalogAsync(Path.Combine(repositoryRoot, "profiles", "catalog", "catalog.json"), cancellationToken);
     }
 
     public static void AddRoslynStableReferenceSets(IDictionary<string, string?> environment, CatalogDocument catalog)

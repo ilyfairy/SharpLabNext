@@ -1,0 +1,65 @@
+{
+  "workerId": "dotcl-stable",
+  "languages": [
+    {
+      "id": "lisp",
+      "displayName": "Common Lisp",
+      "order": 6,
+      "monacoLanguageId": "lisp",
+      "extensions": [
+        ".lisp",
+        ".cl"
+      ],
+      "defaultFileName": "Program.lisp",
+      "defaultSourceFile": "samples/Program.lisp",
+      "defaultToolchainId": "dotcl-stable",
+      "capabilities": [
+        "diagnostics",
+        "multi-file"
+      ],
+      "unsupportedOutputIds": [
+        "jit-asm",
+        "execution-flow",
+        "run-il"
+      ],
+      "legacyAliases": [
+        "lisp"
+      ]
+    }
+  ],
+  "toolchains": [
+    {
+      "id": "dotcl-stable",
+      "displayName": "DotCL Stable ${version}",
+      "version": "${versions:toolchains.dotcl.version}",
+      "releaseTrack": "stable",
+      "order": 8,
+      "languages": [
+        "lisp"
+      ],
+      "referenceSets": [
+        "net10-ref"
+      ],
+      "defaultReferenceSet": "net10-ref",
+      "artifactFormats": [
+        "dotnet-managed-pe-v1"
+      ],
+      "capabilities": [
+        "diagnostics",
+        "compile-check",
+        "managed-pe",
+        "multi-file"
+      ],
+      "metadataFeatureTags": [
+        "artifact.runtime-launcher.dotcl-v1"
+      ],
+      "legacyAliases": [
+        "dotcl"
+      ],
+      "presetAliases": [
+        "lisp",
+        "dotcl"
+      ]
+    }
+  ]
+}

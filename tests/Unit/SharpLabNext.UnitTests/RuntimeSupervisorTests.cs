@@ -101,13 +101,16 @@ public sealed class RuntimeSupervisorTests
     }
 
     [Fact]
-    public void ApplicationSettingsBindWithoutDuplicatingProfileCollections()
+    public void ApplicationSettingsValidateWithRepositoryProfiles()
     {
         var root = FindRepositoryRoot();
         var configuration = new ConfigurationBuilder().AddJsonFile(Path.Combine(root, "src", "Supervisor", "SharpLabNext.RuntimeSupervisor", "appsettings.json")).Build();
         var options = new RuntimeSupervisorOptions();
 
         configuration.GetSection(RuntimeSupervisorOptions.SectionName).Bind(options);
+        Assert.Empty(options.Profiles);
+        options.ProfilesDirectory = Path.Combine(root, "profiles", "runtimes");
+        options.LoadProfilesFromDirectory();
         var result = new RuntimeSupervisorOptionsValidator().Validate(null, options);
 
         Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Failures ?? []));
@@ -120,44 +123,6 @@ public sealed class RuntimeSupervisorTests
         Assert.Equal(["--sharplabnext-lisp-compiler-child", "/workspace/request.json"], compilerSandbox.Command);
         Assert.Equal(2, compilerSandbox.MaximumConcurrentJobs);
         Assert.Equal(512L * 1024 * 1024, compilerSandbox.MemoryBytes);
-        var wine = Assert.Single(options.Profiles, static profile => profile.Id == "wine-netfx48-linux-x64");
-        Assert.Equal("netfx-clr-wine", wine.Family);
-        Assert.Equal("wine-9.0+netfx48", wine.RuntimeVersion);
-        Assert.Equal("not-applicable", wine.RuntimeCommit);
-        Assert.Equal("not-applicable", wine.JitVersion);
-        Assert.Equal("not-applicable", wine.JitCommit);
-        Assert.Equal(["dotnet-framework-managed-pe-v1", "dotnet-framework-mixed-pe-v1"], wine.AcceptedArtifactFormats);
-        Assert.Equal(["run"], wine.Capabilities);
-        Assert.Equal(["runtime.netfx48-wine"], wine.ProvidedRuntimeFeatureTags);
-        Assert.Equal(["runtime-job-wine-netfx"], wine.AllowedSecurityPolicyIds);
-        Assert.Equal(RuntimeRunnerKinds.WineNetFx, wine.Layout.RunnerKind);
-        Assert.Equal("/usr/lib/wine/wine64", wine.Layout.WineHostPath);
-        Assert.Equal("/opt/wine-netfx/netfx48", wine.Layout.WinePrefixPath);
-        Assert.Null(wine.Layout.JitInspectorAssemblyPath);
-        var winePolicy = Assert.Single(options.SecurityPolicies, static policy => policy.Id == "runtime-job-wine-netfx");
-        Assert.Equal(1024L * 1024 * 1024, winePolicy.MemoryBytes);
-        Assert.Equal(1_000_000_000, winePolicy.NanoCpus);
-        Assert.Equal(128, winePolicy.PidsLimit);
-        Assert.Equal(30, winePolicy.MaximumDurationSeconds);
-        Assert.Equal(64L * 1024 * 1024, winePolicy.MaximumArtifactBytes);
-        Assert.Equal(1L * 1024 * 1024, winePolicy.MaximumOutputBytes);
-        Assert.Equal(32 * 1024 * 1024, winePolicy.TmpfsBytes);
-        var jsharp = Assert.Single(options.Profiles, static profile => profile.Id == "wine-jsharp20-linux-x64");
-        Assert.Equal("wine-9.0+clr2+jsharp-2.0.50727.937", jsharp.RuntimeVersion);
-        Assert.Equal("x64", jsharp.Architecture);
-        Assert.Equal(["dotnet-framework-managed-pe-v1"], jsharp.AcceptedArtifactFormats);
-        Assert.Equal(["run"], jsharp.Capabilities);
-        Assert.Equal(["runtime.jsharp20-wine"], jsharp.ProvidedRuntimeFeatureTags);
-        Assert.Equal(["runtime-job-wine-jsharp20"], jsharp.AllowedSecurityPolicyIds);
-        Assert.Equal(RuntimeRunnerKinds.WineJSharp20, jsharp.Layout.RunnerKind);
-        Assert.Equal("/usr/lib/wine/wine64", jsharp.Layout.WineHostPath);
-        Assert.Equal("/opt/wine-jsharp20", jsharp.Layout.WinePrefixPath);
-        Assert.Null(jsharp.Layout.JitInspectorAssemblyPath);
-        var jsharpPolicy = Assert.Single(options.SecurityPolicies, static policy => policy.Id == "runtime-job-wine-jsharp20");
-        Assert.Equal(1024L * 1024 * 1024, jsharpPolicy.MemoryBytes);
-        Assert.Equal(1_000_000_000, jsharpPolicy.NanoCpus);
-        Assert.Equal(64, jsharpPolicy.PidsLimit);
-        Assert.Equal(30, jsharpPolicy.MaximumDurationSeconds);
         Assert.All(options.Profiles, static profile =>
         {
             Assert.Equal(profile.Image, profile.RuntimeImageId);

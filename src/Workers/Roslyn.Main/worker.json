@@ -1,0 +1,63 @@
+{
+  "workerId": "roslyn-main",
+  "languages": [
+    {
+      "id": "csharp",
+      "displayName": "C#",
+      "order": 0,
+      "monacoLanguageId": "csharp",
+      "extensions": [
+        ".cs"
+      ],
+      "defaultFileName": "Program.cs",
+      "defaultSourceFile": "samples/Program.cs",
+      "defaultToolchainId": "roslyn-main",
+      "capabilities": [
+        "diagnostics",
+        "completion",
+        "hover",
+        "signature-help",
+        "code-actions",
+        "semantic-tokens",
+        "ast",
+        "explain",
+        "multi-file"
+      ],
+      "legacyAliases": [
+        "cs"
+      ]
+    }
+  ],
+  "toolchains": [
+    {
+      "id": "roslyn-main",
+      "displayName": "Roslyn Main ${version} (${versions:toolchains.roslynMain.commit|short})",
+      "version": "${versions:toolchains.roslynMain.version}",
+      "releaseTrack": "nightly",
+      "order": 2,
+      "languages": [
+        "csharp",
+        "visual-basic"
+      ],
+      "referenceSets": [
+        "group:coreclr"
+      ],
+      "defaultReferenceSet": "net11-preview-ref",
+      "artifactFormats": [
+        "dotnet-managed-pe-v1"
+      ],
+      "capabilities": [
+        "lsp",
+        "compile-check",
+        "managed-pe",
+        "portable-pdb",
+        "ast",
+        "explain",
+        "multi-file"
+      ],
+      "legacyAliases": [
+        "roslyn-main"
+      ]
+    }
+  ]
+}

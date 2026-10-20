@@ -44,7 +44,6 @@
 
   <ItemGroup>
     <Content Include="..\..\..\profiles\catalog\catalog.json" Link="Fixtures\catalog.json" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\..\..\profiles\lock.json" Link="Fixtures\lock.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

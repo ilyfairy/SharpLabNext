@@ -1,0 +1,59 @@
+{
+  "workerId": "fsharp-stable",
+  "languages": [
+    {
+      "id": "fsharp",
+      "displayName": "F#",
+      "order": 2,
+      "monacoLanguageId": "fsharp",
+      "extensions": [
+        ".fs",
+        ".fsx"
+      ],
+      "defaultFileName": "Program.fs",
+      "defaultSourceFile": "samples/Program.fs",
+      "defaultToolchainId": "fsharp-stable",
+      "capabilities": [
+        "diagnostics",
+        "completion",
+        "hover",
+        "signature-help",
+        "semantic-tokens",
+        "ast",
+        "multi-file",
+        "source-order"
+      ],
+      "legacyAliases": [
+        "fs"
+      ]
+    }
+  ],
+  "toolchains": [
+    {
+      "id": "fsharp-stable",
+      "displayName": "F# Stable ${version}",
+      "version": "${msbuild:FSharpCompilerServiceVersion}",
+      "releaseTrack": "stable",
+      "order": 4,
+      "languages": [
+        "fsharp"
+      ],
+      "referenceSets": [
+        "group:coreclr-current"
+      ],
+      "defaultReferenceSet": "net10-ref",
+      "artifactFormats": [
+        "dotnet-managed-pe-v1"
+      ],
+      "capabilities": [
+        "lsp",
+        "compile-check",
+        "managed-pe",
+        "portable-pdb",
+        "ast",
+        "multi-file",
+        "source-order"
+      ]
+    }
+  ]
+}

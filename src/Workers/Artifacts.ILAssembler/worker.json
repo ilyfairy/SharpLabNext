@@ -1,0 +1,25 @@
+{
+  "workerId": "il-assembler",
+  "artifactProcessor": {
+    "displayName": "Public IL Assembler",
+    "version": "${msbuild:MobiusILAsmVersion}",
+    "acceptsArtifactFormats": [
+      "cil-text-v1"
+    ],
+    "producesArtifactFormats": [
+      "dotnet-managed-pe-v1"
+    ],
+    "capabilities": [
+      "generated-il",
+      "assemble-il",
+      "managed-pe"
+    ],
+    "transformations": [
+      {
+        "id": "assemble-il",
+        "inputArtifactFormat": "cil-text-v1",
+        "outputArtifactFormat": "dotnet-managed-pe-v1"
+      }
+    ]
+  }
+}

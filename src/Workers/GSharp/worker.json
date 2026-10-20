@@ -1,0 +1,103 @@
+{
+  "workerId": "gsharp-stable",
+  "languages": [
+    {
+      "id": "gsharp",
+      "displayName": "G#",
+      "order": 3,
+      "monacoLanguageId": "gsharp",
+      "extensions": [
+        ".gs"
+      ],
+      "defaultFileName": "Program.gs",
+      "defaultSourceFile": "samples/Program.gs",
+      "defaultToolchainId": "gsharp-stable",
+      "capabilities": [
+        "diagnostics",
+        "completion",
+        "hover",
+        "signature-help",
+        "code-actions",
+        "semantic-tokens",
+        "document-symbols",
+        "folding-ranges",
+        "multi-file"
+      ],
+      "legacyAliases": [
+        "gs"
+      ]
+    }
+  ],
+  "toolchains": [
+    {
+      "id": "gsharp-stable",
+      "displayName": "${version}",
+      "version": "${versions:toolchains.gsharp.0.version}",
+      "releaseTrack": "stable",
+      "order": 5,
+      "languages": [
+        "gsharp"
+      ],
+      "referenceSets": [
+        "net10-ref"
+      ],
+      "defaultReferenceSet": "net10-ref",
+      "artifactFormats": [
+        "dotnet-managed-pe-v1"
+      ],
+      "capabilities": [
+        "lsp",
+        "diagnostics",
+        "completion",
+        "hover",
+        "signature-help",
+        "code-actions",
+        "semantic-tokens",
+        "document-symbols",
+        "folding-ranges",
+        "compile-check",
+        "managed-pe",
+        "portable-pdb",
+        "multi-file"
+      ],
+      "legacyAliases": [
+        "gsharp"
+      ],
+      "presetAliases": [
+        "gsharp"
+      ]
+    },
+    {
+      "id": "gsharp-legacy-0.3.8",
+      "displayName": "${version}",
+      "version": "${versions:toolchains.gsharp.1.version}",
+      "releaseTrack": "legacy",
+      "order": 6,
+      "languages": [
+        "gsharp"
+      ],
+      "referenceSets": [
+        "net10-ref"
+      ],
+      "defaultReferenceSet": "net10-ref",
+      "artifactFormats": [
+        "dotnet-managed-pe-v1"
+      ],
+      "capabilities": [
+        "lsp",
+        "diagnostics",
+        "completion",
+        "hover",
+        "signature-help",
+        "code-actions",
+        "semantic-tokens",
+        "document-symbols",
+        "folding-ranges",
+        "compile-check",
+        "managed-pe",
+        "portable-pdb",
+        "multi-file"
+      ]
+    }
+  ]
+}

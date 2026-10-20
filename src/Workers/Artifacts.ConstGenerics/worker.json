@@ -1,0 +1,27 @@
+{
+  "workerId": "artifacts-const-generics",
+  "artifactProcessor": {
+    "displayName": "Const Generics ILSpy",
+    "version": "${versions:toolchains.constGenerics.ilspy.commit|short}-${versions:toolchains.constGenerics.runtime.commit|short}-ctarg-v1",
+    "acceptsArtifactFormats": [
+      "dotnet-managed-pe-v1"
+    ],
+    "producesArtifactFormats": [
+      "dotnet-managed-pe-v1",
+      "il-text-v1",
+      "decompiled-csharp-v1",
+      "il-verification-v1"
+    ],
+    "capabilities": [
+      "il",
+      "decompiled-csharp",
+      "il-verify"
+    ],
+    "acceptedMetadataFeatureTags": [
+      "metadata.const-generics.v1"
+    ],
+    "requiredMetadataFeatureTags": [
+      "metadata.const-generics.v1"
+    ]
+  }
+}

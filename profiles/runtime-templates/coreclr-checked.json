@@ -1,0 +1,40 @@
+{
+  "$catalog": { "displayName": ".NET ${version} / Linux x64" },
+  "schemaVersion": 1,
+  "id": "${id}",
+  "image": "sharplabnext/runtime-${id}:content",
+  "family": "coreclr",
+  "acceptedRuntimeFamilies": ["coreclr"],
+  "runtimeVersion": "${version}",
+  "runtimeCommit": "${commit}",
+  "jitVersion": "${version}",
+  "jitCommit": "${commit}",
+  "rid": "linux-x64",
+  "architecture": "x64",
+  "cpuFeatureProfile": "x64-v2",
+  "acceptedArtifactFormats": ["dotnet-managed-pe-v1"],
+  "allowedSecurityPolicyIds": ["runtime-job-default"],
+  "container": { "isolationKind": "standard", "environmentKind": "coreclr", "executionUser": "1654:1654" },
+  "operations": {
+    "run": {
+      "implementationId": "sharplabnext-legacy-jit-inspector-v1",
+      "pathStyle": "unix",
+      "command": {
+        "executable": "/opt/sharplabnext/target-dotnet/dotnet",
+        "argv": ["exec", "--fx-version", "${version}", "/opt/sharplabnext/SharpLabNext.LegacyJitInspector.dll", "--runtime-version", "${version}", "run", "{entryAssembly}", "--", "{arguments}"]
+      }
+    },
+    "jit": {
+      "implementationId": "sharplabnext-checked-jit-bridge-v1",
+      "pathStyle": "unix",
+      "command": { "executable": "/opt/sharplabnext/target-dotnet/dotnet", "argv": ["/opt/sharplabnext/SharpLabNext.CheckedJitBridge.dll", "jit", "{entryAssembly}", "{methodFilter}"] },
+      "sourceMappingKind": "${sourceMapping}"
+    }
+  },
+  "layout": {
+    "runnerKind": "dotnet",
+    "dotNetHostPath": "/opt/sharplabnext/target-dotnet/dotnet",
+    "runnerAssemblyPath": "/opt/sharplabnext/SharpLabNext.LegacyJitInspector.dll",
+    "jitInspectorAssemblyPath": "/opt/sharplabnext/SharpLabNext.CheckedJitBridge.dll"
+  }
+}

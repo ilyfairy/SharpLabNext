@@ -29,11 +29,11 @@ public sealed class CatalogTests
 
         var catalog = await CatalogLoader.LoadCatalogAsync(path, TestContext.Current.CancellationToken);
 
-        Assert.StartsWith("runtime-promotion-", catalog.Revision, StringComparison.Ordinal);
+        Assert.StartsWith("catalog-", catalog.Revision, StringComparison.Ordinal);
         Assert.Equal("content", catalog.ReleaseId);
         Assert.Contains(catalog.Languages, static language => language.Id == "csharp" && language.DefaultToolchainId == "roslyn-main");
         Assert.Contains(catalog.Toolchains, static toolchain => toolchain.Id == "roslyn-main" && toolchain.DefaultReferenceSetId == "net11-preview-ref");
-        Assert.Contains(catalog.Presets, static preset => preset.Id == "csharp-main-net11-preview" && preset.LanguageId == "csharp" && preset.ToolchainId == "roslyn-main" && preset.ReferenceSetId == "net11-preview-ref" && preset.DefaultOutputId == "decompiled-csharp" && preset.DefaultRuntimeId == "dotnet-11-preview-linux-x64");
+        Assert.Contains(catalog.Presets, static preset => preset.Id == "csharp-roslyn-main-net11-preview" && preset.LanguageId == "csharp" && preset.ToolchainId == "roslyn-main" && preset.ReferenceSetId == "net11-preview-ref" && preset.DefaultOutputId == "decompiled-csharp" && preset.DefaultRuntimeId == "dotnet-11-preview-linux-x64");
         Assert.Contains(catalog.Languages, static language => language.Id == "gsharp" && language.DefaultToolchainId == "gsharp-stable" && language.Extensions.SequenceEqual([".gs"], StringComparer.Ordinal));
         Assert.Contains(catalog.Toolchains, static toolchain => toolchain.Id == "roslyn-stable");
         Assert.Contains(catalog.Toolchains, static toolchain =>
@@ -58,26 +58,18 @@ public sealed class CatalogTests
         Assert.Contains(catalog.ReferenceSets, static reference => reference.Id == "const-generics-ref" && reference.DisplayName == "Const Generics" && reference.Availability.Installed);
         Assert.Contains(catalog.ReferenceSets, static reference => reference.Id == "netfx48-ref" && reference.DisplayName == ".NET Framework 4.8" && reference.Availability.Installed);
         Assert.Contains(catalog.ReferenceSets, static reference => reference.Id == "netfx48-managed-ref" && reference.TargetFramework == "net48" && reference.RuntimeFamily == "netfx-clr-wine" && reference.Digest == "sha512-XWKgyeNadNcTQaIVvQB8BrdCNrEar6fo/de1OdQRZ9HFy0jcBSaM8IV5q64ZampsSnC8AlTsACaGZUuoFw41RA==" && reference.RequiredRuntimeFeatureTags.Count == 0);
-        string[] healthyPromotedPresets =
-        [
-            "csharp-roslyn-stable-dotnet-core-2.0",
-            "visual-basic-roslyn-stable-dotnet-core-2.0",
-            "csharp-roslyn-stable-dotnet-5",
-            "visual-basic-roslyn-stable-dotnet-11-preview",
-            "csharp-roslyn-stable-netfx48-mono-6.12-linux-x64",
-            "visual-basic-roslyn-stable-netfx48-netfx20",
-            "csharp-roslyn-stable-netfx48-netfx48",
-            "csharp-const-generics",
-            "jsharp-vjc-net20"
-        ];
-        Assert.All(healthyPromotedPresets, id => Assert.Contains(catalog.Presets, preset => preset.Id == id && preset.Availability.IsSelectable));
+        // One preset per toolchain, language and allowed reference set, defaulting to the set's native runtime.
+        Assert.Equal(catalog.Toolchains.Sum(static toolchain => toolchain.SupportedLanguageIds.Count * toolchain.AllowedReferenceSetIds.Count), catalog.Presets.Count);
+        Assert.All(catalog.Presets, static preset => Assert.True(preset.Availability.IsSelectable, preset.Id));
+        Assert.Contains(catalog.Presets, static preset => preset.Id == "csharp-roslyn-stable-netfx48-netfx48-managed" && preset.DefaultRuntimeId == "wine-netfx48-linux-x64");
+        Assert.Contains(catalog.Presets, static preset => preset.Id == "csharp-roslyn-const-generics-const-generics" && preset.DefaultRuntimeId == "const-generics-linux-x64" && preset.LegacyAliases.SequenceEqual(["const-generics"], StringComparer.Ordinal));
         Assert.All(catalog.Presets, static preset => Assert.Equal("decompiled-csharp", preset.DefaultOutputId));
         Assert.Contains(catalog.Outputs, static output => output.Id == "compile-check");
         Assert.Contains(catalog.Outputs, static output => output.Id == "il-verify");
         Assert.Contains(catalog.Outputs, static output => output.Id == "javascript" && output.Renderer == "javascript" && output.DisplayName == "JavaScript (JSIL)" && output.OutputArtifactFormat == "javascript-v1");
         Assert.Contains(catalog.ArtifactProcessors, static processor => processor.Id == "artifacts-jsil" && processor.WorkerId == "artifacts-jsil" && processor.AcceptsArtifactFormats.SequenceEqual(["dotnet-managed-pe-v1"], StringComparer.Ordinal) && processor.ProducesArtifactFormats.SequenceEqual(["javascript-v1"], StringComparer.Ordinal) && processor.Capabilities.SequenceEqual(["javascript"], StringComparer.Ordinal));
         Assert.Contains(catalog.Outputs, static output => output.Id == "execution-flow" && output.RequiredCapabilities.Contains("portable-pdb", StringComparer.Ordinal));
-        Assert.Contains(catalog.Presets, static preset => preset.Id == "php-peachpie-net10" && preset.DefaultOutputId == "decompiled-csharp" && preset.DefaultRuntimeId == "dotnet-10-linux-x64");
+        Assert.Contains(catalog.Presets, static preset => preset.Id == "php-peachpie-stable-net10" && preset.DefaultOutputId == "decompiled-csharp" && preset.DefaultRuntimeId == "dotnet-10-linux-x64");
         Assert.Contains(catalog.Languages, static language => language.Id == "minilang" && language.MonacoLanguageId == "minilang");
         Assert.Contains(catalog.ArtifactProcessors, static processor => processor.Id == "il-assembler" && processor.Transformations.Any(transformation => transformation.Id == "assemble-il" && transformation.InputArtifactFormat == "cil-text-v1" && transformation.OutputArtifactFormat == "dotnet-managed-pe-v1"));
         Assert.Contains(catalog.Languages, static language => language.Id == "cppcli" && language.DefaultToolchainId == "msvc-cppcli-netfx48" && language.DefaultFileName == "Program.cpp");
@@ -106,50 +98,7 @@ public sealed class CatalogTests
             runtime.AcceptedFrameworks[0].Name == ".NETFramework" &&
             runtime.AcceptedFrameworks[0].ExactVersion == "2.0" &&
             runtime.ProvidedRuntimeFeatureTags.SequenceEqual(["runtime.jsharp20-wine"], StringComparer.Ordinal));
-        Assert.Contains(catalog.Presets, static preset => preset.Id == "jsharp-vjc-net20" && preset.DisplayName == "J# / Visual J# 2.0 / CLR 2.0" && preset.LanguageId == "jsharp" && preset.ToolchainId == "vjc-jsharp20" && preset.ReferenceSetId == "jsharp20-ref" && preset.DefaultOutputId == "decompiled-csharp" && preset.DefaultRuntimeId == "wine-jsharp20-linux-x64");
-    }
-
-    [Fact]
-    public async Task ContentReleaseLockUsesExactInputsWithoutLocalImageIds()
-    {
-        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "lock.json");
-
-        var releaseLock = await CatalogLoader.LoadReleaseLockAsync(path, TestContext.Current.CancellationToken);
-
-        Assert.Equal("10.0.10", releaseLock.Components["dotnet-10-linux-x64"].ResolvedVersion);
-        Assert.Equal("11.0.0-preview.6.26359.118", releaseLock.Components["dotnet-11-preview-linux-x64"].ResolvedVersion);
-        Assert.Equal("5.6.0", releaseLock.Components["roslyn-stable"].ResolvedVersion);
-        Assert.Equal(releaseLock.Components["roslyn-stable"] with { PatchDigest = null, ImageId = null }, releaseLock.Components["roslyn-stable-netfx48"]);
-        Assert.Equal("0.1.0", releaseLock.Components["mobius-ilasm-stable"].ResolvedVersion);
-        Assert.Equal("0.3.33", releaseLock.Components["gsharp-stable"].ResolvedVersion);
-        Assert.Equal("aaf35bb8d5e1e8704e982ad0ab95263451bd2d3d", releaseLock.Components["gsharp-source"].Commit);
-        Assert.Equal("sha256:f52d21ef09b198bad69b7ac8dd5f6d2eaa91216b80bfc22e9610a1fef28f06d4", releaseLock.Components["gsharp-source"].Digest);
-        Assert.Equal("0.3.8", releaseLock.Components["gsharp-legacy-0.3.8"].ResolvedVersion);
-        Assert.Equal("723cbdaeb3374ce9c7b36a6bf2c4e97ba25edf01", releaseLock.Components["gsharp-legacy-0.3.8-source"].Commit);
-        Assert.Equal("8.0.0-beta.23516.4", releaseLock.Components["const-generics-versiontools"].ResolvedVersion);
-        Assert.Equal("sha256:ad0a9c0ef28dd49bd2bfd7eb1be7ec355bd11a9671c0e2d8f1c08016b56be1bf", releaseLock.Components["const-generics-versiontools"].Digest);
-        Assert.DoesNotContain(releaseLock.Components, static pair => pair.Value.Kind == "frontend");
-        Assert.All(releaseLock.Components.Values, static component => Assert.Null(component.PatchDigest));
-        Assert.Null(releaseLock.Components["const-generics-linux-x64"].ImageId);
-        Assert.Null(releaseLock.Components["roslyn-const-generics"].ImageId);
-        Assert.Null(releaseLock.Components["artifacts-const-generics"].ImageId);
-        Assert.Null(releaseLock.Components["gsharp-stable"].ImageId);
-        Assert.Equal("source", releaseLock.Components["msvc-wine-source"].Kind);
-        Assert.Equal("toolchain", releaseLock.Components["msvc-cppcli-netfx48"].Kind);
-        Assert.Equal("sha256:b20492a4acb679cabdd4c7f7168a82d56b8c1079c9d8f5a3ef3550fea08ba4e8", releaseLock.Components["msvc-cppcli-netfx48"].Digest);
-        Assert.Equal("reference-set", releaseLock.Components["netfx48-ref"].Kind);
-        Assert.Equal("sha256:b37882cda5610b291b2a984e4c2270f67a448f79d6b1f78337736c95b35c5a7f", releaseLock.Components["netfx48-ref"].Digest);
-        Assert.Equal("reference-set", releaseLock.Components["netfx48-managed-ref"].Kind);
-        Assert.Equal("Microsoft.NETFramework.ReferenceAssemblies.net48", releaseLock.Components["netfx48-managed-ref"].Package);
-        Assert.Equal("sha512-XWKgyeNadNcTQaIVvQB8BrdCNrEar6fo/de1OdQRZ9HFy0jcBSaM8IV5q64ZampsSnC8AlTsACaGZUuoFw41RA==", releaseLock.Components["netfx48-managed-ref"].PackageContentHash);
-        Assert.Equal("runtime", releaseLock.Components["wine-netfx48-linux-x64"].Kind);
-        Assert.DoesNotContain("msvc-cppcli-private-image", releaseLock.Components.Keys);
-        Assert.DoesNotContain("msvc-cppcli-prepared-base", releaseLock.Components.Keys);
-        Assert.DoesNotContain("jsharp20-prepared-base", releaseLock.Components.Keys);
-        Assert.Equal("toolchain-input", releaseLock.Components["jsharp20"].Kind);
-        Assert.Equal("sha256:3a7a6ff79eeb5d51f8bf4cab188f74de0a220722e3d9d97858092ea3ef41b2b0", releaseLock.Components["jsharp20"].Digest);
-        Assert.Equal(releaseLock.Components["jsharp20"].Digest, releaseLock.Components["wine-jsharp20-linux-x64"].Digest);
-        Assert.Equal("sha256:dedd9a2d14337930bbe73870a3b4a814838a96401657dc19f3c4a91fe34b0458", releaseLock.Components["wine-netfx48-linux-x64"].Digest);
+        Assert.Contains(catalog.Presets, static preset => preset.Id == "jsharp-vjc-jsharp20-jsharp20" && preset.LegacyAliases.SequenceEqual(["jsharp"], StringComparer.Ordinal) && preset.LanguageId == "jsharp" && preset.ToolchainId == "vjc-jsharp20" && preset.ReferenceSetId == "jsharp20-ref" && preset.DefaultOutputId == "decompiled-csharp" && preset.DefaultRuntimeId == "wine-jsharp20-linux-x64");
     }
 
     [Fact]

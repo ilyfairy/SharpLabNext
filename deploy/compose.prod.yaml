@@ -108,7 +108,6 @@ services:
       Services__LanguageWorkers__mobius-ilasm-stable__ExpectedWorkerImageId: ${SHARPLABNEXT_IL_WORKER_IMAGE_ID:-unverified}
       Services__LanguageWorkers__minilang-stable__BaseAddress: http://worker-minilang:8080
       Services__LanguageWorkers__minilang-stable__ExpectedWorkerImageId: ${SHARPLABNEXT_MINILANG_IMAGE_ID:-unverified}
-      Services__RoslynStableWorker__BaseAddress: http://worker-roslyn-stable:8080
       Services__ArtifactStore__BaseAddress: http://artifact-store:8080
       Services__ArtifactWorkers__artifacts-default__BaseAddress: http://worker-artifacts-default:8080
       Services__ArtifactWorkers__artifacts-default__ExpectedWorkerImageId: ${SHARPLABNEXT_ARTIFACTS_DEFAULT_IMAGE_ID:-unverified}

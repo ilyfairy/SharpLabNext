@@ -45,6 +45,10 @@ jobs:
             **/packages.lock.json
             **/packages.*.lock.json
 
+      - name: Check generated registration files
+        if: matrix.name == 'Linux'
+        run: dotnet run --project src/Tools/SharpLabNext.Generator -- --check
+
       - name: Build and test backend
         run: ${{ matrix.command }}
 

@@ -1,0 +1,44 @@
+{
+  "$catalog": { "displayName": ".NET ${version} / Wine x64" },
+  "schemaVersion": 1,
+  "id": "${id}",
+  "image": "sharplabnext/runtime-${id}:content",
+  "family": "coreclr-wine",
+  "acceptedRuntimeFamilies": ["coreclr-wine", "coreclr"],
+  "runtimeVersion": "${version}",
+  "runtimeCommit": "${commit}",
+  "jitVersion": "${version}",
+  "jitCommit": "${commit}",
+  "rid": "linux-x64",
+  "architecture": "x64",
+  "cpuFeatureProfile": "x64-v2",
+  "acceptedArtifactFormats": ["dotnet-managed-pe-v1"],
+  "allowedSecurityPolicyIds": ["runtime-job-default"],
+  "container": { "isolationKind": "wine", "environmentKind": "wine", "executionUser": "1654:1654", "winePrefixPath": "/opt/wine-dotnet" },
+  "operations": {
+    "run": {
+      "implementationId": "sharplabnext-legacy-jit-inspector-v1",
+      "pathStyle": "wine-z",
+      "command": {
+        "executable": "/usr/lib/wine/wine64",
+        "argv": ["Z:\\opt\\wine-dotnet\\drive_c\\dotnet\\dotnet.exe", "exec", "--fx-version", "${version}", "Z:\\opt\\sharplabnext\\SharpLabNext.LegacyJitInspector.dll", "--runtime-version", "${version}", "run", "{entryAssembly}", "--", "{arguments}"]
+      }
+    },
+    "jit": {
+      "implementationId": "sharplabnext-legacy-jit-inspector-v1",
+      "pathStyle": "wine-z",
+      "command": {
+        "executable": "/usr/lib/wine/wine64",
+        "argv": ["Z:\\opt\\wine-dotnet\\drive_c\\dotnet\\dotnet.exe", "exec", "--fx-version", "${version}", "Z:\\opt\\sharplabnext\\SharpLabNext.LegacyJitInspector.dll", "--runtime-version", "${version}", "jit", "{entryAssembly}", "{methodFilter}"]
+      },
+      "sourceMappingKind": "none"
+    }
+  },
+  "layout": {
+    "runnerKind": "wine-coreclr",
+    "dotNetHostPath": "/opt/wine-dotnet/drive_c/dotnet/dotnet.exe",
+    "wineHostPath": "/usr/lib/wine/wine64",
+    "winePrefixPath": "/opt/wine-dotnet",
+    "runnerAssemblyPath": "/opt/sharplabnext/SharpLabNext.LegacyJitInspector.dll"
+  }
+}

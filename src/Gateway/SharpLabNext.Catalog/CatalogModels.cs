@@ -37,7 +37,6 @@ public sealed record ToolchainManifest
     public required string Id { get; init; }
     public required string DisplayName { get; init; }
     public required string WorkerId { get; init; }
-    public string? IdentitySourceComponentId { get; init; }
     public required string ReleaseTrack { get; init; }
     public required string ResolvedVersion { get; init; }
     public required string DefaultReferenceSetId { get; init; }
@@ -180,29 +179,6 @@ public sealed record ComponentAvailability
     public required string Health { get; init; }
     public string? Reason { get; init; }
 
+    [JsonIgnore]
     public bool IsSelectable => Installed && string.Equals(Health, "healthy", StringComparison.Ordinal);
-}
-
-public sealed record ReleaseLockDocument
-{
-    public required int SchemaVersion { get; init; }
-    public required string ReleaseId { get; init; }
-    public required DateTimeOffset ResolvedAt { get; init; }
-    public required IReadOnlyDictionary<string, LockedComponent> Components { get; init; }
-}
-
-public sealed record LockedComponent
-{
-    public required string Kind { get; init; }
-    public required string ResolvedVersion { get; init; }
-    public string? Commit { get; init; }
-    public string? JitCommit { get; init; }
-    public string? Digest { get; init; }
-    public string? PatchDigest { get; init; }
-    public string? ImageId { get; init; }
-    public string? SourceUri { get; init; }
-    public string? Sha512 { get; init; }
-    public string? Package { get; init; }
-    public string? PackageContentHash { get; init; }
-    public DateOnly? ReleaseDate { get; init; }
 }

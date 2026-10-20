@@ -8,11 +8,9 @@ public sealed class CompatibilityAuditorTests
     [Fact]
     public async Task ContentCatalogPassesFullCompatibilityAudit()
     {
-        var catalogTask = CatalogLoader.LoadCatalogAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "catalog.json"), TestContext.Current.CancellationToken);
-        var lockTask = CatalogLoader.LoadReleaseLockAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "lock.json"), TestContext.Current.CancellationToken);
-        await Task.WhenAll(catalogTask, lockTask);
+        var catalog = await CatalogLoader.LoadCatalogAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "catalog.json"), TestContext.Current.CancellationToken);
 
-        var report = CompatibilityAuditor.Audit(await catalogTask, await lockTask, DateTimeOffset.UnixEpoch);
+        var report = CompatibilityAuditor.Audit(catalog, DateTimeOffset.UnixEpoch);
 
         Assert.True(report.IsValid, string.Join(Environment.NewLine, report.Issues));
         Assert.NotEmpty(report.Matrix);
@@ -35,26 +33,10 @@ public sealed class CompatibilityAuditorTests
     }
 
     [Fact]
-    public async Task AuditRejectsCatalogAndLockFromDifferentReleases()
-    {
-        var catalog = await CatalogLoader.LoadCatalogAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "catalog.json"), TestContext.Current.CancellationToken);
-        var releaseLock = await CatalogLoader.LoadReleaseLockAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "lock.json"), TestContext.Current.CancellationToken);
-
-        var report = CompatibilityAuditor.Audit(
-            catalog,
-            releaseLock with { ReleaseId = "different-release" },
-            DateTimeOffset.UnixEpoch);
-
-        Assert.False(report.IsValid);
-        Assert.Contains(report.Issues, static issue => issue.Contains("does not match", StringComparison.Ordinal));
-    }
-
-    [Fact]
     public async Task MarkdownReportContainsAuditStatusAndMatrix()
     {
         var catalog = await CatalogLoader.LoadCatalogAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "catalog.json"), TestContext.Current.CancellationToken);
-        var releaseLock = await CatalogLoader.LoadReleaseLockAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "lock.json"), TestContext.Current.CancellationToken);
-        var report = CompatibilityAuditor.Audit(catalog, releaseLock, DateTimeOffset.UnixEpoch);
+        var report = CompatibilityAuditor.Audit(catalog, DateTimeOffset.UnixEpoch);
 
         var markdown = CompatibilityCliProgram.ToMarkdown(report);
 

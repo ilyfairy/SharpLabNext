@@ -1,0 +1,40 @@
+{
+  "workerId": "roslyn-const-generics",
+  "toolchains": [
+    {
+      "id": "roslyn-const-generics",
+      "displayName": "Const Generics Roslyn",
+      "version": "${versions:toolchains.constGenerics.roslyn.version}-const-generics.${versions:toolchains.constGenerics.roslyn.commit|short}",
+      "releaseTrack": "experimental",
+      "order": 3,
+      "languages": [
+        "csharp"
+      ],
+      "referenceSets": [
+        "const-generics-ref"
+      ],
+      "defaultReferenceSet": "const-generics-ref",
+      "artifactFormats": [
+        "dotnet-managed-pe-v1"
+      ],
+      "capabilities": [
+        "lsp",
+        "compile-check",
+        "managed-pe",
+        "portable-pdb",
+        "ast",
+        "explain",
+        "multi-file"
+      ],
+      "metadataFeatureTags": [
+        "metadata.const-generics.v1"
+      ],
+      "legacyAliases": [
+        "const-generics"
+      ],
+      "presetAliases": [
+        "const-generics"
+      ]
+    }
+  ]
+}

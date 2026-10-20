@@ -1,0 +1,191 @@
+{
+  "schemaVersion": 1,
+  "releaseId": "content",
+  "outputs": [
+    {
+      "id": "run",
+      "requiredLanguageCapabilities": [],
+      "displayName": "Run",
+      "renderer": "runtime-output",
+      "requiresRuntime": true,
+      "requiredCapabilities": [
+        "managed-pe",
+        "run"
+      ],
+      "acceptedArtifactFormats": [
+        "dotnet-managed-pe-v1",
+        "dotnet-framework-managed-pe-v1",
+        "dotnet-framework-mixed-pe-v1"
+      ]
+    },
+    {
+      "id": "decompiled-csharp",
+      "requiredLanguageCapabilities": [],
+      "displayName": "C#",
+      "renderer": "csharp",
+      "requiresRuntime": false,
+      "requiredCapabilities": [
+        "managed-pe",
+        "decompiled-csharp"
+      ],
+      "acceptedArtifactFormats": [
+        "dotnet-managed-pe-v1",
+        "dotnet-framework-managed-pe-v1",
+        "dotnet-framework-mixed-pe-v1"
+      ]
+    },
+    {
+      "id": "il",
+      "requiredLanguageCapabilities": [],
+      "displayName": "IL",
+      "renderer": "il",
+      "requiresRuntime": false,
+      "requiredCapabilities": [
+        "managed-pe",
+        "il"
+      ],
+      "acceptedArtifactFormats": [
+        "dotnet-managed-pe-v1",
+        "dotnet-framework-managed-pe-v1",
+        "dotnet-framework-mixed-pe-v1"
+      ]
+    },
+    {
+      "id": "jit-asm",
+      "requiredLanguageCapabilities": [],
+      "displayName": "JIT ASM",
+      "renderer": "asm",
+      "requiresRuntime": true,
+      "requiredCapabilities": [
+        "managed-pe",
+        "jit-asm"
+      ],
+      "acceptedArtifactFormats": [
+        "dotnet-managed-pe-v1",
+        "dotnet-framework-managed-pe-v1"
+      ]
+    },
+    {
+      "id": "compile-check",
+      "requiredLanguageCapabilities": [],
+      "displayName": "Compile Check",
+      "renderer": "diagnostics",
+      "requiresRuntime": false,
+      "requiredCapabilities": [
+        "compile-check"
+      ],
+      "acceptedArtifactFormats": []
+    },
+    {
+      "id": "ast",
+      "requiredLanguageCapabilities": [
+        "ast"
+      ],
+      "displayName": "AST",
+      "renderer": "ast-tree",
+      "requiresRuntime": false,
+      "requiredCapabilities": [
+        "ast"
+      ],
+      "acceptedArtifactFormats": []
+    },
+    {
+      "id": "generated-source",
+      "requiredLanguageCapabilities": [],
+      "displayName": "Generated Source",
+      "renderer": "source",
+      "requiresRuntime": false,
+      "requiredCapabilities": [
+        "generated-source"
+      ],
+      "acceptedArtifactFormats": [
+        "dotnet-managed-pe-v1"
+      ]
+    },
+    {
+      "id": "generated-il",
+      "requiredLanguageCapabilities": [],
+      "displayName": "Generated IL",
+      "renderer": "il",
+      "requiresRuntime": false,
+      "requiredCapabilities": [
+        "generated-il"
+      ],
+      "acceptedArtifactFormats": [
+        "cil-text-v1"
+      ]
+    },
+    {
+      "id": "javascript",
+      "requiredLanguageCapabilities": [],
+      "displayName": "JavaScript (JSIL)",
+      "renderer": "javascript",
+      "requiresRuntime": false,
+      "requiredCapabilities": [
+        "managed-pe",
+        "javascript"
+      ],
+      "acceptedArtifactFormats": [
+        "dotnet-managed-pe-v1"
+      ],
+      "outputArtifactFormat": "javascript-v1"
+    },
+    {
+      "id": "il-verify",
+      "requiredLanguageCapabilities": [],
+      "displayName": "IL Verify",
+      "renderer": "verification",
+      "requiresRuntime": false,
+      "requiredCapabilities": [
+        "managed-pe",
+        "il-verify"
+      ],
+      "acceptedArtifactFormats": [
+        "dotnet-managed-pe-v1"
+      ]
+    },
+    {
+      "id": "explain",
+      "displayName": "Explain",
+      "renderer": "explain",
+      "requiresRuntime": false,
+      "requiredCapabilities": [
+        "explain"
+      ],
+      "requiredLanguageCapabilities": [
+        "explain"
+      ],
+      "acceptedArtifactFormats": []
+    },
+    {
+      "id": "execution-flow",
+      "requiredLanguageCapabilities": [],
+      "displayName": "Execution Flow",
+      "renderer": "flow",
+      "requiresRuntime": true,
+      "requiredCapabilities": [
+        "managed-pe",
+        "portable-pdb",
+        "execution-flow",
+        "run"
+      ],
+      "acceptedArtifactFormats": [
+        "dotnet-managed-pe-v1"
+      ]
+    },
+    {
+      "id": "run-il",
+      "requiredLanguageCapabilities": [],
+      "displayName": "Rewritten Run IL",
+      "renderer": "il",
+      "requiresRuntime": false,
+      "requiredCapabilities": [
+        "managed-pe",
+        "run-il"
+      ],
+      "acceptedArtifactFormats": [
+        "dotnet-managed-pe-v1"
+      ]
+    }
+  ]
+}

@@ -6,9 +6,9 @@ SharpLabNext 是一个由 Catalog 驱动的 .NET 编译器与运行时工作台�
 产物处理和执行分别位于独立的 Worker 边界后方，并通过紧凑的桌面端与移动端 Web
 界面统一呈现。
 
-仓库中的 [Catalog](profiles/catalog/catalog.json) 是已安装语言、工具链、输出、
-reference set、运行时和已批准兼容路径的事实来源。精确的上游版本与源码身份记录在
-[profiles/lock.json](profiles/lock.json) 中。
+仓库中的 [Catalog](profiles/catalog/catalog.json) 列出已安装的语言、工具链、输出、
+reference set、运行时和已批准的兼容路径。它由 [profiles/versions.json](profiles/versions.json)
+中的精确上游版本与源码身份以及各 worker 描述文件生成，见 [profiles/README.md](profiles/README.md)。
 
 ## 主要功能
 
@@ -38,7 +38,7 @@ reference set、运行时和已批准兼容路径的事实来源。精确的上�
 
 这里列出当前 Catalog 实际提供的精确版本。新旧运行时都是 playground 有意保留的正式
 能力，用于比较行为、验证兼容性和测试回归，不会因为版本较旧而降低支持等级。更新
-[profiles/lock.json](profiles/lock.json) 后，精确补丁版本也会随之变化。
+[profiles/versions.json](profiles/versions.json) 后，精确补丁版本也会随之变化。
 
 当前范围从 .NET Core 2.0 和 .NET Framework 2.0 开始，到 .NET 11 Preview 和
 .NET Framework 4.8 为止。当前 Catalog 尚未定义 .NET Core/.NET Framework 1.x 或
@@ -51,7 +51,7 @@ DotCL 目前使用 .NET 10 reference set，可在 Linux .NET 10 或 Wine 下的 
 
 | 语言 | 工具链 | 当前版本与范围 |
 | --- | --- | --- |
-| C# | `roslyn-stable`、`roslyn-main`、`roslyn-stable-netfx48`、`roslyn-const-generics` | Roslyn Stable 5.6.0、Roslyn Main 5.10.0（`708c0a9669c6`）、下列全部 .NET/.NET Framework reference set，以及原子绑定的实验性常量泛型 profile。 |
+| C# | `roslyn-stable`、`roslyn-main`、`roslyn-stable-netfx48`、`roslyn-const-generics` | Roslyn Stable 5.6.0、Roslyn Main 5.10.0（`83ca1a6465bb`）、下列全部 .NET/.NET Framework reference set，以及原子绑定的实验性常量泛型 profile。 |
 | Visual Basic | `roslyn-stable`、`roslyn-main`、`roslyn-stable-netfx48` | Roslyn Stable/Main LSP、AST，以及面向下列 .NET 和 .NET Framework reference set 的 managed PE。 |
 | F# | `fsharp-stable` | FSharp.Compiler.Service 43.12.204、LSP/Build、AST、源码顺序与 managed PE。 |
 | G# | `gsharp-stable`、`gsharp-legacy-0.3.8` | 默认 G# 0.3.33，并保留固定的 0.3.8 兼容 profile；两者均生成 managed PE/PDB。 |

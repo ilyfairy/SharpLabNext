@@ -126,7 +126,7 @@ public sealed class WineCoreClrMatrixContractTests
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "profiles", "runtime-matrix.json")))
+            if (File.Exists(Path.Combine(directory.FullName, "SharpLabNext.slnx")))
                 return directory.FullName;
         }
 

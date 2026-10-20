@@ -1,0 +1,39 @@
+{
+  "$catalog": { "displayName": ".NET Framework ${version} / Wine x64" },
+  "schemaVersion": 1,
+  "id": "${id}",
+  "image": "sharplabnext/runtime-netfx-linux-x64:content",
+  "family": "netfx-clr-wine",
+  "acceptedRuntimeFamilies": ["netfx-clr-wine"],
+  "runtimeVersion": "${version}",
+  "runtimeCommit": "not-applicable",
+  "jitVersion": "not-applicable",
+  "jitCommit": "not-applicable",
+  "rid": "linux-x64",
+  "architecture": "x64",
+  "cpuFeatureProfile": "x64-v2",
+  "acceptedArtifactFormats": ["dotnet-framework-managed-pe-v1"],
+  "allowedSecurityPolicyIds": ["runtime-job-wine-netfx"],
+  "container": { "isolationKind": "wine", "environmentKind": "wine", "executionUser": "0:0", "winePrefixPath": "/opt/wine-netfx/${prefix}" },
+  "operations": {
+    "run": {
+      "implementationId": "sharplabnext-target-runtime-runner-v1",
+      "pathStyle": "wine-z",
+      "command": { "executable": "/usr/lib/wine/wine64", "argv": ["Z:\\opt\\sharplabnext\\SharpLabNext.TargetRuntimeRunner.exe", "run", "{entryAssembly}", "--", "{arguments}"] }
+    },
+    "jit": {
+      "implementationId": "sharplabnext-desktop-clr-jit-inspector-v1",
+      "pathStyle": "unix",
+      "command": { "executable": "/usr/share/dotnet/dotnet", "argv": ["/opt/sharplabnext/SharpLabNext.WineRunner.dll", "desktop-jit", "{entryAssembly}", "{methodFilter}"] },
+      "sourceMappingKind": "none"
+    }
+  },
+  "layout": {
+    "runnerKind": "wine-netfx",
+    "dotNetHostPath": "/usr/lib/wine/wine64",
+    "wineHostPath": "/usr/lib/wine/wine64",
+    "winePrefixPath": "/opt/wine-netfx/${prefix}",
+    "runnerAssemblyPath": "/opt/sharplabnext/SharpLabNext.TargetRuntimeRunner.exe",
+    "jitInspectorAssemblyPath": "/opt/sharplabnext/SharpLabNext.WineRunner.dll"
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "workerId": "roslyn-stable",
+  "languages": [
+    {
+      "id": "visual-basic",
+      "displayName": "Visual Basic",
+      "order": 1,
+      "monacoLanguageId": "vb",
+      "extensions": [
+        ".vb"
+      ],
+      "defaultFileName": "Program.vb",
+      "defaultSourceFile": "samples/Program.vb",
+      "defaultToolchainId": "roslyn-stable",
+      "capabilities": [
+        "diagnostics",
+        "completion",
+        "hover",
+        "signature-help",
+        "code-actions",
+        "semantic-tokens",
+        "ast",
+        "multi-file"
+      ],
+      "legacyAliases": [
+        "vb"
+      ]
+    }
+  ],
+  "toolchains": [
+    {
+      "id": "roslyn-stable",
+      "displayName": "Roslyn Stable ${version}",
+      "version": "${msbuild:RoslynStableVersion}",
+      "releaseTrack": "stable",
+      "order": 0,
+      "languages": [
+        "csharp",
+        "visual-basic"
+      ],
+      "referenceSets": [
+        "group:coreclr"
+      ],
+      "defaultReferenceSet": "net10-ref",
+      "artifactFormats": [
+        "dotnet-managed-pe-v1"
+      ],
+      "capabilities": [
+        "lsp",
+        "compile-check",
+        "managed-pe",
+        "portable-pdb",
+        "ast",
+        "explain",
+        "multi-file"
+      ],
+      "legacyAliases": [
+        "main"
+      ],
+      "presetAliases": [
+        "main"
+      ]
+    }
+  ]
+}

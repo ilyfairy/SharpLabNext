@@ -8,13 +8,13 @@ import { fallbackLanguage, languageById, normalizeSelectionIntent, outputOptions
 describe('catalog selector filtering', () => {
   it('keeps the repository C# defaults aligned on the latest compiler, reference set, and runtime', () => {
     const catalog = JSON.parse(readFileSync(resolve(process.cwd(), '..', 'profiles/catalog/catalog.json'), 'utf8')) as CatalogDocument
-    const runtimeMatrix = JSON.parse(readFileSync(resolve(process.cwd(), '..', 'profiles/runtime-matrix.json'), 'utf8')) as { coreClr: Array<{ id: string; version: string }> }
+    const versions = JSON.parse(readFileSync(resolve(process.cwd(), '..', 'profiles/versions.json'), 'utf8')) as { dotnet: Array<{ id: string; version: string }> }
     const csharp = languageById(catalog, 'csharp')
     const roslynMain = catalog.toolchains.find((toolchain) => toolchain.id === 'roslyn-main')
-    const mainPreset = catalog.presets.find((preset) => preset.id === 'csharp-main-net11-preview')
+    const mainPreset = catalog.presets.find((preset) => preset.id === 'csharp-roslyn-main-net11-preview')
     const requiredRuntimeTarget = (id: string) => {
-      const target = runtimeMatrix.coreClr.find((candidate) => candidate.id === id)
-      if (!target) throw new Error(`Runtime matrix target '${id}' is missing.`)
+      const target = versions.dotnet.find((candidate) => candidate.id === id)
+      if (!target) throw new Error(`profiles/versions.json has no dotnet '${id}'.`)
       return target
     }
     const net10 = requiredRuntimeTarget('dotnet-10')

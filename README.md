@@ -7,10 +7,11 @@ language services, compilation, artifact processing, and execution behind
 separate worker boundaries, while presenting them through a compact desktop and
 mobile web interface.
 
-The checked-in [Catalog](profiles/catalog/catalog.json) is the source of truth
-for installed languages, toolchains, outputs, reference sets, runtimes, and
-approved compatibility routes. Exact upstream versions and source identities
-are recorded in [profiles/lock.json](profiles/lock.json).
+The checked-in [Catalog](profiles/catalog/catalog.json) lists the installed
+languages, toolchains, outputs, reference sets, runtimes, and approved
+compatibility routes. It is generated from exact upstream versions and source
+identities in [profiles/versions.json](profiles/versions.json) and the worker
+descriptors; see [profiles/README.md](profiles/README.md).
 
 ## Highlights
 
@@ -44,7 +45,7 @@ This section lists the exact versions available in the current checked-in
 Catalog. Old and current runtimes are equally intentional: the playground keeps
 them available for behavior comparison, compatibility experiments and
 regression testing. Patch versions can change when
-[profiles/lock.json](profiles/lock.json) is updated.
+[profiles/versions.json](profiles/versions.json) is updated.
 
 Current coverage starts at .NET Core 2.0 and .NET Framework 2.0 and ends at
 .NET 11 Preview and .NET Framework 4.8. The current Catalog does not define
@@ -58,7 +59,7 @@ listed below.
 
 | Language | Toolchains | Current version and scope |
 | --- | --- | --- |
-| C# | `roslyn-stable`, `roslyn-main`, `roslyn-stable-netfx48`, `roslyn-const-generics` | Roslyn Stable 5.6.0, Roslyn Main 5.10.0 (`708c0a9669c6`), all listed .NET/.NET Framework reference sets, and the atomic experimental const-generics profile. |
+| C# | `roslyn-stable`, `roslyn-main`, `roslyn-stable-netfx48`, `roslyn-const-generics` | Roslyn Stable 5.6.0, Roslyn Main 5.10.0 (`83ca1a6465bb`), all listed .NET/.NET Framework reference sets, and the atomic experimental const-generics profile. |
 | Visual Basic | `roslyn-stable`, `roslyn-main`, `roslyn-stable-netfx48` | Roslyn Stable/Main LSP, AST and managed PE across the listed .NET and .NET Framework reference sets. |
 | F# | `fsharp-stable` | FSharp.Compiler.Service 43.12.204, LSP/build, AST, source ordering and managed PE. |
 | G# | `gsharp-stable`, `gsharp-legacy-0.3.8` | G# 0.3.33 by default and pinned 0.3.8 compatibility; both profiles produce managed PE/PDB artifacts. |

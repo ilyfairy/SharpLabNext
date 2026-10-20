@@ -128,9 +128,9 @@ internal static class GSharpTestSettings
 
     private static GSharpToolchainProfile CreateToolchain(string toolchainId)
     {
-        var version = LockedToolchainProperty(toolchainId, "resolvedVersion");
+        var version = PinnedToolchainProperty(toolchainId, "version");
         var sourceRoot = Path.Combine(RepositoryRoot, "artifacts", "source-cache", $"gsharp-v{version}", "out", "bin", "Release");
-        return new GSharpToolchainProfile(toolchainId, version, LockedToolchainProperty(toolchainId, "commit"), Path.Combine(sourceRoot, "Compiler", "gsc.dll"), Path.Combine(sourceRoot, "LanguageServer", "GSharp.LanguageServer.dll"));
+        return new GSharpToolchainProfile(toolchainId, version, PinnedToolchainProperty(toolchainId, "commit"), Path.Combine(sourceRoot, "Compiler", "gsc.dll"), Path.Combine(sourceRoot, "LanguageServer", "GSharp.LanguageServer.dll"));
     }
 
     private static string FindRepositoryRoot()
@@ -145,10 +145,10 @@ internal static class GSharpTestSettings
         throw new InvalidOperationException("The SharpLabNext repository root could not be located.");
     }
 
-    private static string LockedToolchainProperty(string toolchainId, string propertyName)
+    private static string PinnedToolchainProperty(string toolchainId, string propertyName)
     {
-        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot, "profiles", "lock.json")));
-        var component = document.RootElement.GetProperty("components").GetProperty(toolchainId);
-        return component.GetProperty(propertyName).GetString() ?? throw new InvalidDataException($"profiles/lock.json {toolchainId}.{propertyName} is missing.");
+        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot, "profiles", "versions.json")));
+        var toolchain = document.RootElement.GetProperty("toolchains").GetProperty("gsharp").EnumerateArray().Single(item => item.GetProperty("id").GetString() == toolchainId);
+        return toolchain.GetProperty(propertyName).GetString() ?? throw new InvalidDataException($"profiles/versions.json toolchains.gsharp {toolchainId}.{propertyName} is missing.");
     }
 }

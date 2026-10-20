@@ -8,7 +8,6 @@
   </ItemGroup>
 
   <PropertyGroup>
-    <RoslynMainPackageVersion Condition="'$(RoslynMainPackageVersion)' == ''">5.10.0-1.26352.10</RoslynMainPackageVersion>
     <NuGetLockFilePath Condition="'$(RoslynMainSourceBuild)' == 'true'">packages.source.lock.json</NuGetLockFilePath>
   </PropertyGroup>
 

@@ -23,13 +23,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 builder.Services.AddSharpLabNextProblemDetails();
 
 var catalogPath = ResolveConfigurationFile(builder.Environment.ContentRootPath, builder.Configuration["Catalog:Path"], Path.Combine("catalog", "catalog.json"));
-var lockPath = ResolveConfigurationFile(builder.Environment.ContentRootPath, builder.Configuration["Catalog:LockPath"], "lock.json");
 var catalog = await CatalogLoader.LoadCatalogAsync(catalogPath);
-var releaseLock = await CatalogLoader.LoadReleaseLockAsync(lockPath);
-if (!string.Equals(catalog.ReleaseId, releaseLock.ReleaseId, StringComparison.Ordinal))
-{
-    throw new InvalidOperationException("Catalog and release lock identities do not match.");
-}
 
 var buildPipelineOptions = new BuildPipelineOptions();
 builder.Configuration.GetSection(BuildPipelineOptions.SectionName).Bind(buildPipelineOptions);
@@ -69,7 +63,6 @@ var descriptor = new ServiceIdentity("gateway", ServiceKind.Gateway, catalog.Rel
 builder.AddSharpLabNextObservability(descriptor.Id, descriptor.ReleaseId);
 builder.Services.AddSingleton(descriptor);
 builder.Services.AddSingleton(catalog);
-builder.Services.AddSingleton(releaseLock);
 builder.Services.AddSingleton<PipelineResolutionRegistry>();
 builder.Services.AddSingleton(operationStoreOptions);
 builder.Services.AddSingleton(operationExecutionOptions);

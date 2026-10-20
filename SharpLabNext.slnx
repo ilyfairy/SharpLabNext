@@ -35,6 +35,7 @@
   </Folder>
   <Folder Name="/src/Tools/">
     <Project Path="src/Tools/SharpLabNext.CompatibilityCli/SharpLabNext.CompatibilityCli.csproj" />
+    <Project Path="src/Tools/SharpLabNext.Generator/SharpLabNext.Generator.csproj" />
   </Folder>
   <Folder Name="/src/Infrastructure/">
     <Project Path="src/Infrastructure/SharpLabNext.Observability/SharpLabNext.Observability.csproj" />

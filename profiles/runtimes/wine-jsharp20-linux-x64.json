@@ -14,7 +14,7 @@
   "runtimeCommit": "not-applicable",
   "jitVersion": "not-applicable",
   "jitCommit": "not-applicable",
-    "runtimeImageId": "sharplabnext/runtime-wine-jsharp20-linux-x64:content",
+  "runtimeImageId": "sharplabnext/runtime-wine-jsharp20-linux-x64:content",
   "rid": "linux-x64",
   "architecture": "x64",
   "cpuFeatureProfile": "x64-v2",

@@ -1,0 +1,64 @@
+{
+  "workerId": "mobius-ilasm-stable",
+  "languages": [
+    {
+      "id": "il",
+      "displayName": "IL",
+      "order": 8,
+      "monacoLanguageId": "il",
+      "extensions": [
+        ".il"
+      ],
+      "defaultFileName": "Program.il",
+      "defaultSourceFile": "samples/Program.il",
+      "defaultToolchainId": "mobius-ilasm-stable",
+      "capabilities": [
+        "diagnostics",
+        "completion",
+        "hover",
+        "signature-help",
+        "code-actions",
+        "semantic-tokens",
+        "document-symbols",
+        "folding-ranges",
+        "multi-file"
+      ],
+      "legacyAliases": [
+        "il"
+      ]
+    }
+  ],
+  "toolchains": [
+    {
+      "id": "mobius-ilasm-stable",
+      "displayName": "Mobius ILAsm Stable",
+      "version": "${msbuild:MobiusILAsmVersion}",
+      "releaseTrack": "stable",
+      "order": 9,
+      "languages": [
+        "il"
+      ],
+      "referenceSets": [
+        "group:coreclr-current"
+      ],
+      "defaultReferenceSet": "net10-ref",
+      "artifactFormats": [
+        "dotnet-managed-pe-v1"
+      ],
+      "capabilities": [
+        "lsp",
+        "diagnostics",
+        "completion",
+        "hover",
+        "signature-help",
+        "code-actions",
+        "semantic-tokens",
+        "document-symbols",
+        "folding-ranges",
+        "compile-check",
+        "managed-pe",
+        "multi-file"
+      ]
+    }
+  ]
+}

@@ -353,8 +353,9 @@ await CheckAsync("net5 can run on explicitly selected net10", async () =>
 if (full)
 {
     string? constGenericsArtifactRef = null;
-    var lockedConstGenericsCompiler = ReadLockedComponent("roslyn-const-generics");
-    var lockedConstGenericsRuntime = ReadLockedComponent("const-generics-linux-x64");
+    var constGenericsPins = ReadVersions().GetProperty("toolchains").GetProperty("constGenerics");
+    var constGenericsCompilerCommit = constGenericsPins.GetProperty("roslyn").GetProperty("commit").GetString();
+    var constGenericsRuntimeVersion = constGenericsPins.GetProperty("referenceVersion").GetString();
     var roslynMainCSharp = languages[0] with { ToolchainId = "roslyn-main", ReferenceSetId = "net11-preview-ref", LanguageVersion = "preview" };
     var roslynMainVisualBasic = languages[1] with { ToolchainId = "roslyn-main", ReferenceSetId = "net11-preview-ref" };
     var gsharp = gsharpStable;
@@ -745,7 +746,7 @@ if (full)
         Require(result.GetProperty("CompilationSucceeded").GetBoolean(), "ConstGenerics source did not compile.");
         var identity = result.GetProperty("Identity");
         Require(identity.GetProperty("ToolchainId").GetString() == "roslyn-const-generics", "Compile Check used the wrong compiler.");
-        Require(identity.GetProperty("CompilerCommit").GetString() == lockedConstGenericsCompiler.Commit, "Compile Check used the wrong ConstGenerics Roslyn commit.");
+        Require(identity.GetProperty("CompilerCommit").GetString() == constGenericsCompilerCommit, "Compile Check used the wrong ConstGenerics Roslyn commit.");
         Require(identity.GetProperty("ReferenceSetId").GetString() == "const-generics-ref", "Compile Check used the wrong reference set.");
     });
 
@@ -789,7 +790,7 @@ if (full)
         Require(execution.Result.GetProperty("Status").GetString() == "completed", "ConstGenerics Run did not complete.");
         Require(execution.Result.GetProperty("ExitCode").GetInt32() == 0, "ConstGenerics Run returned a non-zero exit code.");
         Require(DecodeOutput(execution.Events, "stdout").Trim() == "42", "ConstGenerics Run stdout is incorrect.");
-        Require(execution.Result.GetProperty("Identity").GetProperty("RuntimeVersion").GetString() == lockedConstGenericsRuntime.ResolvedVersion, "ConstGenerics Run used the wrong runtime.");
+        Require(execution.Result.GetProperty("Identity").GetProperty("RuntimeVersion").GetString() == constGenericsRuntimeVersion, "ConstGenerics Run used the wrong runtime.");
     });
 
     await CheckAsync("const-generics JIT", async () =>
@@ -1271,9 +1272,9 @@ async Task CheckGatewayLspAsync(LanguageCase language)
     try
     {
         var webSocketUrl = descriptor.GetProperty("WebSocketUrl").GetString() ?? throw new InvalidOperationException("Gateway language session returned no WebSocket URL.");
-        var lockedToolchain = ReadLockedComponent(language.ToolchainId);
+        var pinnedToolchain = ReadVersions().GetProperty("toolchains").GetProperty("gsharp").EnumerateArray().Single(toolchain => toolchain.GetProperty("id").GetString() == language.ToolchainId);
         Require(descriptor.GetProperty("ToolchainId").GetString() == language.ToolchainId, "Gateway language session used the wrong G# profile.");
-        Require(descriptor.GetProperty("CompilerBuildIdentity").GetString() == $"{lockedToolchain.ResolvedVersion}@{lockedToolchain.Commit}", "Gateway language session used the wrong G# compiler identity.");
+        Require(descriptor.GetProperty("CompilerBuildIdentity").GetString() == $"{pinnedToolchain.GetProperty("version").GetString()}@{pinnedToolchain.GetProperty("commit").GetString()}", "Gateway language session used the wrong G# compiler identity.");
         Require(descriptor.GetProperty("LspVersion").GetString() == "3.17", "Gateway negotiated the wrong LSP version.");
 
         using var socket = new ClientWebSocket();
@@ -1820,37 +1821,18 @@ static JsonSerializerOptions CreateLspJsonOptions() => new(JsonSerializerDefault
     TypeInfoResolver = new DefaultJsonTypeInfoResolver()
 };
 
-static LockedComponentIdentity ReadLockedComponent(string componentId)
+// Source pins come from profiles/versions.json, the single hand-maintained version input.
+static JsonElement ReadVersions()
 {
-    var lockPath = FindReleaseLockPath();
-    using var document = JsonDocument.Parse(File.ReadAllBytes(lockPath));
-    if (!document.RootElement.GetProperty("components").TryGetProperty(componentId, out var component))
-        throw new InvalidOperationException($"Release lock '{lockPath}' has no component '{componentId}'.");
-
-    return new LockedComponentIdentity(RequiredLockString(component, "resolvedVersion", componentId, lockPath), RequiredLockString(component, "commit", componentId, lockPath));
-}
-
-static string FindReleaseLockPath()
-{
-    if (Environment.GetEnvironmentVariable("SHARPLABNEXT_RELEASE_LOCK_PATH") is { Length: > 0 } explicitPath)
-        return Path.GetFullPath(explicitPath);
-
     for (var directory = new DirectoryInfo(Environment.CurrentDirectory); directory is not null; directory = directory.Parent)
     {
-        foreach (var relativePath in new[] { Path.Combine("profiles", "lock.json"), "lock.json" })
-        {
-            var candidate = Path.Combine(directory.FullName, relativePath);
-            if (File.Exists(candidate))
-                return candidate;
-        }
+        var candidate = Path.Combine(directory.FullName, "profiles", "versions.json");
+        if (File.Exists(candidate))
+            return JsonDocument.Parse(File.ReadAllBytes(candidate)).RootElement.Clone();
     }
 
-    throw new FileNotFoundException("Could not find profiles/lock.json or bundle lock.json. Set SHARPLABNEXT_RELEASE_LOCK_PATH explicitly.");
+    throw new FileNotFoundException("Could not find profiles/versions.json; run the smoke from the repository.");
 }
-
-static string RequiredLockString(JsonElement component, string propertyName, string componentId, string lockPath) =>
-    component.TryGetProperty(propertyName, out var property) && property.GetString() is { Length: > 0 } value
-        ? value : throw new InvalidOperationException($"Release lock component '{componentId}' in '{lockPath}' has no '{propertyName}'.");
 
 sealed record LanguageCase(string Id, string ToolchainId, string FileName, string Source, string ExpectedOutput, bool SupportsAst, string ReferenceSetId = "net10-ref", string? LanguageVersion = null);
 
@@ -1864,8 +1846,6 @@ sealed class PascalCaseJsonNamingPolicy : JsonNamingPolicy
         name.Length == 0 || !char.IsAsciiLetterLower(name[0])
             ? name : char.ToUpperInvariant(name[0]) + name[1..];
 }
-
-sealed record LockedComponentIdentity(string ResolvedVersion, string Commit);
 
 sealed record RuntimeContainerInspection(string ContainerId, string WorkspaceVolumeName);
 

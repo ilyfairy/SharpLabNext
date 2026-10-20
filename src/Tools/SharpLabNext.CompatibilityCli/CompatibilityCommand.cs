@@ -17,7 +17,6 @@ public enum CompatibilityOutputFormat
 public sealed record CompatibilityCommand(
     CompatibilityCommandKind Kind,
     string CatalogPath,
-    string LockPath,
     CompatibilityOutputFormat Format,
     string? OutputPath,
     string? LanguageId,
@@ -29,8 +28,8 @@ public sealed record CompatibilityCommand(
 {
     public const string Usage = """
         Usage:
-          SharpLabNext.CompatibilityCli validate [--catalog PATH] [--lock PATH] [--format json|markdown] [--output PATH]
-          SharpLabNext.CompatibilityCli resolve --language ID --output ID [--toolchain ID] [--reference-set ID] [--runtime ID] [--mode debug|release] [--catalog PATH] [--lock PATH]
+          SharpLabNext.CompatibilityCli validate [--catalog PATH] [--format json|markdown] [--output PATH]
+          SharpLabNext.CompatibilityCli resolve --language ID --output ID [--toolchain ID] [--reference-set ID] [--runtime ID] [--mode debug|release] [--catalog PATH]
         """;
 
     public static CompatibilityCommand Parse(string[] args)
@@ -45,7 +44,6 @@ public sealed record CompatibilityCommand(
         }
 
         var catalogPath = Path.Combine(repositoryRoot, "profiles", "catalog", "catalog.json");
-        var lockPath = Path.Combine(repositoryRoot, "profiles", "lock.json");
         var format = CompatibilityOutputFormat.Json;
         string? outputPath = null;
         string? languageId = null;
@@ -60,9 +58,6 @@ public sealed record CompatibilityCommand(
             {
                 case "--catalog":
                     catalogPath = Path.GetFullPath(RequiredValue(args, ref index));
-                    break;
-                case "--lock":
-                    lockPath = Path.GetFullPath(RequiredValue(args, ref index));
                     break;
                 case "--format":
                     format = RequiredValue(args, ref index) switch
@@ -107,7 +102,7 @@ public sealed record CompatibilityCommand(
             throw new CompatibilityUsageException("resolve requires --language and --output.");
         }
 
-        return new CompatibilityCommand(kind, Path.GetFullPath(catalogPath), Path.GetFullPath(lockPath), format, outputPath, languageId, toolchainId, referenceSetId, outputId, runtimeId, mode);
+        return new CompatibilityCommand(kind, Path.GetFullPath(catalogPath), format, outputPath, languageId, toolchainId, referenceSetId, outputId, runtimeId, mode);
     }
 
     private static string RequiredValue(string[] args, ref int index)

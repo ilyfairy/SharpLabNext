@@ -1,0 +1,16 @@
+{
+  "workerId": "artifacts-jsil",
+  "artifactProcessor": {
+    "displayName": "JSIL",
+    "version": "${versions:toolchains.jsil.version}+mono.${versions:mono.version}",
+    "acceptsArtifactFormats": [
+      "dotnet-managed-pe-v1"
+    ],
+    "producesArtifactFormats": [
+      "javascript-v1"
+    ],
+    "capabilities": [
+      "javascript"
+    ]
+  }
+}

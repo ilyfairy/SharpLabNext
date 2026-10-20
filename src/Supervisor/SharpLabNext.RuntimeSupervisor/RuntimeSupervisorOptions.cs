@@ -134,26 +134,6 @@ public sealed class RuntimeProfileOptions : RuntimeProfileDefinition;
 
 public sealed class RuntimeSecurityPolicyOptions : RuntimeSecurityPolicyDefinition;
 
-public sealed class RuntimeSupervisorProfileOverlayOptions
-{
-    public const string SectionName = "RuntimeSupervisorProfileOverlay";
-
-    public bool Enabled { get; set; }
-
-    public List<RuntimeProfileOptions> Profiles { get; set; } = [];
-
-    public List<RuntimeSecurityPolicyOptions> SecurityPolicies { get; set; } = [];
-
-    public void ApplyTo(RuntimeSupervisorOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        if (!Enabled)
-            return;
-        options.Profiles = Profiles;
-        options.SecurityPolicies = SecurityPolicies;
-    }
-}
-
 public sealed class RuntimeSupervisorOptionsValidator : IValidateOptions<RuntimeSupervisorOptions>
 {
     public ValidateOptionsResult Validate(string? name, RuntimeSupervisorOptions options)

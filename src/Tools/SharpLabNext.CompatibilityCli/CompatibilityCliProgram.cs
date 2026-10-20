@@ -17,17 +17,13 @@ public static class CompatibilityCliProgram
         try
         {
             var command = CompatibilityCommand.Parse(args);
-            var catalogTask = CatalogLoader.LoadCatalogAsync(command.CatalogPath);
-            var lockTask = CatalogLoader.LoadReleaseLockAsync(command.LockPath);
-            await Task.WhenAll(catalogTask, lockTask);
-            var catalog = await catalogTask;
-            var releaseLock = await lockTask;
+            var catalog = await CatalogLoader.LoadCatalogAsync(command.CatalogPath);
             if (command.Kind == CompatibilityCommandKind.Resolve)
             {
                 return await ResolveAsync(command, catalog);
             }
 
-            var report = CompatibilityAuditor.Audit(catalog, releaseLock, DateTimeOffset.UtcNow);
+            var report = CompatibilityAuditor.Audit(catalog, DateTimeOffset.UtcNow);
             var content = command.Format == CompatibilityOutputFormat.Markdown
                 ? ToMarkdown(report) : JsonSerializer.Serialize(report, JsonOptions) + Environment.NewLine;
             await WriteOutputAsync(command.OutputPath, content);

@@ -1,0 +1,38 @@
+{
+  "$catalog": { "displayName": ".NET ${version} / Linux x64" },
+  "schemaVersion": 1,
+  "id": "${id}",
+  "image": "sharplabnext/runtime-${id}:content",
+  "family": "coreclr",
+  "acceptedRuntimeFamilies": ["coreclr"],
+  "runtimeVersion": "${version}",
+  "runtimeCommit": "${commit}",
+  "jitVersion": "${version}",
+  "jitCommit": "${commit}",
+  "rid": "linux-x64",
+  "architecture": "x64",
+  "cpuFeatureProfile": "x64-v2",
+  "acceptedArtifactFormats": ["dotnet-managed-pe-v1"],
+  "allowedSecurityPolicyIds": ["runtime-job-default"],
+  "container": { "isolationKind": "standard", "environmentKind": "coreclr", "executionUser": "1654:1654" },
+  "operations": {
+    "run": {
+      "implementationId": "sharplabnext-runner-v1",
+      "pathStyle": "unix",
+      "command": { "executable": "/opt/sharplabnext/target-dotnet/dotnet", "argv": ["/opt/sharplabnext/SharpLabNext.Runner.dll", "{entryAssembly}", "--", "{arguments}"] }
+    },
+    "jit": {
+      "implementationId": "sharplabnext-jit-inspector-v1",
+      "pathStyle": "unix",
+      "command": { "executable": "/opt/sharplabnext/target-dotnet/dotnet", "argv": ["/opt/sharplabnext/SharpLabNext.JitInspector.dll", "{entryAssembly}", "{methodFilter}"] },
+      "sourceMappingKind": "linux-profiler",
+      "profilerPath": "/opt/sharplabnext/SharpLabNext.JitProfiler.so"
+    }
+  },
+  "layout": {
+    "runnerKind": "dotnet",
+    "dotNetHostPath": "/opt/sharplabnext/target-dotnet/dotnet",
+    "runnerAssemblyPath": "/opt/sharplabnext/SharpLabNext.Runner.dll",
+    "jitInspectorAssemblyPath": "/opt/sharplabnext/SharpLabNext.JitInspector.dll"
+  }
+}

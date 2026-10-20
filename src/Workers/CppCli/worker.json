@@ -1,0 +1,56 @@
+{
+  "workerId": "msvc-cppcli-netfx48",
+  "languages": [
+    {
+      "id": "cppcli",
+      "displayName": "C++/CLI",
+      "order": 5,
+      "monacoLanguageId": "cpp",
+      "extensions": [
+        ".cpp",
+        ".cc",
+        ".cxx"
+      ],
+      "defaultFileName": "Program.cpp",
+      "defaultSourceFile": "samples/Program.cpp",
+      "defaultToolchainId": "msvc-cppcli-netfx48",
+      "capabilities": [
+        "diagnostics"
+      ],
+      "legacyAliases": [
+        "cpp-cli"
+      ]
+    }
+  ],
+  "toolchains": [
+    {
+      "id": "msvc-cppcli-netfx48",
+      "displayName": "MSVC C++/CLI ${version|major.minor} / .NET Framework 4.8",
+      "version": "${versions:toolchains.cppcli.compilerVersion}",
+      "releaseTrack": "experimental",
+      "order": 11,
+      "languages": [
+        "cppcli"
+      ],
+      "referenceSets": [
+        "netfx48-ref"
+      ],
+      "defaultReferenceSet": "netfx48-ref",
+      "artifactFormats": [
+        "dotnet-framework-mixed-pe-v1"
+      ],
+      "capabilities": [
+        "diagnostics",
+        "compile-check",
+        "managed-pe",
+        "mixed-pe"
+      ],
+      "legacyAliases": [
+        "msvc-cppcli"
+      ],
+      "presetAliases": [
+        "cpp-cli"
+      ]
+    }
+  ]
+}

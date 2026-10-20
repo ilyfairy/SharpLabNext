@@ -1,0 +1,50 @@
+{
+  "workerId": "vjc-jsharp20",
+  "languages": [
+    {
+      "id": "jsharp",
+      "displayName": "J#",
+      "order": 7,
+      "monacoLanguageId": "java",
+      "extensions": [
+        ".jsl"
+      ],
+      "defaultFileName": "Program.jsl",
+      "defaultSourceFile": "samples/Program.jsl",
+      "defaultToolchainId": "vjc-jsharp20",
+      "capabilities": [
+        "diagnostics"
+      ]
+    }
+  ],
+  "toolchains": [
+    {
+      "id": "vjc-jsharp20",
+      "displayName": "Visual J# 2.0 Second Edition",
+      "version": "${versions:toolchains.jsharp.version}",
+      "releaseTrack": "experimental",
+      "order": 12,
+      "languages": [
+        "jsharp"
+      ],
+      "referenceSets": [
+        "jsharp20-ref"
+      ],
+      "defaultReferenceSet": "jsharp20-ref",
+      "artifactFormats": [
+        "dotnet-framework-managed-pe-v1"
+      ],
+      "capabilities": [
+        "diagnostics",
+        "compile-check",
+        "managed-pe"
+      ],
+      "legacyAliases": [
+        "jsharp20"
+      ],
+      "presetAliases": [
+        "jsharp"
+      ]
+    }
+  ]
+}

@@ -25,14 +25,7 @@ operationExecutionOptions.Validate();
 var descriptor = new ServiceIdentity("runtime-supervisor", ServiceKind.RuntimeSupervisor, builder.Configuration["ReleaseId"] ?? "content", ProtocolVersion.WorkerV1, RuntimeSupervisorServiceCapabilities.All, "ready");
 builder.AddSharpLabNextObservability(descriptor.Id, descriptor.ReleaseId);
 builder.Services.AddSingleton(descriptor);
-var runtimeProfileOverlay = new RuntimeSupervisorProfileOverlayOptions();
-builder.Configuration.GetSection(RuntimeSupervisorProfileOverlayOptions.SectionName).Bind(runtimeProfileOverlay);
-builder.Services.AddOptions<RuntimeSupervisorOptions>().Bind(builder.Configuration.GetSection(RuntimeSupervisorOptions.SectionName)).PostConfigure(options =>
-    {
-        options.LoadProfilesFromDirectory();
-        runtimeProfileOverlay.ApplyTo(options);
-    })
-.ValidateOnStart();
+builder.Services.AddOptions<RuntimeSupervisorOptions>().Bind(builder.Configuration.GetSection(RuntimeSupervisorOptions.SectionName)).PostConfigure(static options => options.LoadProfilesFromDirectory()).ValidateOnStart();
 builder.Services.AddSingleton<IValidateOptions<RuntimeSupervisorOptions>, RuntimeSupervisorOptionsValidator>();
 builder.Services.AddSingleton(operationStoreOptions);
 builder.Services.AddSingleton(operationExecutionOptions);

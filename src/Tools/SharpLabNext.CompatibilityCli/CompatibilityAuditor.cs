@@ -33,15 +33,10 @@ public sealed record CompatibilityAuditReport(int SchemaVersion, string CatalogR
 
 public static class CompatibilityAuditor
 {
-    public static CompatibilityAuditReport Audit(CatalogDocument catalog, ReleaseLockDocument releaseLock, DateTimeOffset now)
+    public static CompatibilityAuditReport Audit(CatalogDocument catalog, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(catalog);
-        ArgumentNullException.ThrowIfNull(releaseLock);
         var issues = new List<string>();
-        if (!string.Equals(catalog.ReleaseId, releaseLock.ReleaseId, StringComparison.Ordinal))
-        {
-            issues.Add($"Catalog release '{catalog.ReleaseId}' does not match lock release '{releaseLock.ReleaseId}'.");
-        }
 
         var matrix = Enumerate(catalog, now);
         ValidatePresets(catalog, now, issues);

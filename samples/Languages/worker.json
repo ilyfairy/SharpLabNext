@@ -1,0 +1,49 @@
+{
+  "workerId": "minilang-stable",
+  "languages": [
+    {
+      "id": "minilang",
+      "displayName": "MiniLang",
+      "order": 9,
+      "monacoLanguageId": "minilang",
+      "extensions": [
+        ".mini"
+      ],
+      "defaultFileName": "Program.mini",
+      "defaultSourceFile": "samples/Program.mini",
+      "defaultToolchainId": "minilang-stable",
+      "capabilities": [
+        "diagnostics",
+        "completion",
+        "multi-file"
+      ]
+    }
+  ],
+  "toolchains": [
+    {
+      "id": "minilang-stable",
+      "displayName": "MiniLang SDK Sample ${version}",
+      "version": "1.0.0",
+      "releaseTrack": "stable",
+      "order": 10,
+      "languages": [
+        "minilang"
+      ],
+      "referenceSets": [
+        "group:coreclr-current"
+      ],
+      "defaultReferenceSet": "net10-ref",
+      "artifactFormats": [
+        "cil-text-v1"
+      ],
+      "capabilities": [
+        "lsp",
+        "diagnostics",
+        "completion",
+        "compile-check",
+        "generated-il",
+        "multi-file"
+      ]
+    }
+  ]
+}

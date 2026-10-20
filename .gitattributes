@@ -3,8 +3,7 @@
 eng/patches/**/*.patch -whitespace
 src/RuntimeJobs/SharpLabNext.JitProfiler.Native/include/** -whitespace
 profiles/catalog/catalog.json text eol=lf
-profiles/lock.json text eol=lf
-profiles/runtime-matrix.json text eol=lf
+profiles/generated/** text eol=lf
 profiles/runtimes/*.json text eol=lf
 eng/prerequisites/dotnet-framework-2.0/NetFx64.exe filter=lfs diff=lfs merge=lfs -text
 eng/prerequisites/visual-jsharp-2.0-se-x64/vjredist64.exe filter=lfs diff=lfs merge=lfs -text

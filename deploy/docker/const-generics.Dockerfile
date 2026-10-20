@@ -172,7 +172,7 @@ FROM ${SDK_IMAGE} AS publish-workers
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 NUGET_XMLDOC_MODE=skip
 WORKDIR /source
 COPY global.json Directory.Build.props Directory.Build.targets Directory.Packages.props NuGet.config SharpLabNext.slnx ./
-COPY profiles/versions.props profiles/versions.props
+COPY profiles/generated/ profiles/generated/
 COPY src/ src/
 COPY --from=roslyn-build /roslyn-const-generics/ /roslyn-const-generics/
 COPY --from=runtime-build /out/metadata/ /const-generics-dependencies/

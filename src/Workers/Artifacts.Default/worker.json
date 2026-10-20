@@ -1,0 +1,37 @@
+{
+  "workerId": "artifacts-default",
+  "artifactProcessor": {
+    "displayName": "ILSpy and ILVerify",
+    "version": "ilspy/${msbuild:ILSpyVersion}+ilverify/${msbuild:ILVerificationVersion}",
+    "acceptsArtifactFormats": [
+      "dotnet-managed-pe-v1",
+      "dotnet-framework-managed-pe-v1",
+      "dotnet-framework-mixed-pe-v1"
+    ],
+    "producesArtifactFormats": [
+      "dotnet-managed-pe-v1",
+      "dotnet-framework-managed-pe-v1",
+      "dotnet-framework-mixed-pe-v1",
+      "il-text-v1",
+      "decompiled-csharp-v1",
+      "il-verification-v1"
+    ],
+    "capabilities": [
+      "il",
+      "decompiled-csharp",
+      "il-verify",
+      "execution-flow",
+      "run-il"
+    ],
+    "transformations": [
+      {
+        "id": "runtime-instrumentation-v1",
+        "inputArtifactFormat": "dotnet-managed-pe-v1",
+        "outputArtifactFormat": "dotnet-managed-pe-v1"
+      }
+    ],
+    "acceptedMetadataFeatureTags": [
+      "artifact.runtime-launcher.dotcl-v1"
+    ]
+  }
+}

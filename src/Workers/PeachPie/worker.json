@@ -1,0 +1,56 @@
+{
+  "workerId": "peachpie-stable",
+  "languages": [
+    {
+      "id": "php",
+      "displayName": "PHP",
+      "order": 4,
+      "monacoLanguageId": "php",
+      "extensions": [
+        ".php"
+      ],
+      "defaultFileName": "index.php",
+      "defaultSourceFile": "samples/index.php",
+      "defaultToolchainId": "peachpie-stable",
+      "capabilities": [
+        "diagnostics",
+        "multi-file"
+      ],
+      "legacyAliases": [
+        "php"
+      ]
+    }
+  ],
+  "toolchains": [
+    {
+      "id": "peachpie-stable",
+      "displayName": "PeachPie Stable ${version}",
+      "version": "${msbuild:PeachPieVersion}",
+      "releaseTrack": "stable",
+      "order": 7,
+      "languages": [
+        "php"
+      ],
+      "referenceSets": [
+        "net10-ref"
+      ],
+      "defaultReferenceSet": "net10-ref",
+      "artifactFormats": [
+        "dotnet-managed-pe-v1"
+      ],
+      "capabilities": [
+        "diagnostics",
+        "compile-check",
+        "managed-pe",
+        "multi-file"
+      ],
+      "legacyAliases": [
+        "peachpie"
+      ],
+      "presetAliases": [
+        "php",
+        "peachpie"
+      ]
+    }
+  ]
+}

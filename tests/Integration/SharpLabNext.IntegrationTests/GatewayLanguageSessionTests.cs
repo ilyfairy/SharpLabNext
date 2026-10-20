@@ -68,7 +68,6 @@ public sealed class GatewayLanguageSessionTests
             "/health/ready",
             new Dictionary<string, string?>
             {
-                ["Services__RoslynStableWorker__BaseAddress"] = worker.HttpClient.BaseAddress!.AbsoluteUri,
                 ["Services__LanguageWorkers__roslyn-stable__BaseAddress"] = worker.HttpClient.BaseAddress!.AbsoluteUri,
                 ["DependencyHealth__Enabled"] = "false"
             },

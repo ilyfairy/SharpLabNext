@@ -1,0 +1,39 @@
+{
+  "$catalog": {
+    "displayName": "Visual J# 2.0 / CLR 2.0 / Wine ${wine}",
+    "legacyAliases": ["wine-jsharp20"],
+    "unconstrained": ["containerIsolationKind", "containerEnvironmentKind", "runtimeCommit", "jitVersion", "jitCommit"]
+  },
+  "schemaVersion": 1,
+  "id": "${id}",
+  "image": "sharplabnext/runtime-${id}:content",
+  "family": "netfx-clr-wine",
+  "acceptedRuntimeFamilies": [],
+  "acceptedFrameworks": [{ "name": ".NETFramework", "exactVersion": "2.0" }],
+  "runtimeVersion": "${version}",
+  "runtimeCommit": "not-applicable",
+  "jitVersion": "not-applicable",
+  "jitCommit": "not-applicable",
+  "rid": "linux-x64",
+  "architecture": "x64",
+  "cpuFeatureProfile": "x64-v2",
+  "acceptedArtifactFormats": ["dotnet-framework-managed-pe-v1"],
+  "capabilities": ["run"],
+  "providedRuntimeFeatureTags": ["runtime.jsharp20-wine"],
+  "allowedSecurityPolicyIds": ["runtime-job-wine-jsharp20"],
+  "container": { "isolationKind": "wine", "environmentKind": "wine", "executionUser": "0:0", "winePrefixPath": "/opt/wine-jsharp20" },
+  "operations": {
+    "run": {
+      "implementationId": "sharplabnext-wine-runner-v1",
+      "pathStyle": "wine-z",
+      "command": { "executable": "dotnet", "argv": ["/opt/sharplabnext/SharpLabNext.WineRunner.dll", "bridge", "/usr/lib/wine/wine64", "{entryAssembly}", "--", "{arguments}"] }
+    }
+  },
+  "layout": {
+    "runnerKind": "wine-jsharp20",
+    "dotNetHostPath": "dotnet",
+    "wineHostPath": "/usr/lib/wine/wine64",
+    "winePrefixPath": "/opt/wine-jsharp20",
+    "runnerAssemblyPath": "/opt/sharplabnext/SharpLabNext.WineRunner.dll"
+  }
+}

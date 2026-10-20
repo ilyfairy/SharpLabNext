@@ -1,0 +1,32 @@
+{
+  "workerId": "roslyn-stable-netfx48",
+  "toolchains": [
+    {
+      "id": "roslyn-stable-netfx48",
+      "displayName": "Roslyn Stable ${version} / .NET Framework",
+      "version": "${msbuild:RoslynStableVersion}",
+      "releaseTrack": "stable",
+      "order": 1,
+      "languages": [
+        "csharp",
+        "visual-basic"
+      ],
+      "referenceSets": [
+        "group:netfx"
+      ],
+      "defaultReferenceSet": "netfx48-managed-ref",
+      "artifactFormats": [
+        "dotnet-framework-managed-pe-v1"
+      ],
+      "capabilities": [
+        "lsp",
+        "compile-check",
+        "managed-pe",
+        "portable-pdb",
+        "ast",
+        "explain",
+        "multi-file"
+      ]
+    }
+  ]
+}
