@@ -18,15 +18,18 @@ internal static class Generator
     {
         var versions = JsonNode.Parse(File.ReadAllText(Path.Combine(root, "profiles", "versions.json")))!;
         var expressions = new Expressions(versions, MsBuildProperties.Read(Path.Combine(root, "Directory.Packages.props")));
+        var source = JsonNode.Parse(File.ReadAllText(Path.Combine(root, "profiles", "catalog-source.json")))!;
         var workers = WorkerDescriptor.LoadAll(root);
         var outputs = new OutputSet();
 
-        var runtimes = RuntimeProfiles.Build(root, expressions);
+        var runtimes = RuntimeProfiles.Build(root, expressions, source);
         outputs.OwnDirectory(RuntimesDirectory);
         foreach (var runtime in runtimes)
             outputs.AddJson($"{RuntimesDirectory}/{runtime.Profile.Id}.json", runtime.Json);
 
-        outputs.Add(CatalogPath, CatalogBuilder.Build(root, expressions, workers, runtimes));
+        var (catalog, groups) = CatalogBuilder.Build(expressions, source, workers, runtimes);
+        outputs.Add(CatalogPath, JsonSerializer.Serialize(catalog, OutputSet.JsonOptions) + "\n");
+        Deployment.Add(outputs, root, workers, catalog, groups);
         outputs.Add(ToolchainPropsPath, ToolchainProps(expressions));
         return outputs;
     }
@@ -56,7 +59,7 @@ internal static class Generator
     {
         private static readonly JsonSerializerOptions ProfileOptions = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
 
-        public static IReadOnlyList<GeneratedRuntime> Build(string root, Expressions expressions)
+        public static IReadOnlyList<GeneratedRuntime> Build(string root, Expressions expressions, JsonNode source)
         {
             var templates = Path.Combine(root, "profiles", "runtime-templates");
             var policies = JsonNode.Parse(File.ReadAllText(Path.Combine(templates, "security-policies.json")))!.AsArray();
@@ -97,7 +100,7 @@ internal static class Generator
                 runtimes.Add(Generate(Template("netfx"), locals, $"wine-{Text(row, "id")}-linux-x64", (JsonArray)row["features"]!, frameworks, row["profile"], Support.From(row), expressions, policies));
             }
 
-            foreach (var entry in expressions.Versions["runtimes"]!.AsArray().Select(static node => node!.AsObject()))
+            foreach (var entry in source["runtimes"]!.AsArray().Select(static node => node!.AsObject()))
             {
                 var locals = entry.Where(static pair => pair.Key != "template").ToDictionary(static pair => pair.Key, pair => expressions.Resolve(pair.Value!.GetValue<string>()));
                 var support = new Support(locals.GetValueOrDefault("support") ?? "active", null);
@@ -223,10 +226,9 @@ internal static class CatalogBuilder
     private const string NetFxFamily = "netfx-clr-wine";
     private static readonly ComponentAvailability Installed = new() { Installed = true, Health = "healthy" };
 
-    public static string Build(string root, Expressions expressions, IReadOnlyList<WorkerDescriptor> workers, IReadOnlyList<GeneratedRuntime> runtimes)
+    public static (CatalogDocument Catalog, IReadOnlyDictionary<string, List<string>> ReferenceSetGroups) Build(Expressions expressions, JsonNode source, IReadOnlyList<WorkerDescriptor> workers, IReadOnlyList<GeneratedRuntime> runtimes)
     {
-        var source = JsonNode.Parse(File.ReadAllText(Path.Combine(root, "profiles", "catalog-source.json")))!;
-        var (referenceSets, nativeRuntimes, groups) = ReferenceSets(expressions);
+        var (referenceSets, nativeRuntimes, groups) = ReferenceSets(expressions, source);
         var referenceSetById = referenceSets.ToDictionary(static set => set.Id, StringComparer.Ordinal);
 
         var languages = workers.Where(static worker => worker.Languages is not null)
@@ -358,10 +360,10 @@ internal static class CatalogBuilder
         catalog = catalog with { Revision = $"catalog-{hash[..16]}" };
 
         CatalogValidator.ValidateAndThrow(catalog);
-        return JsonSerializer.Serialize(catalog, OutputSet.JsonOptions) + "\n";
+        return (catalog, groups);
     }
 
-    private static (List<ReferenceSetManifest> Sets, Dictionary<string, string> NativeRuntimes, Dictionary<string, List<string>> Groups) ReferenceSets(Expressions expressions)
+    private static (List<ReferenceSetManifest> Sets, Dictionary<string, string> NativeRuntimes, Dictionary<string, List<string>> Groups) ReferenceSets(Expressions expressions, JsonNode source)
     {
         var sets = new List<ReferenceSetManifest>();
         var native = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -408,7 +410,7 @@ internal static class CatalogBuilder
             groups["group:netfx"].Add(set.Id);
         }
 
-        foreach (var entry in expressions.Versions["referenceSets"]!.AsArray().Select(static node => node!))
+        foreach (var entry in source["referenceSets"]!.AsArray().Select(static node => node!))
         {
             string Field(string name) => expressions.Resolve(Generator.Text(entry, name));
             IReadOnlyList<string> Tags(string name) => entry[name]?.AsArray().Select(tag => expressions.Resolve(tag!.GetValue<string>())).ToList() ?? [];
@@ -449,7 +451,6 @@ internal static class CatalogBuilder
             RuntimeCommit = Constrained("runtimeCommit", profile.RuntimeCommit),
             JitVersion = Constrained("jitVersion", profile.JitVersion),
             JitCommit = Constrained("jitCommit", profile.JitCommit),
-            RuntimeImageId = profile.RuntimeImageId,
             AcceptedRuntimeFamilies = profile.AcceptedRuntimeFamilies,
             AcceptedFrameworks = unconstrained.Contains("acceptedFrameworks") ? [] : profile.AcceptedFrameworks.Select(static framework => new RuntimeFrameworkManifest { Name = framework.Name, MinimumVersion = framework.MinimumVersion, MaximumVersion = framework.MaximumVersion, ExactVersion = framework.ExactVersion }).ToList(),
             ContainerIsolationKind = Constrained("containerIsolationKind", profile.Container.IsolationKind),

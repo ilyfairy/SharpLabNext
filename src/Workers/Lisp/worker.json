@@ -1,5 +1,10 @@
 {
   "workerId": "dotcl-stable",
+  "image": {
+    "name": "worker-lisp",
+    "project": "SharpLabNext.Worker.Lisp/SharpLabNext.Worker.Lisp.csproj",
+    "stage": "worker-lisp"
+  },
   "languages": [
     {
       "id": "lisp",

@@ -1,6 +1,64 @@
 {
   "schemaVersion": 1,
   "releaseId": "content",
+  "runtimes": [
+    {
+      "template": "mono",
+      "id": "mono-6.12-linux-x64",
+      "version": "${versions:mono.version}",
+      "support": "${versions:mono.support}"
+    },
+    {
+      "template": "const-generics",
+      "id": "const-generics-linux-x64",
+      "version": "${versions:toolchains.constGenerics.referenceVersion}",
+      "commit": "${versions:toolchains.constGenerics.runtime.commit}"
+    },
+    {
+      "template": "jsharp",
+      "id": "wine-jsharp20-linux-x64",
+      "version": "wine-${versions:wine.version|major.minor}+clr2+jsharp-${versions:toolchains.jsharp.version}",
+      "wine": "${versions:wine.version|major.minor}"
+    }
+  ],
+  "referenceSets": [
+    {
+      "id": "const-generics-ref",
+      "displayName": "Const Generics",
+      "targetFramework": "net9.0",
+      "runtimeFamily": "coreclr-const-generics",
+      "digest": "sha256:${versions:toolchains.constGenerics.runtime.sha256}",
+      "requiredRuntimeFeatureTags": [
+        "runtime.const-generics.v1"
+      ],
+      "metadataFeatureTags": [
+        "metadata.const-generics.v1"
+      ],
+      "runtime": "const-generics-linux-x64"
+    },
+    {
+      "id": "netfx48-ref",
+      "displayName": ".NET Framework 4.8",
+      "targetFramework": "net48",
+      "runtimeFamily": "netfx-clr-wine",
+      "digest": "sha256:${versions:toolchains.cppcli.netfx48DeveloperPack.sha256}",
+      "requiredRuntimeFeatureTags": [
+        "runtime.netfx48-wine"
+      ],
+      "runtime": "wine-netfx48-linux-x64"
+    },
+    {
+      "id": "jsharp20-ref",
+      "displayName": "Visual J# 2.0 / CLR 2.0 Reference Assemblies",
+      "targetFramework": "net20",
+      "runtimeFamily": "netfx-clr-wine",
+      "digest": "sha256:25288dc53b3190f14a65ebf96258601a262ebd4a8fa68e4881c897258b122013",
+      "requiredRuntimeFeatureTags": [
+        "runtime.jsharp20-wine"
+      ],
+      "runtime": "wine-jsharp20-linux-x64"
+    }
+  ],
   "outputs": [
     {
       "id": "run",

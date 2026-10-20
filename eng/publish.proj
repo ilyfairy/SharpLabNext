@@ -9,28 +9,14 @@
     <Src>$(MSBuildThisFileDirectory)../src/</Src>
   </PropertyGroup>
 
+  <!-- Language and artifact workers, generated from their worker descriptors. -->
+  <Import Project="../profiles/generated/workers.props" />
+
   <ItemGroup>
     <!-- Services -->
     <Deploy Include="$(Src)Gateway/SharpLabNext.Gateway/SharpLabNext.Gateway.csproj" />
     <Deploy Include="$(Src)ArtifactStore/SharpLabNext.ArtifactStore/SharpLabNext.ArtifactStore.csproj" />
     <Deploy Include="$(Src)Supervisor/SharpLabNext.RuntimeSupervisor/SharpLabNext.RuntimeSupervisor.csproj" />
-
-    <!-- Language workers -->
-    <Deploy Include="$(Src)Workers/Roslyn.Stable/SharpLabNext.Worker.Roslyn.Stable/SharpLabNext.Worker.Roslyn.Stable.csproj" />
-    <Deploy Include="$(Src)Workers/Roslyn.Main/SharpLabNext.Worker.Roslyn.Main/SharpLabNext.Worker.Roslyn.Main.csproj" />
-    <Deploy Include="$(Src)Workers/FSharp/SharpLabNext.Worker.FSharp/SharpLabNext.Worker.FSharp.csproj" />
-    <Deploy Include="$(Src)Workers/GSharp/SharpLabNext.Worker.GSharp/SharpLabNext.Worker.GSharp.csproj" />
-    <Deploy Include="$(Src)Workers/PeachPie/SharpLabNext.Worker.PeachPie/SharpLabNext.Worker.PeachPie.csproj" />
-    <Deploy Include="$(Src)Workers/Lisp/SharpLabNext.Worker.Lisp/SharpLabNext.Worker.Lisp.csproj" />
-    <Deploy Include="$(Src)Workers/IL/SharpLabNext.Worker.IL/SharpLabNext.Worker.IL.csproj" />
-    <Deploy Include="$(Src)Workers/CppCli/SharpLabNext.Worker.CppCli/SharpLabNext.Worker.CppCli.csproj" />
-    <Deploy Include="$(Src)Workers/JSharp/SharpLabNext.Worker.JSharp/SharpLabNext.Worker.JSharp.csproj" />
-    <Deploy Include="$(MSBuildThisFileDirectory)../samples/Languages/SharpLabNext.SampleLanguage.Worker/SharpLabNext.SampleLanguage.Worker.csproj" />
-
-    <!-- Artifact workers -->
-    <Deploy Include="$(Src)Workers/Artifacts.Default/SharpLabNext.Worker.Artifacts.Default/SharpLabNext.Worker.Artifacts.Default.csproj" />
-    <Deploy Include="$(Src)Workers/Artifacts.ILAssembler/SharpLabNext.Worker.Artifacts.ILAssembler/SharpLabNext.Worker.Artifacts.ILAssembler.csproj" />
-    <Deploy Include="$(Src)Workers/Artifacts.JSIL/SharpLabNext.Worker.Artifacts.JSIL/SharpLabNext.Worker.Artifacts.JSIL.csproj" />
 
     <!-- Helpers copied into runtime images; each runs on the target runtime, hence the old frameworks. -->
     <Deploy Include="$(Src)RuntimeApi/SharpLabNext.Runtime/SharpLabNext.Runtime.csproj" TargetFramework="netstandard2.1" />

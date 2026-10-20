@@ -33,6 +33,6 @@ dotnet run eng/tools/reference-sets.cs -- profiles/versions.json src/RuntimeApi/
 
 # Bake reads versions.json as the V variable.
 printf '{"variable":{"V":{"default":%s}}}' "$(cat profiles/versions.json)" > artifacts/versions.bake.json
-PREFIX="$image_prefix" TAG="$tag" ACCEPT_MICROSOFT_LICENSES=yes docker buildx bake -f docker-bake.hcl -f artifacts/versions.bake.json
+PREFIX="$image_prefix" TAG="$tag" ACCEPT_MICROSOFT_LICENSES=yes docker buildx bake -f docker-bake.hcl -f artifacts/versions.bake.json -f profiles/generated/workers.bake.json
 
 dotnet run eng/tools/write-release.cs -- "$root" "$image_prefix" "$tag" "artifacts/release/$tag"

@@ -1,5 +1,9 @@
 {
   "workerId": "fsharp-stable",
+  "image": {
+    "name": "worker-fsharp",
+    "project": "SharpLabNext.Worker.FSharp/SharpLabNext.Worker.FSharp.csproj"
+  },
   "languages": [
     {
       "id": "fsharp",

@@ -1,8 +1,9 @@
 # The complete image graph. eng/release.ps1 (or eng/release.sh) runs it after publishing on the host:
 #   dotnet msbuild eng/publish.proj                       -> artifacts/publish
 #   dotnet run eng/tools/reference-sets.cs -- ...         -> artifacts/reference-sets
-#   docker buildx bake -f docker-bake.hcl -f artifacts/versions.bake.json
+#   docker buildx bake -f docker-bake.hcl -f artifacts/versions.bake.json -f profiles/generated/workers.bake.json
 # V is profiles/versions.json; artifacts/versions.bake.json wraps it as {"variable":{"V":{"default":<versions.json>}}}.
+# W lists the workers built by the "service" matrix; src/Tools/SharpLabNext.Generator writes it from the worker descriptors.
 
 variable "PREFIX" { default = "sharplabnext" }
 variable "TAG" { default = "content" }
@@ -18,10 +19,6 @@ function "image" {
 function "modern_sets" {
   params = []
   result = "net10-ref net11-preview-ref"
-}
-function "coreclr_sets" {
-  params = []
-  result = join(" ", [for row in V.dotnet : row.refPack.id])
 }
 function "netfx_sets" {
   params = []
@@ -51,27 +48,16 @@ group "services" {
   targets = ["service", "worker-artifacts-default"]
 }
 
-# Every service and language worker: the published project plus its reference sets and, for a few, a toolchain stage.
+# The services and every worker in W: the published project plus its reference sets and, for a few, a toolchain stage.
 target "service" {
   name = item.name
   inherits = ["_common"]
   matrix = {
-    item = [
+    item = concat([
       { name = "gateway", project = "SharpLabNext.Gateway", stage = "service", sets = "" },
       { name = "artifact-store", project = "SharpLabNext.ArtifactStore", stage = "service", sets = "" },
       { name = "runtime-supervisor", project = "SharpLabNext.RuntimeSupervisor", stage = "service", sets = "" },
-      { name = "worker-roslyn-stable", project = "SharpLabNext.Worker.Roslyn.Stable", stage = "service", sets = coreclr_sets() },
-      { name = "worker-roslyn-main", project = "SharpLabNext.Worker.Roslyn.Main", stage = "service", sets = coreclr_sets() },
-      { name = "worker-roslyn-netfx48", project = "SharpLabNext.Worker.Roslyn.Stable", stage = "worker-roslyn-netfx48", sets = netfx_sets() },
-      { name = "worker-fsharp", project = "SharpLabNext.Worker.FSharp", stage = "service", sets = modern_sets() },
-      { name = "worker-gsharp", project = "SharpLabNext.Worker.GSharp", stage = "worker-gsharp", sets = "net10-ref" },
-      { name = "worker-peachpie", project = "SharpLabNext.Worker.PeachPie", stage = "service", sets = "net10-ref" },
-      { name = "worker-lisp", project = "SharpLabNext.Worker.Lisp", stage = "worker-lisp", sets = "net10-ref" },
-      { name = "worker-il", project = "SharpLabNext.Worker.IL", stage = "service", sets = modern_sets() },
-      { name = "worker-minilang", project = "SharpLabNext.SampleLanguage.Worker", stage = "service", sets = modern_sets() },
-      { name = "worker-artifacts-il-assembler", project = "SharpLabNext.Worker.Artifacts.ILAssembler", stage = "service", sets = modern_sets() },
-      { name = "worker-artifacts-jsil", project = "SharpLabNext.Worker.Artifacts.JSIL", stage = "worker-artifacts-jsil", sets = modern_sets() },
-    ]
+    ], W)
   }
   dockerfile = "deploy/docker/services.Dockerfile"
   target = item.stage

@@ -1,5 +1,10 @@
 {
   "workerId": "roslyn-stable-netfx48",
+  "image": {
+    "name": "worker-roslyn-netfx48",
+    "project": "SharpLabNext.Worker.Roslyn.Stable/SharpLabNext.Worker.Roslyn.Stable.csproj",
+    "stage": "worker-roslyn-netfx48"
+  },
   "toolchains": [
     {
       "id": "roslyn-stable-netfx48",

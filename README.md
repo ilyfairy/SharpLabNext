@@ -243,7 +243,7 @@ seconds, and the release script also produces `artifacts/reference-sets`), then
 run Bake against the repository-root `docker-bake.hcl`:
 
 ```powershell
-docker buildx bake -f docker-bake.hcl -f artifacts/versions.bake.json <target or group>
+docker buildx bake -f docker-bake.hcl -f artifacts/versions.bake.json -f profiles/generated/workers.bake.json <target or group>
 ```
 
 `artifacts/versions.bake.json` is `profiles/versions.json` wrapped as

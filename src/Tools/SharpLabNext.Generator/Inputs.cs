@@ -95,7 +95,7 @@ internal static partial class MsBuildProperties
     private static partial Regex Reference();
 }
 
-internal sealed record WorkerDescriptor(string WorkerId, IReadOnlyList<LanguageDescriptor>? Languages, IReadOnlyList<ToolchainDescriptor>? Toolchains, ArtifactProcessorDescriptor? ArtifactProcessor)
+internal sealed record WorkerDescriptor(string WorkerId, ImageDescriptor Image, IReadOnlyList<LanguageDescriptor>? Languages, IReadOnlyList<ToolchainDescriptor>? Toolchains, ArtifactProcessorDescriptor? ArtifactProcessor)
 {
     [JsonIgnore] public string Directory { get; init; } = string.Empty;
 
@@ -111,6 +111,13 @@ internal sealed record WorkerDescriptor(string WorkerId, IReadOnlyList<LanguageD
         return duplicate is null ? descriptors : throw new InvalidDataException($"Worker '{duplicate.Key}' is described more than once.");
     }
 }
+
+/// <summary>
+/// How the worker ships. <c>Name</c> is its image and compose service name. <c>Project</c> (relative to the descriptor) is published
+/// on the host by eng/publish.proj. Without <c>BakeTarget</c> the image is a row of the docker-bake.hcl "service" matrix, built from
+/// <c>Stage</c> of deploy/docker/services.Dockerfile with <c>ReferenceSets</c> (default: every set its toolchains allow).
+/// </summary>
+internal sealed record ImageDescriptor(string Name, string? Project, string? Stage, string? BakeTarget, IReadOnlyList<string>? ReferenceSets);
 
 internal sealed record LanguageDescriptor(
     string Id,

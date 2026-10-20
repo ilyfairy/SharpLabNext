@@ -7,7 +7,16 @@ using SharpLabNext.Generator;
 
 var check = args.Contains("--check", StringComparer.Ordinal);
 var root = RepositoryRoot.Find(AppContext.BaseDirectory);
-var outputs = Generator.Run(root);
+OutputSet outputs;
+try
+{
+    outputs = Generator.Run(root);
+}
+catch (InvalidDataException exception)
+{
+    Console.Error.WriteLine(exception.Message);
+    return 1;
+}
 
 var stale = outputs.Compare(root);
 if (check)

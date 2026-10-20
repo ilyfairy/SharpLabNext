@@ -1,5 +1,10 @@
 {
   "workerId": "vjc-jsharp20",
+  "image": {
+    "name": "worker-jsharp",
+    "project": "SharpLabNext.Worker.JSharp/SharpLabNext.Worker.JSharp.csproj",
+    "bakeTarget": "worker-jsharp"
+  },
   "languages": [
     {
       "id": "jsharp",

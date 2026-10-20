@@ -1,5 +1,9 @@
 {
   "workerId": "mobius-ilasm-stable",
+  "image": {
+    "name": "worker-il",
+    "project": "SharpLabNext.Worker.IL/SharpLabNext.Worker.IL.csproj"
+  },
   "languages": [
     {
       "id": "il",

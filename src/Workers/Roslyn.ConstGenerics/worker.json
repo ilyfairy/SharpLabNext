@@ -1,5 +1,9 @@
 {
   "workerId": "roslyn-const-generics",
+  "image": {
+    "name": "worker-roslyn-const-generics",
+    "bakeTarget": "worker-roslyn-const-generics"
+  },
   "toolchains": [
     {
       "id": "roslyn-const-generics",

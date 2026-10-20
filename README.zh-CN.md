@@ -217,7 +217,7 @@ Cancel、State 和可恢复的事件订阅。LSP session 同样使用 WebSocket�
 再用仓库根目录的 `docker-bake.hcl` 运行 Bake：
 
 ```powershell
-docker buildx bake -f docker-bake.hcl -f artifacts/versions.bake.json <target 或 group>
+docker buildx bake -f docker-bake.hcl -f artifacts/versions.bake.json -f profiles/generated/workers.bake.json <target 或 group>
 ```
 
 `artifacts/versions.bake.json` 是 `profiles/versions.json` 外包一层

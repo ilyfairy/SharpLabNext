@@ -1,5 +1,10 @@
 {
   "workerId": "msvc-cppcli-netfx48",
+  "image": {
+    "name": "worker-cppcli",
+    "project": "SharpLabNext.Worker.CppCli/SharpLabNext.Worker.CppCli.csproj",
+    "bakeTarget": "worker-cppcli"
+  },
   "languages": [
     {
       "id": "cppcli",

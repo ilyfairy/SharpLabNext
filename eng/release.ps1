@@ -34,7 +34,7 @@ try {
     $env:PREFIX = $ImagePrefix
     $env:TAG = $Tag
     $env:ACCEPT_MICROSOFT_LICENSES = "yes"
-    Invoke-Checked docker @("buildx", "bake", "-f", "docker-bake.hcl", "-f", "artifacts/versions.bake.json")
+    Invoke-Checked docker @("buildx", "bake", "-f", "docker-bake.hcl", "-f", "artifacts/versions.bake.json", "-f", "profiles/generated/workers.bake.json")
 
     Invoke-Checked dotnet @("run", "eng/tools/write-release.cs", "--", $root, $ImagePrefix, $Tag, "artifacts/release/$Tag")
 }

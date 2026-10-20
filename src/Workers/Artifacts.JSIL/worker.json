@@ -1,5 +1,13 @@
 {
   "workerId": "artifacts-jsil",
+  "image": {
+    "name": "worker-artifacts-jsil",
+    "project": "SharpLabNext.Worker.Artifacts.JSIL/SharpLabNext.Worker.Artifacts.JSIL.csproj",
+    "stage": "worker-artifacts-jsil",
+    "referenceSets": [
+      "group:coreclr-current"
+    ]
+  },
   "artifactProcessor": {
     "displayName": "JSIL",
     "version": "${versions:toolchains.jsil.version}+mono.${versions:mono.version}",

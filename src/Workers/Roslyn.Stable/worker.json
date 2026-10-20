@@ -1,5 +1,9 @@
 {
   "workerId": "roslyn-stable",
+  "image": {
+    "name": "worker-roslyn-stable",
+    "project": "SharpLabNext.Worker.Roslyn.Stable/SharpLabNext.Worker.Roslyn.Stable.csproj"
+  },
   "languages": [
     {
       "id": "visual-basic",

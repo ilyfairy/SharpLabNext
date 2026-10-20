@@ -1,5 +1,12 @@
 {
   "workerId": "il-assembler",
+  "image": {
+    "name": "worker-artifacts-il-assembler",
+    "project": "SharpLabNext.Worker.Artifacts.ILAssembler/SharpLabNext.Worker.Artifacts.ILAssembler.csproj",
+    "referenceSets": [
+      "group:coreclr-current"
+    ]
+  },
   "artifactProcessor": {
     "displayName": "Public IL Assembler",
     "version": "${msbuild:MobiusILAsmVersion}",

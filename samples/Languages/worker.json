@@ -1,5 +1,9 @@
 {
   "workerId": "minilang-stable",
+  "image": {
+    "name": "worker-minilang",
+    "project": "SharpLabNext.SampleLanguage.Worker/SharpLabNext.SampleLanguage.Worker.csproj"
+  },
   "languages": [
     {
       "id": "minilang",

@@ -61,6 +61,8 @@ public sealed class CatalogTests
         // One preset per toolchain, language and allowed reference set, defaulting to the set's native runtime.
         Assert.Equal(catalog.Toolchains.Sum(static toolchain => toolchain.SupportedLanguageIds.Count * toolchain.AllowedReferenceSetIds.Count), catalog.Presets.Count);
         Assert.All(catalog.Presets, static preset => Assert.True(preset.Availability.IsSelectable, preset.Id));
+        // Only a release knows image IDs; a committed value would never match the image ID the Supervisor reports.
+        Assert.All(catalog.Runtimes, static runtime => Assert.Null(runtime.RuntimeImageId));
         Assert.Contains(catalog.Presets, static preset => preset.Id == "csharp-roslyn-stable-netfx48-netfx48-managed" && preset.DefaultRuntimeId == "wine-netfx48-linux-x64");
         Assert.Contains(catalog.Presets, static preset => preset.Id == "csharp-roslyn-const-generics-const-generics" && preset.DefaultRuntimeId == "const-generics-linux-x64" && preset.LegacyAliases.SequenceEqual(["const-generics"], StringComparer.Ordinal));
         Assert.All(catalog.Presets, static preset => Assert.Equal("decompiled-csharp", preset.DefaultOutputId));

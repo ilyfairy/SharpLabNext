@@ -1,5 +1,9 @@
 {
   "workerId": "artifacts-const-generics",
+  "image": {
+    "name": "worker-artifacts-const-generics",
+    "bakeTarget": "worker-artifacts-const-generics"
+  },
   "artifactProcessor": {
     "displayName": "Const Generics ILSpy",
     "version": "${versions:toolchains.constGenerics.ilspy.commit|short}-${versions:toolchains.constGenerics.runtime.commit|short}-ctarg-v1",
