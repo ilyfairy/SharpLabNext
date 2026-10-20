@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="SharpLabNext.Worker.IL.Tests" />
+    <None Include="..\..\..\..\third_party\ILSense\LICENSE" Link=".sharplabnext\licenses\ILSense-MIT.txt" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

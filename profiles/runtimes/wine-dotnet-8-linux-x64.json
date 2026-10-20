@@ -17,7 +17,7 @@
   "runtimeCommit": "18fd75c847399745c43b5970fec840ba71064e80",
   "jitVersion": "8.0.29",
   "jitCommit": "18fd75c847399745c43b5970fec840ba71064e80",
-  "runtimeImageId": "sha256:70c684cae0a4b7d91a4d3dded4e773d80b583065bd1c1a3a3024fd4d5a138ebc",
+  "runtimeImageId": "sharplabnext/runtime-wine-dotnet-8-linux-x64:content",
   "rid": "linux-x64",
   "architecture": "x64",
   "cpuFeatureProfile": "x64-v2",

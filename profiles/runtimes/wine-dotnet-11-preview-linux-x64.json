@@ -17,7 +17,7 @@
   "runtimeCommit": "ba53d0ed335bed4ab7bfd01988c8e3953ee5ffbe",
   "jitVersion": "11.0.0-preview.6.26359.118",
   "jitCommit": "ba53d0ed335bed4ab7bfd01988c8e3953ee5ffbe",
-  "runtimeImageId": "sha256:25953ecdaedf2b9afdf485ff346204deea2d5f53caf861a45e705a822f25c3e4",
+  "runtimeImageId": "sharplabnext/runtime-wine-dotnet-11-preview-linux-x64:content",
   "rid": "linux-x64",
   "architecture": "x64",
   "cpuFeatureProfile": "x64-v2",

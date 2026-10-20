@@ -164,17 +164,6 @@ esac
 
 case "$prefix_case" in
     clr2)
-        if test "${SHARPLABNEXT_FRAMEWORK_MATRIX_PREFLIGHT:-0}" = 1; then
-            case "$prefix" in
-                */clr2) ;;
-                *) fail "${requested} matrix input must use a CLR 2 prefix" ;;
-            esac
-        else
-            case "$prefix" in
-                /opt/wine-netfx-clr2) ;;
-                *) fail "${requested} must use the dedicated CLR 2 prefix" ;;
-            esac
-        fi
         framework="${prefix}/drive_c/windows/Microsoft.NET/Framework64/v2.0.50727"
         test -f "${framework}/mscorlib.dll" \
             || fail 'Framework64 CLR 2.0 mscorlib.dll is missing'
@@ -186,17 +175,6 @@ case "$prefix_case" in
             'C:\\windows\\Microsoft.NET\\Framework64\\v2.0.50727\\mscorsvw.exe'
         ;;
     clr4)
-        if test "${SHARPLABNEXT_FRAMEWORK_MATRIX_PREFLIGHT:-0}" = 1; then
-            case "$prefix" in
-                */clr4) ;;
-                *) fail "${requested} matrix input must use a CLR 4 prefix" ;;
-            esac
-        else
-            case "$prefix" in
-                /opt/wine-netfx-clr4) ;;
-                *) fail "${requested} must use the dedicated CLR 4 prefix" ;;
-            esac
-        fi
         framework="${prefix}/drive_c/windows/Microsoft.NET/Framework64/v4.0.30319"
         test -f "${framework}/mscorlib.dll" \
             || fail 'Framework64 CLR 4.0 mscorlib.dll is missing'

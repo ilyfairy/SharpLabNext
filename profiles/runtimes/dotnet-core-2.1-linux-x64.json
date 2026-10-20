@@ -16,7 +16,7 @@
   "runtimeCommit": "5e17f34de8b34fce04f665640e046d89e8991d00",
   "jitVersion": "2.1.30",
   "jitCommit": "5e17f34de8b34fce04f665640e046d89e8991d00",
-  "runtimeImageId": "sha256:95998dc8bf943e7648f1982a285b32319c822a17ba4185d43cf17298f18adf1b",
+  "runtimeImageId": "sharplabnext/runtime-dotnet-core-2.1-linux-x64:content",
   "rid": "linux-x64",
   "architecture": "x64",
   "cpuFeatureProfile": "x64-v2",

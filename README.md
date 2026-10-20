@@ -35,8 +35,8 @@ are recorded in [profiles/lock.json](profiles/lock.json).
   to each language capability manifest.
 - SharpLab v1/v2 and legacy Gist import, plus a canonical SharpLabNext v3 share
   format. GitHub OAuth and authenticated Gist writes are optional.
-- Signed offline bundles with exact image identities, SBOMs, checksums, and SLSA
-  provenance.
+- One `docker buildx bake` graph builds every image, and each release directory
+  records the exact local image IDs that Compose and the identity checks use.
 
 ## Supported Languages And Runtimes
 
@@ -160,9 +160,9 @@ The J# route is x64-only. It invokes Framework64 `vjc.exe /platform:x64`; user
 assemblies must be AMD64 PE32+, IL-only and free of 32-bit-required/preferred
 flags. Visual J#, .NET Framework installers and MSVC/C++ build assets are
 separately licensed and are not covered by this repository's BSD license. A
-private bundle built after accepting those licenses is not automatically
+images built after accepting those licenses are not automatically
 redistributable as a public GitHub Release; verify every applicable license
-before publishing a bundle or image.
+before publishing an image.
 
 ## Workbench And Transport
 
@@ -213,8 +213,8 @@ HTTP downloads.
 | Host build and tests | .NET SDK 10.0.301 minimum baseline selected by `global.json`, with roll-forward to newer .NET 10 feature bands |
 | Frontend | Node.js `>=24 <25` and npm `>=11 <12` from the host system |
 | Full local stack | Docker Desktop or Docker Engine with Docker Compose v2 |
-| Release bundle build | Docker BuildKit 0.13 or newer |
-| Production/offline host | Linux x64, Docker Engine, Compose v2, OpenSSL, `curl`, and `sha256sum` |
+| Release image build | Docker BuildKit 0.13 or newer with `buildx bake` |
+| Production host | Linux x64, Docker Engine, Compose v2 |
 
 The repository uses the system .NET SDK, Node.js, and npm for host commands.
 Versions inside Dockerfiles are reproducible image-build inputs, not additional
@@ -226,139 +226,119 @@ The build requires the pinned `third_party/ILSense` source files to be present.
 
 ### Entry Points
 
-Build and packaging entry points have separate responsibilities:
-
 | Entry point | Responsibility |
 | --- | --- |
-| `eng/build.ps1` / `eng/build.sh` | Restore and build the host backend/frontend and run static contract checks. It does not build Docker images. |
-| `eng/build-images.ps1` / `eng/build-images.sh` | Build one ordinary local Docker image by default. Pass `-Target <name>` for a standalone target or `-All`/`--all` for the complete image graph. |
-| `eng/bundle.ps1` / `eng/bundle.sh` | Validate and package an already-complete image set. It performs no restore or image build and fails on missing or mismatched images. |
-| `eng/release.ps1` / `eng/release.sh` | Complete entry point: preflight output and static contracts, build and validate every planned image, then create the offline bundle only after all images pass. |
+| `eng/build.ps1` / `eng/build.sh` | Locked restore, solution build, and frontend `npm ci`, lint and build on the host. Pass `-SkipFrontend` / `--skip-frontend` to skip the frontend. |
+| `eng/test.ps1` / `eng/test.sh` | Materialize the reference sets, then run `dotnet test` and the frontend tests. |
+| `eng/release.ps1` / `eng/release.sh` | Build, test, publish, build every Docker image, and write the deployable release directory. |
+| `eng/pack.ps1` / `eng/pack.sh` | Pack the SDK NuGet packages. |
 
-### Build One Image
+### Build Images
 
-For a normal local image, run one command:
+`eng/release.ps1` is the normal way to build everything. To rebuild a single
+image, publish the host projects first (`dotnet msbuild eng/publish.proj`
+publishes every shipped .NET project to `artifacts/publish` in about 15
+seconds, and the release script also produces `artifacts/reference-sets`), then
+run Bake against the repository-root `docker-bake.hcl`:
 
 ```powershell
-.\eng\build-images.ps1
+docker buildx bake -f docker-bake.hcl -f artifacts/versions.bake.json <target or group>
 ```
 
-The image is loaded into the local Docker store under the current lock release
-ID. Pass `-Target <name>` for another standalone Bake target. Use `-All` or
-`release.ps1` only for the complete release graph.
+`artifacts/versions.bake.json` is `profiles/versions.json` wrapped as
+`{"variable":{"V":{"default":<versions.json>}}}`. Groups are `services`,
+`runtimes`, `wine` and `const-generics`; the default group builds everything.
+The `PREFIX` (default `sharplabnext`), `TAG` (default `content`, the tag the committed profiles and Compose defaults use) and
+`ACCEPT_MICROSOFT_LICENSES` variables are set through Bake as usual.
 
-### Licensed Build Inputs
+Images only `COPY` host-published output, so BuildKit's layer cache rebuilds
+just the affected thin layers after a source change. The expensive source builds
+(the const-generics runtime and Roslyn, the checked JITs for .NET 6-9, and the
+.NET Framework installs) are separate stages that rebuild only when their
+`profiles/versions.json` inputs change. A cold build of the const-generics
+runtime takes a long time. Those stages stay cached only if BuildKit may keep
+enough: set `builder.gc.defaultKeepStorage` to at least `150GB` in the Docker
+daemon configuration (Docker Desktop: Settings > Docker Engine, or
+`~/.docker/daemon.json`); the 20 GB default evicts them during a full build.
 
-The complete stack also requires licensed Microsoft prerequisites. Two exact
-binaries whose original download path is not a reliable clean-build input are
-versioned through Git LFS:
+`profiles/versions.json` is the single hand-maintained file for external
+inputs: base images with digests, every .NET runtime version, commit, URL and
+SHA-512, reference packs, the Wine snapshot, Framework installers, and
+toolchain sources such as G#, DotCL, JSIL, the const-generics forks and MSVC.
+NuGet package versions stay in `Directory.Packages.props`. To upgrade, for
+example, the .NET 11 preview, edit its row in `versions.json` and rebuild.
+
+### Licensed Inputs
+
+Images contain Microsoft .NET Framework redistributables, Visual J# 2.0 and
+MSVC (downloaded by msvc-wine's `vsdownload.py` under the Visual Studio Build
+Tools license), so the release and Bake builds require explicit acceptance
+(`-AcceptMicrosoftLicenses`, or `ACCEPT_MICROSOFT_LICENSES=yes` for Bake).
+
+Two exact binaries are versioned through Git LFS and must be present as
+expanded bytes:
 
 - `.NET Framework 2.0 x64`:
-  `eng/prerequisites/dotnet-framework-2.0/NetFx64.exe`
+  `eng/prerequisites/dotnet-framework-2.0/NetFx64.exe` (seeds Winetricks'
+  `dotnet20`)
 - `Visual J# 2.0 Second Edition x64`:
   `eng/prerequisites/visual-jsharp-2.0-se-x64/vjredist64.exe`
 
-The build only requires the expanded bytes of these files. They may be supplied
-by any controlled artifact mechanism; Git and Git LFS are not build
-requirements. A pointer-only file is rejected by the preparation step with its
-expected size and SHA-256.
+Every other Microsoft installer (`dotnetfx35.exe` for 3.5 SP1, NDP451, NDP47,
+the Visual Studio manifest and the NDP48 developer pack) is downloaded during
+the image build from its public Microsoft URL and checked against the SHA-256
+recorded in `profiles/versions.json`. There is no host download step.
 
-The manifest and preparation tools require each exact size and SHA-256 before
-Docker starts. Each file enters only its private BuildKit context; neither is
-executed on the host or copied as an installer into a final image or offline
-bundle. `NetFx64.exe` seeds Winetricks' `dotnet20` cache, while
-`vjredist64.exe` is installed only inside the J# Docker stage. Other .NET
-Framework payloads continue through the locked Winetricks/Microsoft download
-paths.
+### Release
 
-The locked .NET Framework 3.5 SP1, 4.5.1, and 4.7 installers are downloaded
-from Microsoft HTTPS origins into the ignored
-`artifacts/prerequisites/downloads` cache and checked by size and SHA-256. They
-are never started on the Windows host and do not modify its registry or system
-directories. They enter BuildKit as private inputs and run silently only
-inside isolated Linux/Wine build stages; the temporary installers are removed
-after the dedicated Wine prefixes are built. The 3.5 SP1 file pre-populates
-Winetricks' exact cache path so container builds do not depend on its legacy
-downloader or TLS stack.
-
-The complete image build creates the classic WoW64 build layer once, then
-builds exactly two companion seeds: CLR 2 with .NET Framework 3.5 and
-CLR 4 with .NET Framework 4.8. Each exact Framework operator starts from the
-opposite-generation seed and installs only its selected target. It still
-verifies both prefixes, disables the matching NGen services, removes installer
-residue, and records the seed image digest before the existing immutable-file
-deduplication runs. Framework operators use the same `--max-parallel` setting
-as the rest of the release graph (the default is 5).
-
-J# is rebuilt from its supplied installer bytes and the CLR2 seed. C++/CLI is
-rebuilt from the locked `msvc-wine` revision, Visual Studio 18.8 manifest and
-.NET Framework 4.8 Developer Pack. The source archives and Microsoft inputs are
-downloaded as size/SHA-256-verified bytes under the ignored prerequisite cache;
-all extraction, setup and `/clr` preflight work occurs inside Docker.
-
-Framework seeds and the J#/C++/CLI bases are submitted directly to BuildKit in
-the same graph. Docker reuses unchanged layers and invalidates stages whose
-Dockerfile, context, or build arguments changed. The prerequisite cache stores
-only verified source/download bytes.
-
-### Build A Complete Bundle
-
-Build every image and package the result from the repository root:
+Build and test on the host, then build every image and write the release:
 
 ```powershell
-.\eng\release.ps1 -AcceptMicrosoftLicenses
+.\eng\release.ps1 -AcceptMicrosoftLicenses [-Tag <tag>] [-ImagePrefix sharplabnext] [-SkipTests]
 ```
 
-This entry runs the host checks, builds and validates the complete Docker graph,
-then creates one directly deployable bundle. The normal command produces an
-unsigned bundle; formal signing still requires independently verifiable source
-and image inputs.
-
-The default output is
-`artifacts/releases/sharplabnext-yyyy-MM-dd-HH-mm-ss`. Each timestamped child
-directory is a complete deployment unit that can be copied to another host,
-renamed for a GitHub release, or archived as a ZIP. Bundle outputs are never
-overwritten; use a new explicit path when a specific release name is needed:
-
-```powershell
-.\eng\release.ps1 `
-  -AcceptMicrosoftLicenses `
-  -OutputDirectory D:\Bundles\sharplabnext-2026-08-24
+```bash
+./eng/release.sh --accept-microsoft-licenses [--tag <tag>] [--image-prefix sharplabnext] [--skip-tests]
 ```
 
-### Docker Build Cache
+The script runs the host build and tests, publishes every shipped .NET project,
+materializes the reference sets, and runs `docker buildx bake`. The graph covers
+the services and workers; Linux runtimes for .NET Core 2.0 through .NET 11 and
+Mono; Wine runtimes for Windows .NET 5-11; one .NET Framework image with a
+separate Wine prefix per release from 2.0 to 4.8; and the J#, C++/CLI and
+const-generics images. `eng/tools/write-release.cs` then writes
+`artifacts/release/<tag>/` containing:
 
-`build-images.ps1` builds a local target; use `-Target` for one standalone image
-or `-All` for the complete graph. `release.ps1`/`release.sh` build and package
-the complete graph. Docker/BuildKit reuses unchanged layers. `-BundleOnly` (or
-`--bundle-only`) packages images that are already present, and `-Offline` uses
-only locally available prerequisite inputs.
+- `compose.yaml`
+- `.env`, with every image reference and its local image ID, used by Compose
+  and by the Gateway and Runtime Supervisor identity checks
+- `runtime-profiles/*.json`, the runtime profiles with image IDs filled in
 
-### Deploy The Bundle
+The default tag is `yyyyMMdd-<12-char git sha>`.
 
-The generated `.env` automatically combines `compose.prod.yaml` and
-`compose.generated.yaml` and fixes the Compose project name. Every bundle
-includes the same editable default token in `secrets/internal-service-token`,
-so it starts without an environment-specific setup step. Edit that file to
-replace the default. When Runtime Supervisor needs the host Docker socket, set
-`DOCKER_GID` in `.env` to the socket group ID.
+### Deploy
 
-From the bundle directory, load the bundled images and start Compose:
+From `artifacts/release/<tag>`, put the internal service token at
+`secrets/internal-service-token` (any random secret; the repository's
+`deploy/secrets/internal-service-token` is only for local and CI testing). When
+the host Docker socket is not owned by group 0, add `DOCKER_GID=<socket group ID>`
+to `.env` so Runtime Supervisor can use it. Then start Compose:
 
 ```powershell
-docker load -i images.tar
 docker compose up -d
 ```
 
+The images must already exist on the Docker host (Compose uses
+`pull_policy: never`). To deploy on another machine, transfer the images (for
+example with `docker save` / `docker load`, or through a registry via
+`-ImagePrefix`) together with the release directory. Runtime Supervisor
+creates runtime containers by image ID from `runtime-profiles`.
+
 Open `http://127.0.0.1:8080/` by default. Run `docker compose port gateway
 8080` to see the effective host port. Docker Compose gives variables from the
-current shell precedence over the bundle `.env`; when reusing a shell from an
+current shell precedence over the release `.env`; when reusing a shell from an
 older deployment, remove stale `SHARPLABNEXT_*` overrides or update them
 deliberately before creating the containers.
-
-The same commands apply on every supported host. The first full build is
-intentionally substantial because locked upstream source trees and reference
-packs are verified and built.
 
 From the active deployment directory, stop the stack without deleting the
 Artifact Store volume:
@@ -384,7 +364,17 @@ WebSocket API traffic to the selected backend.
 
 ## Build And Test
 
-Run the maintained full validation entry point:
+Build the backend and frontend on the host:
+
+```powershell
+./eng/build.ps1
+```
+
+```bash
+./eng/build.sh
+```
+
+Run the tests (this also builds unless `-SkipBuild` / `--skip-build` is passed):
 
 ```powershell
 ./eng/test.ps1
@@ -394,22 +384,20 @@ Run the maintained full validation entry point:
 ./eng/test.sh
 ```
 
-These scripts perform locked restore, backend build/tests, frontend lint/test/
-build, schema and Compose validation, and the Catalog compatibility audit.
-
-With a ready Compose deployment, include full smoke, runtime failure checks,
-and desktop/mobile Playwright coverage:
+With a ready Compose deployment, pass its URL to also run the full and security
+Gateway smoke checks (`eng/smoke/gateway-compose.cs --full/--security`), the
+runtime failure checks (`eng/smoke/runtime-failures.cs`) and Playwright e2e
+against it:
 
 ```powershell
-./eng/test.ps1 -SkipBuild -ComposeE2E
+./eng/test.ps1 -SkipBuild -E2EBaseUrl http://127.0.0.1:8080
 ```
 
 ```bash
-./eng/test.sh --skip-build --compose-e2e
+./eng/test.sh --skip-build --e2e-base-url http://127.0.0.1:8080
 ```
 
-Use `SHARPLABNEXT_E2E_BASE_URL` to target a non-default deployment. The
-compatibility resolver can also be checked directly:
+The compatibility resolver can also be checked directly:
 
 ```powershell
 dotnet run --project src/Tools/SharpLabNext.CompatibilityCli -- validate
@@ -417,14 +405,11 @@ dotnet run --project src/Tools/SharpLabNext.CompatibilityCli -- validate
 
 ## Release And Deployment
 
-`eng/release.ps1` and `eng/release.sh` build the complete Linux image set and
-produce an offline bundle. `eng/bundle.ps1` and `eng/bundle.sh` package only an
-already-built and validated image set. The ordinary unsigned bundle is directly
-deployable. A formally signed release additionally requires verifiable source
-and image provenance, an out-of-band trusted signing key, and the identity,
-security, smoke, performance and browser gates. Do not deploy
-`deploy/compose.prod.yaml` by itself; the generated bundle overlay supplies the
-immutable image and worker identities required for startup.
+`eng/release.ps1` and `eng/release.sh` build the complete image set and write
+`artifacts/release/<tag>/` (see [Release](#release) and [Deploy](#deploy)).
+Deploy from that directory rather than from the files under `deploy/`: its
+`.env` and `runtime-profiles` supply the image identities that Compose, Gateway
+and Runtime Supervisor verify at startup.
 
 ## Extending SharpLabNext
 
@@ -448,13 +433,13 @@ user code outside Runtime Supervisor-managed containers.
 
 ## Security
 
-Every bundle contains an editable default internal-service token for immediate
-startup. Replace it before exposing the deployment to another machine or an
-untrusted network. GitHub OAuth remains disabled until its external client
-secret is configured. Keep Gateway behind a trusted reverse proxy, do not
+A release directory does not ship an internal-service token: create a random
+secret at `secrets/internal-service-token` before starting it. The repository's
+`deploy/secrets/internal-service-token` is only for local and CI testing and
+must not be used elsewhere. GitHub OAuth remains disabled until its external
+client secret is configured. Keep Gateway behind a trusted reverse proxy, do not
 expose internal worker networks, and retain the supplied seccomp/AppArmor and
-resource limits. Formally signed releases should be verified against an
-out-of-band public key or fingerprint.
+resource limits.
 
 The repository does not currently publish a dedicated vulnerability-reporting
 address. Do not post credentials or live exploit details in a public issue;
@@ -466,4 +451,4 @@ published.
 SharpLabNext's own code is licensed under the
 [BSD 2-Clause License](LICENSE). Third-party components and copied compatibility
 data retain their original licenses and notices; see
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and the generated release SBOMs.
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

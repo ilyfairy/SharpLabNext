@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "wine-netfx40-linux-x64",
-  "image": "sharplabnext/runtime-wine-netfx40-linux-x64:content",
+  "image": "sharplabnext/runtime-netfx-linux-x64:content",
   "family": "netfx-clr-wine",
   "acceptedRuntimeFamilies": [
     "netfx-clr-wine"
@@ -16,7 +16,7 @@
   "runtimeCommit": "not-applicable",
   "jitVersion": "not-applicable",
   "jitCommit": "not-applicable",
-  "runtimeImageId": "sha256:4a526b49ae94b8fc37bab8695fcb9a1c2f18e4b51d27d3ee1152c68cfb3bd6bf",
+  "runtimeImageId": "sharplabnext/runtime-netfx-linux-x64:content",
   "rid": "linux-x64",
   "architecture": "x64",
   "cpuFeatureProfile": "x64-v2",
@@ -36,7 +36,7 @@
     "isolationKind": "wine",
     "environmentKind": "wine",
     "executionUser": "0:0",
-    "winePrefixPath": "/opt/wine-netfx-clr4"
+    "winePrefixPath": "/opt/wine-netfx/netfx40"
   },
   "operations": {
     "run": {
@@ -72,7 +72,7 @@
     "runnerKind": "wine-netfx",
     "dotNetHostPath": "/usr/lib/wine/wine64",
     "wineHostPath": "/usr/lib/wine/wine64",
-    "winePrefixPath": "/opt/wine-netfx-clr4",
+    "winePrefixPath": "/opt/wine-netfx/netfx40",
     "runnerAssemblyPath": "/opt/sharplabnext/SharpLabNext.TargetRuntimeRunner.exe",
     "jitInspectorAssemblyPath": "/opt/sharplabnext/SharpLabNext.WineRunner.dll"
   },

@@ -1,3 +1,4 @@
+# Development stack: the images docker-bake.hcl builds with its default TAG=content (see eng/README.md).
 name: sharplabnext
 
 x-service-environment: &service-environment
@@ -28,19 +29,10 @@ x-service-defaults: &service-defaults
     - source: internal-service-token
       target: sharplabnext-internal-service-token
 
-x-worker-build: &worker-build
-  context: ..
-  dockerfile: deploy/docker/Dockerfile.worker
-
 services:
   gateway:
     <<: *service-defaults
     image: sharplabnext/gateway:content
-    build:
-      context: ..
-      dockerfile: deploy/docker/Dockerfile.gateway
-      args:
-        VERSION: content
     ports:
       - "${SHARPLABNEXT_BIND_ADDRESS:-0.0.0.0}:${SHARPLABNEXT_HTTP_PORT:-8080}:8080"
     networks:
@@ -127,13 +119,6 @@ services:
   artifact-store:
     <<: *service-defaults
     image: sharplabnext/artifact-store:content
-    build:
-      <<: *worker-build
-      args:
-        PROJECT_PATH: src/ArtifactStore/SharpLabNext.ArtifactStore/SharpLabNext.ArtifactStore.csproj
-        ASSEMBLY_NAME: SharpLabNext.ArtifactStore.dll
-        SERVICE_TITLE: SharpLabNext Artifact Store
-        VERSION: content
     volumes:
       - artifact-data:/var/lib/sharplabnext
     environment:
@@ -143,13 +128,6 @@ services:
   runtime-supervisor:
     <<: *service-defaults
     image: sharplabnext/runtime-supervisor:content
-    build:
-      <<: *worker-build
-      args:
-        PROJECT_PATH: src/Supervisor/SharpLabNext.RuntimeSupervisor/SharpLabNext.RuntimeSupervisor.csproj
-        ASSEMBLY_NAME: SharpLabNext.RuntimeSupervisor.dll
-        SERVICE_TITLE: SharpLabNext Runtime Supervisor
-        VERSION: content
     group_add:
       - "${DOCKER_GID:-0}"
     volumes:
@@ -172,7 +150,6 @@ services:
     pull_policy: never
     environment:
       <<: *service-environment
-      ReferenceSetAttestation__Required: "true"
       RoslynWorker__ReleaseId: content
       RoslynWorker__WorkerImageId: sharplabnext/worker-roslyn-stable:content
       RoslynWorker__BuildProcess__MaximumConcurrentProcesses: "8"
@@ -184,7 +161,6 @@ services:
     image: sharplabnext/worker-roslyn-netfx48:content
     environment:
       <<: *service-environment
-      ReferenceSetAttestation__Required: "true"
       RoslynWorker__ReleaseId: content
       RoslynWorker__WorkerImageId: sharplabnext/worker-roslyn-netfx48:content
       RoslynWorker__BuildProcess__MaximumConcurrentProcesses: "8"
@@ -197,7 +173,6 @@ services:
     pull_policy: never
     environment:
       <<: *service-environment
-      ReferenceSetAttestation__Required: "true"
       RoslynWorker__ReleaseId: content
       RoslynWorker__WorkerImageId: sharplabnext/worker-roslyn-main:content
       RoslynWorker__BuildProcess__MaximumConcurrentProcesses: "8"
@@ -209,24 +184,15 @@ services:
     image: sharplabnext/worker-roslyn-const-generics:content
     environment:
       <<: *service-environment
-      ReferenceSetAttestation__Required: "true"
       RoslynWorker__ReleaseId: content
       RoslynWorker__WorkerImageId: sharplabnext/worker-roslyn-const-generics:content
       RoslynWorker__BuildProcess__MaximumConcurrentProcesses: "8"
       RoslynWorker__DevelopmentArtifactEnvelope__Enabled: "true"
       RoslynWorker__DevelopmentArtifactEnvelope__MaxBytes: "33554432"
-      ReferenceSets__const-generics-ref__Path: /reference-sets/const-generics-ref
 
   worker-artifacts-default:
     <<: *service-defaults
     image: sharplabnext/worker-artifacts-default:content
-    build:
-      <<: *worker-build
-      args:
-        PROJECT_PATH: src/Workers/Artifacts.Default/SharpLabNext.Worker.Artifacts.Default/SharpLabNext.Worker.Artifacts.Default.csproj
-        ASSEMBLY_NAME: SharpLabNext.Worker.Artifacts.Default.dll
-        SERVICE_TITLE: SharpLabNext Default Artifact Worker
-        VERSION: content
     environment:
       <<: *service-environment
       ArtifactWorker__ReleaseId: content
@@ -266,13 +232,6 @@ services:
   worker-artifacts-il-assembler:
     <<: *service-defaults
     image: sharplabnext/worker-artifacts-il-assembler:content
-    build:
-      <<: *worker-build
-      args:
-        PROJECT_PATH: src/Workers/Artifacts.ILAssembler/SharpLabNext.Worker.Artifacts.ILAssembler/SharpLabNext.Worker.Artifacts.ILAssembler.csproj
-        ASSEMBLY_NAME: SharpLabNext.Worker.Artifacts.ILAssembler.dll
-        SERVICE_TITLE: SharpLabNext IL Assembler Artifact Worker
-        VERSION: content
     depends_on:
       artifact-store:
         condition: service_started
@@ -285,55 +244,39 @@ services:
   worker-fsharp:
     <<: *service-defaults
     image: sharplabnext/worker-fsharp:content
-    build:
-      <<: *worker-build
-      args:
-        PROJECT_PATH: src/Workers/FSharp/SharpLabNext.Worker.FSharp/SharpLabNext.Worker.FSharp.csproj
-        ASSEMBLY_NAME: SharpLabNext.Worker.FSharp.dll
-        SERVICE_TITLE: SharpLabNext F# Worker
-        VERSION: content
     environment:
       <<: *service-environment
-      ReferenceSetAttestation__Required: "true"
       FSharpWorker__ReleaseId: content
       FSharpWorker__WorkerImageId: sharplabnext/worker-fsharp:content
       FSharpWorker__BuildProcess__MaximumConcurrentProcesses: "8"
       FSharpWorker__DevelopmentArtifactEnvelope__Enabled: "true"
       FSharpWorker__DevelopmentArtifactEnvelope__MaxBytes: "33554432"
-      ReferenceSets__net10-ref__Path: /reference-sets/net10-ref
-      ReferenceSets__net11-preview-ref__Path: /reference-sets/net11-preview-ref
 
   worker-gsharp:
     <<: *service-defaults
     image: sharplabnext/worker-gsharp:content
     environment:
       <<: *service-environment
-      ReferenceSetAttestation__Required: "true"
       GSharp__ReleaseId: content
       GSharp__WorkerImageId: sharplabnext/worker-gsharp:content
-      ReferenceSets__net10-ref__Path: /reference-sets/net10-ref
 
   worker-peachpie:
     <<: *service-defaults
     image: sharplabnext/worker-peachpie:content
     environment:
       <<: *service-environment
-      ReferenceSetAttestation__Required: "true"
       PeachPie__ReleaseId: content
       PeachPie__WorkerImageId: sharplabnext/worker-peachpie:content
       PeachPie__BuildProcess__MaximumConcurrentProcesses: "8"
-      ReferenceSets__net10-ref__Path: /reference-sets/net10-ref
 
   worker-lisp:
     <<: *service-defaults
     image: sharplabnext/worker-lisp:content
     environment:
       <<: *service-environment
-      ReferenceSetAttestation__Required: "true"
       Lisp__ReleaseId: content
       Lisp__WorkerImageId: sharplabnext/worker-lisp:content
       Lisp__BuildProcess__MaximumConcurrentProcesses: "2"
-      ReferenceSets__net10-ref__Path: /reference-sets/net10-ref
 
   worker-cppcli:
     <<: *service-defaults
@@ -349,7 +292,6 @@ services:
       - /opt/wine-dotnet/drive_c/users/root/Temp:rw,exec,nosuid,nodev,size=256m,mode=1777
     environment:
       <<: *service-environment
-      ReferenceSetAttestation__Required: "true"
       CppCli__ReleaseId: content
       CppCli__WorkerImageId: sharplabnext/worker-cppcli:content
       CppCli__CompilerVersion: "19.51.36248"
@@ -372,43 +314,24 @@ services:
       - /opt/wine-jsharp20/drive_c/users/root/Temp:rw,exec,nosuid,nodev,size=256m,mode=1777
     environment:
       <<: *service-environment
-      ReferenceSetAttestation__Required: "true"
       JSharp__ReleaseId: content
       JSharp__WorkerImageId: sharplabnext/worker-jsharp:content
 
   worker-il:
     <<: *service-defaults
     image: sharplabnext/worker-il:content
-    build:
-      <<: *worker-build
-      args:
-        PROJECT_PATH: src/Workers/IL/SharpLabNext.Worker.IL/SharpLabNext.Worker.IL.csproj
-        ASSEMBLY_NAME: SharpLabNext.Worker.IL.dll
-        SERVICE_TITLE: SharpLabNext Mobius IL Worker
-        VERSION: content
     environment:
       <<: *service-environment
-      ReferenceSetAttestation__Required: "true"
       IlWorker__ReleaseId: content
       IlWorker__WorkerImageId: sharplabnext/worker-il:content
       IlWorker__DevelopmentArtifactEnvelope__Enabled: "true"
       IlWorker__DevelopmentArtifactEnvelope__MaxBytes: "33554432"
-      ReferenceSets__net10-ref__Path: /reference-sets/net10-ref
-      ReferenceSets__net11-preview-ref__Path: /reference-sets/net11-preview-ref
 
   worker-minilang:
     <<: *service-defaults
     image: sharplabnext/worker-minilang:content
-    build:
-      <<: *worker-build
-      args:
-        PROJECT_PATH: samples/Languages/SharpLabNext.SampleLanguage.Worker/SharpLabNext.SampleLanguage.Worker.csproj
-        ASSEMBLY_NAME: SharpLabNext.SampleLanguage.Worker.dll
-        SERVICE_TITLE: SharpLabNext MiniLang SDK Sample Worker
-        VERSION: content
     environment:
       <<: *service-environment
-      ReferenceSetAttestation__Required: "true"
       MINILANG_RELEASE_ID: content
       MINILANG_WORKER_IMAGE_ID: sharplabnext/worker-minilang:content
 

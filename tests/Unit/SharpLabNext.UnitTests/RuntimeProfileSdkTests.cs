@@ -654,9 +654,9 @@ public sealed class RuntimeProfileSdkTests
     }
 
     [Fact]
-    public void WineNetFxProfileAcceptsTheDedicatedClr2AndClr4Prefixes()
+    public void WineNetFxProfileAcceptsPerReleasePrefixes()
     {
-        foreach (var prefix in new[] { "/opt/wine-netfx-clr2", "/opt/wine-netfx-clr4" })
+        foreach (var prefix in new[] { "/opt/wine-netfx/netfx20", "/opt/wine-netfx/netfx48" })
         {
             var profile = WineProfile();
             profile.Layout.WinePrefixPath = prefix;
@@ -1178,8 +1178,8 @@ public sealed class RuntimeProfileSdkTests
         Capabilities = ["run"],
         ProvidedRuntimeFeatureTags = ["runtime.netfx48-wine"],
         AllowedSecurityPolicyIds = ["runtime-job-wine-netfx"],
-        Container = new RuntimeContainerDefinition { IsolationKind = RuntimeContainerIsolationKinds.Wine, EnvironmentKind = RuntimeContainerEnvironmentKinds.Wine, ExecutionUser = RuntimeContainerExecutionUsers.Root, WinePrefixPath = "/opt/wine-dotnet" },
-        Layout = new RuntimeImageLayout { RunnerKind = RuntimeRunnerKinds.WineNetFx, RunnerAssemblyPath = "/opt/sharplabnext/SharpLabNext.WineRunner.dll", WineHostPath = "/usr/lib/wine/wine64", WinePrefixPath = "/opt/wine-dotnet" }
+        Container = new RuntimeContainerDefinition { IsolationKind = RuntimeContainerIsolationKinds.Wine, EnvironmentKind = RuntimeContainerEnvironmentKinds.Wine, ExecutionUser = RuntimeContainerExecutionUsers.Root, WinePrefixPath = "/opt/wine-netfx/netfx48" },
+        Layout = new RuntimeImageLayout { RunnerKind = RuntimeRunnerKinds.WineNetFx, RunnerAssemblyPath = "/opt/sharplabnext/SharpLabNext.WineRunner.dll", WineHostPath = "/usr/lib/wine/wine64", WinePrefixPath = "/opt/wine-netfx/netfx48" }
     };
 
     private static RuntimeProfileDefinition DesktopClrJitWineProfile()

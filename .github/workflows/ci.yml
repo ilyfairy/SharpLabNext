@@ -126,8 +126,8 @@ jobs:
     needs:
       - backend
       - frontend
-    # The full stack contains licensed inputs. Enable this only on the trusted
-    # runner that retains artifacts/prerequisites and uses the Docker driver.
+    # The full stack contains licensed Microsoft inputs. Enable this only on the
+    # trusted runner that uses the Docker driver.
     if: vars.SHARPLABNEXT_PRIVATE_E2E_ENABLED == 'true' && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, Linux, X64, sharplabnext-private]
     timeout-minutes: 720
@@ -136,7 +136,8 @@ jobs:
       SHARPLABNEXT_BIND_ADDRESS: 127.0.0.1
       SHARPLABNEXT_HTTP_PORT: 8080
       SHARPLABNEXT_E2E_BASE_URL: http://127.0.0.1:8080
-      SHARPLABNEXT_CI_BUNDLE: ${{ github.workspace }}/.tmp/sharplabnext-ci-bundle-${{ github.run_id }}-${{ github.run_attempt }}
+      SHARPLABNEXT_CI_TAG: ci-${{ github.run_id }}-${{ github.run_attempt }}
+      SHARPLABNEXT_CI_BUNDLE: ${{ github.workspace }}/artifacts/release/ci-${{ github.run_id }}-${{ github.run_attempt }}
       SHARPLABNEXT_RUNTIME_RESOURCE_SCOPE: sharplabnext-ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Check out source
@@ -171,41 +172,28 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Verify retained licensed prerequisite cache
-        shell: bash
-        run: |
-          set -euo pipefail
-          node eng/prerequisite-cache.mjs verify \
-            --repository-root . \
-            --accept-microsoft-licenses
-
       - name: Build every planned image and create deployment metadata
         shell: bash
         timeout-minutes: 600
         run: |
           set -euo pipefail
-          bash ./eng/release.sh \
-            --output "$SHARPLABNEXT_CI_BUNDLE" \
-            --metadata-only \
-            --accept-microsoft-licenses
+          bash ./eng/release.sh --tag "$SHARPLABNEXT_CI_TAG" --skip-tests --accept-microsoft-licenses
+          mkdir -p "$SHARPLABNEXT_CI_BUNDLE/secrets"
+          cp deploy/secrets/internal-service-token "$SHARPLABNEXT_CI_BUNDLE/secrets/"
 
       - name: Validate immutable local deployment metadata
         shell: bash
         run: |
           set -euo pipefail
-          runtime_image="$(
-            jq -er '.images[] | select(.id == "dotnet-10-linux-x64") | .imageId' \
-              "$SHARPLABNEXT_CI_BUNDLE/bundle.json"
-          )"
+          runtime_image="$(jq -er '.runtimeImageId' "$SHARPLABNEXT_CI_BUNDLE/runtime-profiles/dotnet-10-linux-x64.json")"
           if [[ ! "$runtime_image" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo 'Bundle runtime image ID is not an immutable sha256 digest.' >&2
+            echo 'Release runtime image ID is not an immutable sha256 digest.' >&2
             exit 1
           fi
           echo "SHARPLABNEXT_E2E_RUNTIME_IMAGE=$runtime_image" >> "$GITHUB_ENV"
           docker compose \
             --project-name "$COMPOSE_PROJECT_NAME" \
-            --file "$SHARPLABNEXT_CI_BUNDLE/compose.prod.yaml" \
-            --file "$SHARPLABNEXT_CI_BUNDLE/compose.generated.yaml" \
+            --file "$SHARPLABNEXT_CI_BUNDLE/compose.yaml" \
             config --quiet
 
       - name: Start production Compose without pulls
@@ -216,8 +204,7 @@ jobs:
           compose=(
             docker compose
             --project-name "$COMPOSE_PROJECT_NAME"
-            --file "$SHARPLABNEXT_CI_BUNDLE/compose.prod.yaml"
-            --file "$SHARPLABNEXT_CI_BUNDLE/compose.generated.yaml"
+            --file "$SHARPLABNEXT_CI_BUNDLE/compose.yaml"
           )
           "${compose[@]}" config > artifacts/compose-e2e/compose.resolved.yaml
           "${compose[@]}" up \
@@ -289,13 +276,11 @@ jobs:
         run: |
           set +e
           mkdir -p artifacts/compose-e2e
-          if [[ -f "$SHARPLABNEXT_CI_BUNDLE/compose.prod.yaml" && \
-                -f "$SHARPLABNEXT_CI_BUNDLE/compose.generated.yaml" ]]; then
+          if [[ -f "$SHARPLABNEXT_CI_BUNDLE/compose.yaml" ]]; then
             compose=(
               docker compose
               --project-name "$COMPOSE_PROJECT_NAME"
-              --file "$SHARPLABNEXT_CI_BUNDLE/compose.prod.yaml"
-              --file "$SHARPLABNEXT_CI_BUNDLE/compose.generated.yaml"
+              --file "$SHARPLABNEXT_CI_BUNDLE/compose.yaml"
             )
             "${compose[@]}" ps --all > artifacts/compose-e2e/compose.ps.txt 2>&1
             "${compose[@]}" logs --no-color --timestamps > artifacts/compose-e2e/compose.log 2>&1
@@ -319,11 +304,9 @@ jobs:
         shell: bash
         run: |
           set +e
-          if [[ -f "$SHARPLABNEXT_CI_BUNDLE/compose.prod.yaml" && \
-                -f "$SHARPLABNEXT_CI_BUNDLE/compose.generated.yaml" ]]; then
+          if [[ -f "$SHARPLABNEXT_CI_BUNDLE/compose.yaml" ]]; then
             docker compose \
               --project-name "$COMPOSE_PROJECT_NAME" \
-              --file "$SHARPLABNEXT_CI_BUNDLE/compose.prod.yaml" \
-              --file "$SHARPLABNEXT_CI_BUNDLE/compose.generated.yaml" \
+              --file "$SHARPLABNEXT_CI_BUNDLE/compose.yaml" \
               down --volumes --remove-orphans --timeout 15
           fi

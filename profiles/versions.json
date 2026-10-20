@@ -17,6 +17,7 @@
       "support": "legacy",
       "supportEnds": "2018-10-01",
       "linux": {
+        "baseImage": "mcr.microsoft.com/dotnet/core/runtime:1.1.13-stretch@sha256:e5a5701f73eb4013d1b542c835113b240109cb4017a29032766b639103745314",
         "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/2.0.9/dotnet-runtime-2.0.9-linux-x64.tar.gz",
         "sha512": "2b49b24ef712fbfc056e0fda95ff18037b4ec938ca8bb41f4c336b6a50870e922f5093684ac92c4bb8e1155b03c36d132d7f90817793f31c9ade5267fff6629a"
       },
@@ -44,6 +45,7 @@
       "support": "legacy",
       "supportEnds": "2021-08-21",
       "linux": {
+        "baseImage": "mcr.microsoft.com/dotnet/core/runtime:2.1.30-stretch-slim@sha256:ea0a74b6a3804708cab2dd72caa6f9d58240dd862d7bccd748018d368ba8efe2",
         "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/2.1.30/dotnet-runtime-2.1.30-linux-x64.tar.gz",
         "sha512": "b7433c9f03f7363759a044b50d8cca9486cfe402fdf62163696ba6a172e9839a140553e3d3298bb75c89dda2f6f4bec294847411f3fc2796fa4881a2b01a7178"
       },
@@ -71,6 +73,7 @@
       "support": "legacy",
       "supportEnds": "2019-12-23",
       "linux": {
+        "baseImage": "mcr.microsoft.com/dotnet/core/runtime:2.2.8-stretch-slim@sha256:8f81aab10b63e73c0797fe728f3d0e9134387c02aa4c1c418eb30639f07964e5",
         "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/2.2.8/dotnet-runtime-2.2.8-linux-x64.tar.gz",
         "sha512": "b818557b0090ec047be0fb2e5ffee212e23e8417e1b0164f455e3a880bf5b94967dc4c86d6ed82397af9acc1f7415674904f6225a1abff85d28d2a6d5de8073b"
       },
@@ -98,6 +101,7 @@
       "support": "legacy",
       "supportEnds": "2020-03-03",
       "linux": {
+        "baseImage": "mcr.microsoft.com/dotnet/core/runtime:3.0.3-buster-slim@sha256:490b4a95e8d3cf651f648f05ebd12a8dfa53f0e0d73aed6159a443f6b2287650",
         "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/3.0.3/dotnet-runtime-3.0.3-linux-x64.tar.gz",
         "sha512": "3d1f0ba2f293f43e087a8940a0f4736561f43b9f28bc5beda79a61f887e258543aea4dc71e88414a7c6e271dcda984a989afb62fc659a72223707a179cdde9c5"
       },
@@ -125,6 +129,7 @@
       "support": "legacy",
       "supportEnds": "2022-12-13",
       "linux": {
+        "baseImage": "mcr.microsoft.com/dotnet/core/runtime:3.1.32-buster-slim@sha256:341b5768c787690f502625e510041ffeb17851a6b40acffa8a1c717475e24057",
         "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/3.1.32/dotnet-runtime-3.1.32-linux-x64.tar.gz",
         "sha512": "a1de9bbc3d2e3a4f5f52b7742c678b182a58a724d36232997511e390027044d60144a7e010a29d6ee016ec91f2911daef28ac5712a827fff8bdde73314b7e002"
       },
@@ -152,6 +157,7 @@
       "support": "legacy",
       "supportEnds": "2022-05-10",
       "linux": {
+        "baseImage": "mcr.microsoft.com/dotnet/runtime-deps:5.0.17-bullseye-slim-amd64@sha256:4ad701bcf8b58aa254fb81915597e7d3a89764fc029e9bff3046ca7abfbd3e0a",
         "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/5.0.17/dotnet-runtime-5.0.17-linux-x64.tar.gz",
         "sha512": "a9c4784930a977abbc42aff1337dda06ec588c1ec4769a59f9fcab4d5df4fc9efe65f8e61e5433db078f67a94ea2dfe870c32c482a50d4c16283ffacacff4261"
       },
@@ -181,6 +187,7 @@
       "support": "legacy",
       "supportEnds": "2024-11-12",
       "linux": {
+        "baseImage": "mcr.microsoft.com/dotnet/runtime-deps:6.0.36-bookworm-slim-amd64@sha256:3ea9957629b2d75980b7b291cc3d59cbeca78aaf1d4f0cac7571e449347855d8",
         "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/6.0.36/dotnet-runtime-6.0.36-linux-x64.tar.gz",
         "sha512": "afb6018fcabec468ccd7ae2f1131d8c9de7f4de7645b8f0c223efbbdbfdc515fb0642a399ebfe372c02044416c4cae463c9c802cd156b9da4181efff0e33ee94"
       },
@@ -204,13 +211,13 @@
       "jit": "checked",
       "checkedJit": {
         "sourceSha512": "84a708e22ec056af855b507e41f206224f9921dc45ae3df0953e77aa52ed9291d1dfa65f53858cf7349a91ee729c7ee7264b2578c6df5447ca5a2a5a9cbb2a91",
-        "pgo": "disabled-by-flag",
+        "builderImage": "mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-20.04-amd64@sha256:31fc9eb29aaacaa1f2ccc0836007e73458a2986d6a7e28ba291eae52b378ec66",
+        "buildFlags": "-nopgooptimize -skipgenerateversion",
+        "sourceMapping": "none",
         "bootstrapSdk": {
-          "version": "6.0.135",
           "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/6.0.135/dotnet-sdk-6.0.135-linux-x64.tar.gz",
           "sha512": "f990fa0636385a3a4ea6b0e1ccaa45613fef442d3610015236fc2474895f2c2446559f2fb942c901171bb847cd825fcc575fb82d120cc5d1cf175d5c0ae01cff"
-        },
-        "versionGeneration": "skip-by-upstream-flag"
+        }
       }
     },
     {
@@ -221,6 +228,7 @@
       "support": "legacy",
       "supportEnds": "2024-05-14",
       "linux": {
+        "baseImage": "mcr.microsoft.com/dotnet/runtime-deps:7.0.20-bookworm-slim-amd64@sha256:f9fc3fba459ff026298bafd637b3ec2304a44965bbbaeae5c3da8db8d2b87d99",
         "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/7.0.20/dotnet-runtime-7.0.20-linux-x64.tar.gz",
         "sha512": "87855297338555a7b577d7e314e5dbf2c2350f8c867a489cd1e535634bad5c123a1871464d37fc9421837ff5d426c2eadecbe0f60bbf3fd32bc2461f47790a40"
       },
@@ -245,7 +253,9 @@
       "jit": "checked",
       "checkedJit": {
         "sourceSha512": "73bc874f521071274148eca339e42db20c96159ec249881bb166d724c15e683d645a177d9b639b89fca95f2bf0ca6d9c2aa8664164ac9e79064000d5b39147c8",
-        "pgo": "disabled-by-default"
+        "builderImage": "mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-20.04-amd64@sha256:31fc9eb29aaacaa1f2ccc0836007e73458a2986d6a7e28ba291eae52b378ec66",
+        "buildFlags": "",
+        "sourceMapping": "checked-jit-debug-info"
       }
     },
     {
@@ -256,6 +266,7 @@
       "support": "maintenance",
       "supportEnds": "2026-11-10",
       "linux": {
+        "baseImage": "mcr.microsoft.com/dotnet/runtime-deps:8.0.29-bookworm-slim-amd64@sha256:f7009d0f32920b9cd41aae06887292dfee88c87d5f3e29d9070ac908224d7201",
         "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/8.0.29/dotnet-runtime-8.0.29-linux-x64.tar.gz",
         "sha512": "2739a48f5ec81738d05376f7bf26b2efc5297639db3f4748b458d54bf795a084c5bd47886449b9996eb1a3371bb8c3900d72049e8f0150d0a5ac8230ef38a65e"
       },
@@ -280,7 +291,9 @@
       "jit": "checked",
       "checkedJit": {
         "sourceSha512": "a2a11924bead818618dd42775f3e707ce02f138210cc031313dca76feaa77ac2134d208fe5b3f9c47658c366a0448d75ac4d4f09e1980e726696d07981a5825e",
-        "pgo": "disabled-by-default"
+        "builderImage": "mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-22.04@sha256:bc0edbd1de4e727c4f0a91dc90058a8229a18c092dbb55c700b8e99242b75b5e",
+        "buildFlags": "",
+        "sourceMapping": "checked-jit-debug-info"
       }
     },
     {
@@ -291,6 +304,7 @@
       "support": "maintenance",
       "supportEnds": "2026-11-10",
       "linux": {
+        "baseImage": "mcr.microsoft.com/dotnet/runtime-deps:9.0.18-bookworm-slim-amd64@sha256:ff52f158f118e80084e7d08d19e7eddd0919930dfb73ce5951bb4cc23e8ae249",
         "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/9.0.18/dotnet-runtime-9.0.18-linux-x64.tar.gz",
         "sha512": "97eb89a5a3781b9761e2a850996912ae81b96996089c78abcebbc441113457088bfcbd7cf1fa97d3036f7ac8fe22c7d30e043e93ecafc910f07b73317c73bad5"
       },
@@ -315,7 +329,9 @@
       "jit": "checked",
       "checkedJit": {
         "sourceSha512": "17d8331d536e9ed2adc8a60f90c5d551d397df7e00ac07ef67790603e5abced3623f1e4c62b53e8d3d23d2ab1329c5dcd530e9a282083e71274763fb80913f91",
-        "pgo": "disabled-by-default"
+        "builderImage": "mcr.microsoft.com/dotnet-buildtools/prereqs:ubuntu-22.04@sha256:bc0edbd1de4e727c4f0a91dc90058a8229a18c092dbb55c700b8e99242b75b5e",
+        "buildFlags": "",
+        "sourceMapping": "checked-jit-debug-info"
       }
     },
     {
@@ -326,6 +342,7 @@
       "support": "active",
       "supportEnds": "2028-11-14",
       "linux": {
+        "baseImage": "mcr.microsoft.com/dotnet/runtime-deps:10.0.9-noble-amd64@sha256:2785f3f766217c9af963efa7cc299b01cd5c6c55ca97d41d5e914303e43b7878",
         "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/10.0.10/dotnet-runtime-10.0.10-linux-x64.tar.gz",
         "sha512": "74b2b41ee177fe72da02741d5ba30e8a3c5ead44151d7a72a04ed81a0a933e827f5f8cfcc048ba4e8de5aeb7651953761b7586277d0bcce2e01323ca29ccb813"
       },
@@ -358,6 +375,7 @@
       "tfm": "net11.0",
       "support": "preview",
       "linux": {
+        "baseImage": "mcr.microsoft.com/dotnet/runtime-deps:10.0.9-noble-amd64@sha256:2785f3f766217c9af963efa7cc299b01cd5c6c55ca97d41d5e914303e43b7878",
         "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/11.0.0-preview.6.26359.118/dotnet-runtime-11.0.0-preview.6.26359.118-linux-x64.tar.gz",
         "sha512": "ce5530c0314dd38d6f1b8348fbddf65341cee31e05ebddfd7906937c785d799c0d2b95f920d0457f5de5371bd0ede98df9fd8c9588ee58029864d599dd6e1565"
       },
@@ -394,7 +412,23 @@
     ]
   },
   "wine": {
-    "version": "9.0"
+    "ubuntuSnapshot": "20260810T000000Z",
+    "version": "9.0~repack-4build3",
+    "winetricks": "20240105-2",
+    "downloads": {
+      "dotnet35sp1/dotnetfx35.exe": {
+        "url": "https://download.microsoft.com/download/2/0/e/20e90413-712f-438c-988e-fdaa79a8ac3d/dotnetfx35.exe",
+        "sha256": "0582515bde321e072f8673e829e175ed2e7a53e803127c50253af76528e66bc1"
+      },
+      "NDP451-KB2858728-x86-x64-AllOS-ENU.exe": {
+        "url": "https://download.microsoft.com/download/1/6/7/167F0D79-9317-48AE-AEDB-17120579F8E2/NDP451-KB2858728-x86-x64-AllOS-ENU.exe",
+        "sha256": "5ded8628ce233a5afa8e0efc19ad34690f05e9bb492f2ed0413508546af890fe"
+      },
+      "NDP47-KB3186497-x86-x64-AllOS-ENU.exe": {
+        "url": "https://download.visualstudio.microsoft.com/download/pr/2dfcc711-bb60-421a-a17b-76c63f8d1907/e5c0231bd5d51fffe65f8ed7516de46a/ndp47-kb3186497-x86-x64-allos-enu.exe",
+        "sha256": "d9690c83d7ce56b2804ea34aef79ce34b242d60b9cec16385bce1340cfe00883"
+      }
+    }
   },
   "netfx": [
     {
@@ -413,7 +447,10 @@
       "features": [
         "run",
         "jit-asm"
-      ]
+      ],
+      "install": {
+        "verb": "dotnet20"
+      }
     },
     {
       "id": "netfx30",
@@ -430,7 +467,10 @@
       "features": [
         "run",
         "jit-asm"
-      ]
+      ],
+      "install": {
+        "verb": "dotnet35sp1"
+      }
     },
     {
       "id": "netfx35",
@@ -448,7 +488,10 @@
       "features": [
         "run",
         "jit-asm"
-      ]
+      ],
+      "install": {
+        "verb": "dotnet35sp1"
+      }
     },
     {
       "id": "netfx40",
@@ -466,7 +509,10 @@
       "features": [
         "run",
         "jit-asm"
-      ]
+      ],
+      "install": {
+        "verb": "dotnet40"
+      }
     },
     {
       "id": "netfx45",
@@ -484,7 +530,10 @@
       "features": [
         "run",
         "jit-asm"
-      ]
+      ],
+      "install": {
+        "verb": "dotnet45"
+      }
     },
     {
       "id": "netfx451",
@@ -502,7 +551,12 @@
       "features": [
         "run",
         "jit-asm"
-      ]
+      ],
+      "install": {
+        "verb": "dotnet40",
+        "installer": "NDP451-KB2858728-x86-x64-AllOS-ENU.exe",
+        "arguments": "/q /norestart"
+      }
     },
     {
       "id": "netfx452",
@@ -520,7 +574,10 @@
       "features": [
         "run",
         "jit-asm"
-      ]
+      ],
+      "install": {
+        "verb": "dotnet452"
+      }
     },
     {
       "id": "netfx46",
@@ -538,7 +595,10 @@
       "features": [
         "run",
         "jit-asm"
-      ]
+      ],
+      "install": {
+        "verb": "dotnet46"
+      }
     },
     {
       "id": "netfx461",
@@ -556,7 +616,10 @@
       "features": [
         "run",
         "jit-asm"
-      ]
+      ],
+      "install": {
+        "verb": "dotnet461"
+      }
     },
     {
       "id": "netfx462",
@@ -573,7 +636,10 @@
       "features": [
         "run",
         "jit-asm"
-      ]
+      ],
+      "install": {
+        "verb": "dotnet462"
+      }
     },
     {
       "id": "netfx47",
@@ -590,7 +656,12 @@
       "features": [
         "run",
         "jit-asm"
-      ]
+      ],
+      "install": {
+        "verb": "dotnet462",
+        "installer": "NDP47-KB3186497-x86-x64-AllOS-ENU.exe",
+        "arguments": "/q /norestart"
+      }
     },
     {
       "id": "netfx471",
@@ -607,7 +678,10 @@
       "features": [
         "run",
         "jit-asm"
-      ]
+      ],
+      "install": {
+        "verb": "dotnet471"
+      }
     },
     {
       "id": "netfx472",
@@ -624,7 +698,10 @@
       "features": [
         "run",
         "jit-asm"
-      ]
+      ],
+      "install": {
+        "verb": "dotnet472"
+      }
     },
     {
       "id": "netfx48",
@@ -641,7 +718,125 @@
       "features": [
         "run",
         "jit-asm"
-      ]
+      ],
+      "install": {
+        "verb": "dotnet48"
+      }
     }
-  ]
+  ],
+  "toolchains": {
+    "roslynMain": {
+      "version": "5.10.0",
+      "commit": "83ca1a6465bb861e28a51cdbb4b56074b69cb5eb"
+    },
+    "gsharp": [
+      {
+        "id": "gsharp-stable",
+        "version": "0.3.33",
+        "repo": "DavidObando/gsharp",
+        "commit": "aaf35bb8d5e1e8704e982ad0ab95263451bd2d3d",
+        "sha256": "f52d21ef09b198bad69b7ac8dd5f6d2eaa91216b80bfc22e9610a1fef28f06d4"
+      },
+      {
+        "id": "gsharp-legacy-0.3.8",
+        "version": "0.3.8",
+        "repo": "DavidObando/gsharp",
+        "commit": "723cbdaeb3374ce9c7b36a6bf2c4e97ba25edf01",
+        "sha256": "d01510636cb7a4598f76fb01c8d2cf59898def757fd536049a92c359cd9c71fb"
+      }
+    ],
+    "peachpie": {
+      "version": "1.1.13",
+      "commit": "608bf30cf3f43f97e32825076a2cfdaa25043e50",
+      "licenseUrl": "https://raw.githubusercontent.com/peachpiecompiler/peachpie/608bf30cf3f43f97e32825076a2cfdaa25043e50/LICENSE.txt"
+    },
+    "dotcl": {
+      "version": "0.1.26",
+      "commit": "01894b57b65959eb6e5317e873c652b542454adc",
+      "linuxSha512": "ab28f60111282595abafc855f7482edcec1ac221a1427f8a29bf3009aead0a9f83b56d85351cc097527608ccc3b0f04a6b9ea2ff231c890deae02e89bfa8c7d7",
+      "windowsSha512": "7f4ffb5104a02f499223fa9b82e200443e1bbb83cc211de3bea33b52e9c5bd769300608608c473aea67886bee3745407bd9625897955539d10eadaf8bffc7bc9"
+    },
+    "jsil": {
+      "version": "0.8.2",
+      "sources": {
+        "jsil": {
+          "repo": "sq/JSIL",
+          "commit": "1d57d5427c87ab92ffa3ca4b82429cd7509796ba",
+          "sha256": "e165f0f03274068cab1a9738685b0e5322ce52f4066d365c7e53c3562304414c"
+        },
+        "meta": {
+          "repo": "sq/JSIL.Meta",
+          "commit": "b185a3d1a30e6d580456e6d78eaf07f0b06a13bb",
+          "sha256": "89c17085f16ce1b1718d9d3ae10920f367be13bb87ff6fa670e62f3899c10668"
+        },
+        "ilspy": {
+          "repo": "kg/ILSpy",
+          "commit": "2a9fb7086631f9f117c1864ad5c95e74cae4b679",
+          "sha256": "8802b2eb83f5baaa708c9a99c214c8d330696020376fe580c45cc11c2cf963e8"
+        },
+        "nrefactory": {
+          "repo": "icsharpcode/NRefactory",
+          "commit": "a2b55de351be2119b6f0c3a17c36b5b9adbd7c59",
+          "sha256": "b25625050e2b9c0b7490f37c48a7c4e6a5a5bc4d2f05ccf1b0a8542efb2db238"
+        },
+        "cecil": {
+          "repo": "jbevain/cecil",
+          "commit": "53df0bc39e48d8544020856e83f8d8a2e11c8a3a",
+          "sha256": "15627578d5653040ffa8a09659ce1f480535d83b434940056a37b7dece29fd03"
+        }
+      }
+    },
+    "constGenerics": {
+      "referenceVersion": "9.0.0-constgenerics.1.23470.1",
+      "versionToolsVersion": "8.0.0-beta.23516.4",
+      "runtime": {
+        "repo": "hez2010/runtime",
+        "commit": "79f7f1408b2c811904c983419b45139e654f1e46",
+        "sha256": "00f0f9fcfc083e931004ceaa914633990ad7e389ce8d21012b97af5844f501b4"
+      },
+      "roslyn": {
+        "version": "4.8.0",
+        "repo": "hez2010/roslyn",
+        "commit": "bcd209abd947ac1bc71ef1ee29bd8a02d8e78ffc",
+        "sha256": "e43c77373cc7dc07a58a73516fce5512f441b5435e7d17d0e18af41942dc7487"
+      },
+      "ilspy": {
+        "repo": "ilyfairy/ILSpy",
+        "commit": "a2042c704a935a5402c6d700626e52702866ed6d",
+        "sha256": "2b4f80b014d2bdacb71031c42cf3df6c9fef8194f5b4cc2a39c473f2c9f44b7e"
+      },
+      "forkPackages": [
+        {
+          "file": "system.collections.immutable.8.0.0-dev.nupkg",
+          "url": "https://pkgs.dev.azure.com/hez2010/20ccb654-b3c8-4f40-9c42-7d84d39993fd/_packaging/c52a6fa0-f11c-489f-bb91-743b56cf080f/nuget/v3/flat2/system.collections.immutable/8.0.0-dev/system.collections.immutable.8.0.0-dev.nupkg",
+          "sha256": "204d96f613cb1e19a063ccefebb3e58a8ca2a7cdfef9a8bd52e956bab17d5341"
+        },
+        {
+          "file": "system.reflection.metadata.8.0.0-dev.nupkg",
+          "url": "https://pkgs.dev.azure.com/hez2010/20ccb654-b3c8-4f40-9c42-7d84d39993fd/_packaging/c52a6fa0-f11c-489f-bb91-743b56cf080f/nuget/v3/flat2/system.reflection.metadata/8.0.0-dev/system.reflection.metadata.8.0.0-dev.nupkg",
+          "sha256": "f5faf1a6f2a65c68be3eb1bcf4deeeea43a5af9f31fa661be06c4a9786884904"
+        }
+      ]
+    },
+    "jsharp": {
+      "version": "2.0.50727.937",
+      "redistSha256": "3a7a6ff79eeb5d51f8bf4cab188f74de0a220722e3d9d97858092ea3ef41b2b0"
+    },
+    "cppcli": {
+      "compilerVersion": "19.51.36248",
+      "msvcWine": {
+        "commit": "514f8ea34842cd6d831804d0e9658d3a32870ae1",
+        "sha256": "ad0d0aef7590fbe2c2338abc289be36c869ff9a076e7790f7d62b483458f5e55"
+      },
+      "visualStudioManifest": {
+        "url": "https://download.visualstudio.microsoft.com/download/pr/e05c0bc8-d058-4b2b-937c-1c80073d7633/6bc8ae0aa34a6dfb62a5d4b83673949165d7bbc4c6dd59979f45a68f62ff2358/VisualStudio.vsman",
+        "sha256": "b20492a4acb679cabdd4c7f7168a82d56b8c1079c9d8f5a3ef3550fea08ba4e8"
+      },
+      "netfx48DeveloperPack": {
+        "url": "https://download.microsoft.com/download/6/4/2/642ec242-448b-49a1-8371-5d9c202eaa46/NDP48-DevPack-ENU.exe",
+        "sha256": "b37882cda5610b291b2a984e4c2270f67a448f79d6b1f78337736c95b35c5a7f"
+      },
+      "components": "Microsoft.VisualStudio.Component.VC.14.51.x86.x64 Microsoft.VC.14.51.CLI.X64 Win11SDK_10.0.26100"
+    }
+  }
 }

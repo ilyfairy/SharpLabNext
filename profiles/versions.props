@@ -2,8 +2,8 @@
   <PropertyGroup>
     <RoslynStableVersion>5.6.0</RoslynStableVersion>
     <RoslynMainVersion>5.10.0</RoslynMainVersion>
-    <RoslynMainCommit>708c0a9669c6c996b7e13ea4b161d841bbfdf8b2</RoslynMainCommit>
-    <RoslynMainArchiveUrl>https://github.com/dotnet/roslyn/archive/708c0a9669c6c996b7e13ea4b161d841bbfdf8b2.tar.gz</RoslynMainArchiveUrl>
+    <RoslynMainCommit>83ca1a6465bb861e28a51cdbb4b56074b69cb5eb</RoslynMainCommit>
+    <RoslynMainArchiveUrl>https://github.com/dotnet/roslyn/archive/83ca1a6465bb861e28a51cdbb4b56074b69cb5eb.tar.gz</RoslynMainArchiveUrl>
     <RoslynMainArchiveSha256>3af860c05820fc9177f603aae87501fb66bcaa42d32a2e585018dbbd3227988f</RoslynMainArchiveSha256>
     <FSharpCompilerServiceVersion>43.12.204</FSharpCompilerServiceVersion>
     <FSharpCoreVersion>10.1.204</FSharpCoreVersion>

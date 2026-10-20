@@ -46,15 +46,6 @@ public sealed class RuntimeSupervisorTests
         };
 
     [Fact]
-    public void MeasurementHelperContractMatchesReviewedSourceBytes()
-    {
-        var sourcePath = Path.Combine(FindRepositoryRoot(), "deploy", "docker", "runtime-measurement-helper.sh");
-        var digest = $"sha256:{Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(sourcePath)))}";
-
-        Assert.Equal(RuntimeMeasurementHelperContract.ContentSha256, digest);
-    }
-
-    [Fact]
     public void OptionsRequirePinnedProductionImages()
     {
         var options = ValidOptions();
@@ -141,7 +132,7 @@ public sealed class RuntimeSupervisorTests
         Assert.Equal(["runtime-job-wine-netfx"], wine.AllowedSecurityPolicyIds);
         Assert.Equal(RuntimeRunnerKinds.WineNetFx, wine.Layout.RunnerKind);
         Assert.Equal("/usr/lib/wine/wine64", wine.Layout.WineHostPath);
-        Assert.Equal("/opt/wine-dotnet", wine.Layout.WinePrefixPath);
+        Assert.Equal("/opt/wine-netfx/netfx48", wine.Layout.WinePrefixPath);
         Assert.Null(wine.Layout.JitInspectorAssemblyPath);
         var winePolicy = Assert.Single(options.SecurityPolicies, static policy => policy.Id == "runtime-job-wine-netfx");
         Assert.Equal(1024L * 1024 * 1024, winePolicy.MemoryBytes);

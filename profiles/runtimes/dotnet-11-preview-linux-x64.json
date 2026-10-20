@@ -16,7 +16,7 @@
   "runtimeCommit": "ba53d0ed335bed4ab7bfd01988c8e3953ee5ffbe",
   "jitVersion": "11.0.0-preview.6.26359.118",
   "jitCommit": "ba53d0ed335bed4ab7bfd01988c8e3953ee5ffbe",
-  "runtimeImageId": "sha256:30aa0fb727b72c2cc64460c59be80223b87c0d98832add9bb71dd483a8c85f12",
+  "runtimeImageId": "sharplabnext/runtime-dotnet-11-preview-linux-x64:content",
   "rid": "linux-x64",
   "architecture": "x64",
   "cpuFeatureProfile": "x64-v2",

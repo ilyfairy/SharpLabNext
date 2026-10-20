@@ -11,7 +11,7 @@ namespace SharpLabNext.UnitTests;
 public sealed class ConstGenericsRuntimeTests
 {
     private const string Commit = "79f7f1408b2c811904c983419b45139e654f1e46";
-    private const string RuntimeImageTag = "sharplabnext/runtime-const-generics:content";
+    private const string RuntimeImageTag = "sharplabnext/runtime-const-generics-linux-x64:content";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     [Fact]

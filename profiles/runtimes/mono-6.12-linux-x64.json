@@ -17,7 +17,7 @@
   "runtimeCommit": "not-applicable",
   "jitVersion": "not-applicable",
   "jitCommit": "not-applicable",
-  "runtimeImageId": "sha256:365c6d3ef4d8da63293e6d465b5e16ac8a94ff2063c20a303290965ba473b450",
+  "runtimeImageId": "sharplabnext/runtime-mono-6.12-linux-x64:content",
   "rid": "linux-x64",
   "architecture": "x64",
   "cpuFeatureProfile": "x64-v2",

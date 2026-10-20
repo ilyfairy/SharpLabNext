@@ -33,9 +33,8 @@ using var catalogResponse = await http.GetAsync("/api/v1/catalog", overallTimeou
 await EnsureSuccessAsync(catalogResponse, "Catalog");
 using var catalog = JsonDocument.Parse(await catalogResponse.Content.ReadAsByteArrayAsync(overallTimeout.Token));
 var catalogRevision = catalog.RootElement.GetProperty("Revision").GetString() ?? throw new InvalidOperationException("Catalog revision is missing.");
-var catalogReleaseId = catalog.RootElement.GetProperty("ReleaseId").GetString() ?? throw new InvalidOperationException("Catalog release ID is missing.");
 if (string.IsNullOrWhiteSpace(runtimeImage))
-    runtimeImage = await ResolveRuntimeImageAsync(catalogReleaseId);
+    runtimeImage = await ResolveRuntimeImageAsync();
 
 var resolution = await ResolveRunPipelineAsync();
 var artifactRef = await BuildFailureHarnessAsync(resolution);
@@ -149,13 +148,16 @@ async Task VerifyReaperAsync()
     }
 }
 
-async Task<string> ResolveRuntimeImageAsync(string releaseId)
+// The release .env names the image; CI passes the ID of the deployed .NET 10 runtime image.
+async Task<string> ResolveRuntimeImageAsync()
 {
-    var images = await RunDockerAsync("image", "ls", "--no-trunc", "--filter", "label=com.sharplabnext.runtime-profile=dotnet-10-linux-x64", "--filter", $"label=org.opencontainers.image.version={releaseId}", "--format", "{{.ID}}");
+    if (Environment.GetEnvironmentVariable("SHARPLABNEXT_E2E_RUNTIME_IMAGE") is { Length: > 0 } configured)
+        return configured;
+    var images = await RunDockerAsync("image", "ls", "--no-trunc", "--filter", "reference=*/runtime-dotnet-10-linux-x64", "--format", "{{.ID}}");
     Require(images.ExitCode == 0, $"Could not list deployed runtime images: {images.StandardError}");
-    var imageIds = ParseLines(images.StandardOutput);
-    Require(imageIds.Count == 1, $"Expected one .NET 10 runtime image for release '{releaseId}', found {imageIds.Count}.");
-    return imageIds.Single();
+    var imageIds = ParseLines(images.StandardOutput).Distinct(StringComparer.Ordinal).ToArray();
+    Require(imageIds.Length == 1, $"Expected one local .NET 10 runtime image, found {imageIds.Length}; set SHARPLABNEXT_E2E_RUNTIME_IMAGE.");
+    return imageIds[0];
 }
 
 async Task<JsonElement> ResolveRunPipelineAsync()

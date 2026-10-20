@@ -1097,10 +1097,9 @@ public static class RuntimeProfileValidation
             failures.Add($"The wine-netfx runner requires Run implementation '{RuntimeOperationImplementationIds.TargetRuntimeRunner}' or the active legacy implementation '{RuntimeOperationImplementationIds.WineRunner}'.");
         }
         var prefix = profile.Layout.WinePrefixPath;
-        if (prefix is not ("/opt/wine-dotnet" or "/opt/wine-netfx-clr2" or "/opt/wine-netfx-clr4"))
-        {
-            failures.Add("The wine-netfx runner requires one of the dedicated '/opt/wine-dotnet', '/opt/wine-netfx-clr2', or '/opt/wine-netfx-clr4' prefixes.");
-        }
+        // One prefix per Framework release: /opt/wine-netfx/<release id>.
+        if (prefix is null || !prefix.StartsWith("/opt/wine-netfx/", StringComparison.Ordinal) || !prefix["/opt/wine-netfx/".Length..].All(static c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c)) || prefix.Length == "/opt/wine-netfx/".Length)
+            failures.Add("The wine-netfx runner requires a dedicated '/opt/wine-netfx/<release>' prefix.");
         if (!StringComparer.Ordinal.Equals(profile.Layout.WineHostPath, "/usr/lib/wine/wine64"))
             failures.Add("The wine-netfx runner requires the explicit x64 Wine host '/usr/lib/wine/wine64'.");
         if (StringComparer.Ordinal.Equals(profile.Operations?.Run?.ImplementationId, RuntimeOperationImplementationIds.TargetRuntimeRunner) && !StringComparer.Ordinal.Equals(profile.Layout.RunnerAssemblyPath, TargetRuntimeRunnerAssemblyPath))

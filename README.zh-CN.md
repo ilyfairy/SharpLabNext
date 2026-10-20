@@ -31,7 +31,8 @@ reference set、运行时和已批准兼容路径的事实来源。精确的上�
   Signature Help 和 Code Action 由各语言 capability manifest 决定。
 - 使用规范的 SharpLabNext v3 分享格式，并只读导入 SharpLab v1/v2 与旧 Gist。
   GitHub OAuth 和已认证 Gist 写入为可选功能。
-- 可生成带精确镜像身份、SBOM、checksum 和 SLSA provenance 的签名离线 bundle。
+- 由一个 `docker buildx bake` 构建图生成全部镜像，每个 release 目录都记录 Compose
+  与身份校验使用的精确本地 image ID。
 
 ## 支持的语言与运行时
 
@@ -146,8 +147,8 @@ PE；Run/JIT 由单独的 Wine runtime 容器负责。
 J# 路径只支持 x64，固定调用 Framework64 `vjc.exe /platform:x64`；用户程序集必须是
 AMD64 PE32+、IL-only，且不能带 32-bit-required/preferred 标志。Visual J#、.NET
 Framework 安装器和 MSVC/C++ build 资产使用独立许可，不属于本仓库 BSD 许可范围。
-接受许可后生成的私有 bundle 并不会自动获得公开再分发权；把 bundle 或镜像发布到
-GitHub Release 前，必须逐项确认适用许可。
+接受许可后构建的镜像并不会自动获得公开再分发权；把镜像发布到 GitHub Release 前，
+必须逐项确认适用许可。
 
 ## 工作台与传输
 
@@ -189,8 +190,8 @@ Cancel、State 和可恢复的事件订阅。LSP session 同样使用 WebSocket�
 | 宿主构建与测试 | `global.json` 选择的 .NET SDK 10.0.301 最低基线，并允许前滚到更新的 .NET 10 feature band |
 | 前端 | 系统 Node.js `>=24 <25` 与 npm `>=11 <12` |
 | 完整本地环境 | Docker Desktop，或 Docker Engine + Docker Compose v2 |
-| Release bundle 构建 | Docker BuildKit 0.13 或更高版本 |
-| 生产/离线宿主机 | Linux x64、Docker Engine、Compose v2、OpenSSL、`curl` 和 `sha256sum` |
+| Release 镜像构建 | Docker BuildKit 0.13 或更高版本，并支持 `buildx bake` |
+| 生产宿主机 | Linux x64、Docker Engine、Compose v2 |
 
 宿主命令直接使用系统安装的 .NET SDK、Node.js 和 npm。Dockerfile 中的版本只属于
 可复现镜像构建输入，不表示要在宿主机重复安装一套工具。
@@ -201,119 +202,104 @@ Cancel、State 和可恢复的事件订阅。LSP session 同样使用 WebSocket�
 
 ### 构建入口
 
-构建与打包入口按职责分开：
-
 | 入口 | 职责 |
 | --- | --- |
-| `eng/build.ps1` / `eng/build.sh` | 在宿主机 restore、构建前后端并运行静态合同校验，不构建 Docker 镜像。 |
-| `eng/build-images.ps1` / `eng/build-images.sh` | 默认构建一个普通本地 Docker 镜像；传入 `-Target <名称>` 构建独立目标，传入 `-All`/`--all` 构建完整镜像图。 |
-| `eng/bundle.ps1` / `eng/bundle.sh` | 只检查并打包已经存在的完整镜像集合，不做 restore 或镜像构建。缺少或身份不匹配时立即失败。 |
-| `eng/release.ps1` / `eng/release.sh` | 完整入口：预检输出和所有静态合同、构建并校验全部计划镜像，全部成功后才生成离线 bundle。 |
+| `eng/build.ps1` / `eng/build.sh` | 在宿主机执行 locked restore、构建解决方案，并运行前端 `npm ci`、lint 和构建。传入 `-SkipFrontend` / `--skip-frontend` 可跳过前端。 |
+| `eng/test.ps1` / `eng/test.sh` | 先生成 reference set，再运行 `dotnet test` 和前端测试。 |
+| `eng/release.ps1` / `eng/release.sh` | 构建、测试、发布、构建全部 Docker 镜像，并写出可直接部署的 release 目录。 |
+| `eng/pack.ps1` / `eng/pack.sh` | 打包 SDK NuGet 包。 |
 
-### 构建单个镜像
+### 构建镜像
 
-最简单的本地构建直接执行：
+通常直接用 `eng/release.ps1` 构建全部内容。只重建单个镜像时，先发布宿主项目
+（`dotnet msbuild eng/publish.proj` 会把所有随产品发布的 .NET 项目发布到
+`artifacts/publish`，约 15 秒；release 脚本还会生成 `artifacts/reference-sets`），
+再用仓库根目录的 `docker-bake.hcl` 运行 Bake：
 
 ```powershell
-.\eng\build-images.ps1
+docker buildx bake -f docker-bake.hcl -f artifacts/versions.bake.json <target 或 group>
 ```
 
-命令会把镜像加载到本机 Docker，并使用当前 lock 的 release ID 作为标签。传入
-`-Target <名称>` 可以换成其他独立 Bake 目标；需要完整发布图时才使用 `-All` 或
-`release.ps1`。
+`artifacts/versions.bake.json` 是 `profiles/versions.json` 外包一层
+`{"variable":{"V":{"default":<versions.json>}}}`。可用的 group 有 `services`、
+`runtimes`、`wine` 和 `const-generics`；默认构建全部。变量 `PREFIX`（默认
+`sharplabnext`）、`TAG`（默认 `content`，与仓库中的 profile 和 Compose 默认值一致）和 `ACCEPT_MICROSOFT_LICENSES` 按 Bake 常规方式设置。
 
-### 需要许可的构建输入
+镜像只 `COPY` 宿主机已发布的输出，因此源码变化后 BuildKit 层缓存只会重建受影响的薄层。
+开销大的源码构建（常量泛型 runtime 和 Roslyn、.NET 6-9 的 checked JIT、.NET Framework
+安装）是独立阶段，只有对应的 `profiles/versions.json` 输入变化时才会重建。常量泛型
+runtime 的冷构建耗时很长。这些阶段要留在缓存里，BuildKit 需要足够的保留空间：在 Docker
+daemon 配置中把 `builder.gc.defaultKeepStorage` 设为至少 `150GB`（Docker Desktop：
+Settings > Docker Engine，或 `~/.docker/daemon.json`）；默认的 20GB 会在完整构建中把它们清掉。
 
-完整环境还需要受 Microsoft 许可约束的输入。以下两份原始下载路径不能作为可靠的首次
-构建来源，因此精确文件通过 Git LFS 保存：
+`profiles/versions.json` 是外部输入唯一需要人工维护的文件：带 digest 的基础镜像，每个
+.NET runtime 的版本、commit、URL 和 SHA-512，reference pack，Wine 快照，Framework
+安装器，以及 G#、DotCL、JSIL、常量泛型 fork 和 MSVC 等工具链源码。NuGet 包版本仍在
+`Directory.Packages.props` 中。例如升级 .NET 11 preview，只需修改它在 `versions.json`
+中的条目并重新构建。
+
+### 许可输入
+
+镜像包含 Microsoft .NET Framework 可再发行组件、Visual J# 2.0 和 MSVC（由 msvc-wine 的
+`vsdownload.py` 按 Visual Studio Build Tools 许可下载），因此 release 与 Bake 构建都必须
+显式接受许可（`-AcceptMicrosoftLicenses`，Bake 则设置 `ACCEPT_MICROSOFT_LICENSES=yes`）。
+
+两份精确文件通过 Git LFS 保存，必须以展开后的实体字节存在：
 
 - `.NET Framework 2.0 x64`：
-  `eng/prerequisites/dotnet-framework-2.0/NetFx64.exe`
+  `eng/prerequisites/dotnet-framework-2.0/NetFx64.exe`（用于预填 Winetricks 的 `dotnet20`）
 - `Visual J# 2.0 Second Edition x64`：
   `eng/prerequisites/visual-jsharp-2.0-se-x64/vjredist64.exe`
 
-构建只要求这两份文件的实体字节已经存在；文件可以由任意受控的制品分发方式提供，
-不需要 Git 或 Git LFS 命令。若文件仍是 LFS pointer，准备阶段会明确报告文件大小和
-SHA-256 不匹配。
+其他所有 Microsoft 安装器（3.5 SP1 的 `dotnetfx35.exe`、NDP451、NDP47、Visual Studio
+manifest 和 NDP48 developer pack）都在镜像构建期间从 Microsoft 公开地址下载，并按
+`profiles/versions.json` 中记录的 SHA-256 校验。没有宿主机下载步骤。
 
-Docker 启动前，清单和准备工具会校验两份文件各自的精确大小与 SHA-256。它们只进入各自
-的私有 BuildKit context，不会在宿主机执行，也不会以安装器形式进入最终镜像或离线
-bundle。`NetFx64.exe` 用于预填 Winetricks 的 `dotnet20` 缓存；`vjredist64.exe` 只在
-J# Docker 阶段内安装。其他 .NET Framework 载荷继续通过锁定的 Winetricks/Microsoft
-下载路径获取。
+### 发布
 
-`.NET Framework 3.5 SP1`、`4.5.1` 和 `4.7` 安装器仍从清单锁定的 Microsoft HTTPS
-地址下载到被忽略的 `artifacts/prerequisites/downloads`，并校验大小和 SHA-256。
-安装器不会在 Windows 宿主机启动，也不会写入宿主注册表或系统目录；它们只作为
-BuildKit 私有输入，在隔离的 Linux/Wine 构建阶段用静默参数安装到专用 Wine prefix，
-临时安装器随后从镜像层删除。3.5 SP1 文件会预填 Winetricks 的精确缓存路径，因此容器
-构建不再依赖其旧下载器或 TLS 栈。
-
-完整镜像构建只创建一次 classic WoW64 构建层，然后只构建两份 companion seed：
-CLR 2 + .NET Framework 3.5，以及 CLR 4 + .NET Framework 4.8。每个精确 Framework
-operator 从另一代 CLR 的 seed 开始，只安装自己选择的目标版本；之后仍会预检两份
-prefix、禁用对应 NGen 服务、删除安装器残留、记录 seed 镜像 digest，并执行现有的
-不可变文件去重。Framework operator 使用与整个 release 图相同的
-`--max-parallel`，默认并发数为 5。
-
-J# 会从已提供的安装器字节与 CLR2 seed 重建。C++/CLI 会从锁定的 `msvc-wine` revision、
-Visual Studio 18.8 manifest 与 .NET Framework 4.8 Developer Pack 重建。源码归档和
-Microsoft 输入只作为经过大小/SHA-256 校验的字节下载到被忽略的 prerequisite cache；
-解压、准备和真实 `/clr` 预检全部发生在 Docker 内。
-
-Framework seed 和 J#/C++/CLI 基础镜像会在同一个构建图中直接交给 BuildKit。Docker 会复用
-未变化的镜像层，只让 Dockerfile、上下文或构建参数发生变化的阶段失效。prerequisite cache
-只保存校验过的源码和下载字节。
-
-### 构建完整 Bundle
-
-在仓库根目录一键构建全部镜像并打包：
+在宿主机构建并测试，然后构建全部镜像并写出 release：
 
 ```powershell
-.\eng\release.ps1 -AcceptMicrosoftLicenses
+.\eng\release.ps1 -AcceptMicrosoftLicenses [-Tag <tag>] [-ImagePrefix sharplabnext] [-SkipTests]
 ```
 
-该入口运行主机构建检查，构建并校验完整 Docker 图，然后生成一个可直接部署的 bundle。
-普通命令默认生成 unsigned bundle；正式签名仍要求源码和镜像输入具备可独立验证的来源。
-
-默认输出目录是 `artifacts/releases/sharplabnext-yyyy-MM-dd-HH-mm-ss`。每个时间戳子目录
-都是完整部署单元，可以直接复制到生产主机，也可以改成 GitHub Release 名称后压缩为 ZIP。
-bundle 不会覆盖已有目录；需要指定发布名时传入一个尚不存在的目录：
-
-```powershell
-.\eng\release.ps1 `
-  -AcceptMicrosoftLicenses `
-  -OutputDirectory D:\Bundles\sharplabnext-2026-08-24
+```bash
+./eng/release.sh --accept-microsoft-licenses [--tag <tag>] [--image-prefix sharplabnext] [--skip-tests]
 ```
 
-### Docker 构建缓存
+脚本依次执行宿主机构建与测试、发布所有随产品发布的 .NET 项目、生成 reference set，
+并运行 `docker buildx bake`。构建图包含服务与 Worker；.NET Core 2.0 到 .NET 11 和 Mono
+的 Linux runtime；Windows .NET 5-11 的 Wine runtime；一个 .NET Framework 镜像（2.0 到
+4.8 每个版本使用独立的 Wine prefix）；以及 J#、C++/CLI 和常量泛型镜像。随后
+`eng/tools/write-release.cs` 写出 `artifacts/release/<tag>/`，其中包含：
 
-`build-images.ps1` 默认构建一个本地目标；传入 `-Target` 构建独立镜像，传入 `-All` 构建
-完整镜像图。`release.ps1`/`release.sh` 负责构建并打包完整镜像图。Docker/BuildKit 会复用
-未变化的镜像层。`-BundleOnly`（或 `--bundle-only`）只打包已经存在的镜像，`-Offline` 只使用
-本地已有的前置构建输入。
+- `compose.yaml`
+- `.env`：记录每个镜像引用及其本地 image ID，供 Compose 以及 Gateway 与 Runtime
+  Supervisor 的身份校验使用
+- `runtime-profiles/*.json`：已填入 image ID 的 runtime profile
 
-### 部署 Bundle
+默认 tag 为 `yyyyMMdd-<12 位 git sha>`。
 
-生成的 `.env` 会自动组合 `compose.prod.yaml` 与 `compose.generated.yaml`，并固定
-Compose 项目名。所有 bundle 都在 `secrets/internal-service-token` 中包含同一个可编辑的
-默认令牌，不需要按环境执行初始化；需要自定义时直接修改该文件。Runtime Supervisor
-需要访问宿主 Docker socket 时，在 `.env` 中将 `DOCKER_GID` 设为该 socket 的 group ID。
+### 部署
 
-在 bundle 目录中加载随附镜像并启动 Compose：
+在 `artifacts/release/<tag>` 中，把内部服务令牌放到 `secrets/internal-service-token`
+（任意随机密钥即可；仓库中的 `deploy/secrets/internal-service-token` 只用于本地和 CI
+测试）。如果宿主机 Docker socket 的属组不是 0，在 `.env` 中加上
+`DOCKER_GID=<socket 属组 ID>`，Runtime Supervisor 才能访问它。然后启动 Compose：
 
 ```powershell
-docker load -i images.tar
 docker compose up -d
 ```
 
+镜像必须已存在于 Docker 宿主机（Compose 使用 `pull_policy: never`）。要部署到另一台
+机器，需要连同 release 目录一起传输镜像（例如 `docker save` / `docker load`，或通过
+`-ImagePrefix` 使用镜像仓库）。Runtime Supervisor 根据 `runtime-profiles` 按 image ID 创建
+runtime 容器。
+
 默认访问地址为 `http://127.0.0.1:8080/`。使用 `docker compose port gateway 8080`
-可以查看实际映射到宿主机的端口。Docker Compose 会让当前 shell 的环境变量覆盖 bundle
+可以查看实际映射到宿主机的端口。Docker Compose 会让当前 shell 的环境变量覆盖 release
 中的 `.env`；复用旧部署使用过的 shell 时，应先删除过期的 `SHARPLABNEXT_*` 覆盖，或
 明确更新为本次部署需要的值，再创建容器。
-
-所有支持的宿主机都使用相同命令。第一次完整构建会比较耗时，因为需要校验并构建锁定的
-上游源码树与 reference pack。
 
 在当前部署目录停止环境，但保留 Artifact Store volume：
 
@@ -337,7 +323,17 @@ Vite 会在命令输出的本地地址提供前端，并把 HTTP 与 WebSocket A
 
 ## 构建与测试
 
-运行维护中的完整验证入口：
+在宿主机构建前后端：
+
+```powershell
+./eng/build.ps1
+```
+
+```bash
+./eng/build.sh
+```
+
+运行测试（除非传入 `-SkipBuild` / `--skip-build`，否则会先构建）：
 
 ```powershell
 ./eng/test.ps1
@@ -347,22 +343,19 @@ Vite 会在命令输出的本地地址提供前端，并把 HTTP 与 WebSocket A
 ./eng/test.sh
 ```
 
-这两个脚本执行 locked restore、后端 build/test、前端 lint/test/build、schema 与
-Compose 校验，以及 Catalog compatibility audit。
-
-已有就绪的 Compose 部署时，可以加入完整 smoke、运行时失败检查，以及桌面/移动端
-Playwright 测试：
+已有就绪的 Compose 部署时，传入其 URL 即可额外运行完整与安全 Gateway smoke
+（`eng/smoke/gateway-compose.cs --full/--security`）、运行时失败检查
+（`eng/smoke/runtime-failures.cs`）以及针对该部署的 Playwright e2e：
 
 ```powershell
-./eng/test.ps1 -SkipBuild -ComposeE2E
+./eng/test.ps1 -SkipBuild -E2EBaseUrl http://127.0.0.1:8080
 ```
 
 ```bash
-./eng/test.sh --skip-build --compose-e2e
+./eng/test.sh --skip-build --e2e-base-url http://127.0.0.1:8080
 ```
 
-使用 `SHARPLABNEXT_E2E_BASE_URL` 可以指定非默认部署。也可以单独校验 compatibility
-resolver：
+也可以单独校验 compatibility resolver：
 
 ```powershell
 dotnet run --project src/Tools/SharpLabNext.CompatibilityCli -- validate
@@ -370,12 +363,10 @@ dotnet run --project src/Tools/SharpLabNext.CompatibilityCli -- validate
 
 ## 发布与部署
 
-`eng/release.ps1` 与 `eng/release.sh` 会构建完整 Linux 镜像集合并生成离线 bundle；
-`eng/bundle.ps1` 与 `eng/bundle.sh` 只负责打包已经构建并验证的镜像集合。
-普通 unsigned bundle 可以直接部署。正式签名 release 还需要可验证的源码与镜像来源、
-带外可信签名密钥，以及身份、安全、smoke、性能和浏览器门禁。不要单独部署
-`deploy/compose.prod.yaml`；生成的 bundle overlay 会写入启动所需的不可变镜像与
-Worker 身份。
+`eng/release.ps1` 与 `eng/release.sh` 会构建完整镜像集合并写出 `artifacts/release/<tag>/`
+（参见[发布](#发布)与[部署](#部署)）。请从该目录部署，而不是直接使用 `deploy/` 下的
+文件：其中的 `.env` 和 `runtime-profiles` 提供了 Compose、Gateway 与 Runtime Supervisor
+启动时校验的镜像身份。
 
 ## 扩展 SharpLabNext
 
@@ -397,10 +388,10 @@ conformance、compatibility、security 和浏览器测试。不得在 Runtime Su
 
 ## 安全
 
-每个 bundle 都包含一份可编辑的默认内部服务令牌，便于直接启动；将部署暴露给其他机器
-或不可信网络前必须替换它。GitHub OAuth 在配置外部 client secret 前保持禁用。Gateway
-应放在可信反向代理之后，不要暴露内部 Worker 网络，并保留项目提供的 seccomp/AppArmor
-与资源限制。正式签名 release 应通过带外公钥或 fingerprint 验证。
+release 目录不附带内部服务令牌：启动前请在 `secrets/internal-service-token` 中写入一份
+随机密钥。仓库中的 `deploy/secrets/internal-service-token` 只用于本地和 CI 测试，不得
+用于其他环境。GitHub OAuth 在配置外部 client secret 前保持禁用。Gateway 应放在可信
+反向代理之后，不要暴露内部 Worker 网络，并保留项目提供的 seccomp/AppArmor 与资源限制。
 
 仓库目前没有公布专用漏洞报告地址。在正式安全策略发布前，请不要在公开 issue 中提交
 凭据或可直接利用的漏洞细节；应通过私有渠道联系仓库所有者。
@@ -409,4 +400,4 @@ conformance、compatibility、security 和浏览器测试。不得在 Runtime Su
 
 SharpLabNext 自有代码采用 [BSD 2-Clause License](LICENSE)。第三方组件和复制的兼容
 数据继续保留其原许可证与 notice；详见
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) 和 release 生成的 SBOM。
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。

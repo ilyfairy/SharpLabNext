@@ -1,56 +1,43 @@
+# Builds and tests on the host, builds every image with docker-bake.hcl, and writes a deployable release
+# (compose.yaml, .env with pinned image IDs, runtime-profiles/) to artifacts/release/<tag>.
 [CmdletBinding()]
 param(
-    [string]$OutputDirectory,
+    [string]$Tag,
     [string]$ImagePrefix = "sharplabnext",
-    [string]$SourceRevision,
-    [ValidateRange(1, 8)]
-    [int]$MaxParallel = 5,
     [switch]$AcceptMicrosoftLicenses,
-    [switch]$Offline,
-    [switch]$MetadataOnly,
-    [switch]$BundleOnly
+    [switch]$SkipTests
 )
 
 $ErrorActionPreference = "Stop"
-$repositoryRoot = Split-Path -Parent $PSScriptRoot
-if (-not $AcceptMicrosoftLicenses) { throw "AcceptMicrosoftLicenses is required because the complete image set contains Microsoft proprietary inputs." }
-if (-not [string]::IsNullOrWhiteSpace($OutputDirectory)) {
-    $OutputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
-    if (Test-Path -LiteralPath $OutputDirectory) { throw "Bundle output already exists: $OutputDirectory" }
+$root = Split-Path -Parent $PSScriptRoot
+if (-not $AcceptMicrosoftLicenses) { throw "-AcceptMicrosoftLicenses is required: the images contain Microsoft .NET Framework, Visual J# and MSVC payloads." }
+
+function Invoke-Checked([string]$FilePath, [string[]]$Arguments) {
+    & $FilePath @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "Command failed with exit code ${LASTEXITCODE}: $FilePath $($Arguments -join ' ')" }
 }
 
-$sourceArguments = @("run", (Join-Path $repositoryRoot "eng/tools/resolve-source-provenance.cs"), "--", "--repository-root", $repositoryRoot)
-if (-not [string]::IsNullOrWhiteSpace($SourceRevision)) { $sourceArguments += @("--source-revision", $SourceRevision) }
-$sourceOutput = @(& dotnet @sourceArguments)
-if ($LASTEXITCODE -ne 0) { throw "Source provenance validation failed." }
-$revisionLine = $sourceOutput | Where-Object { $_ -is [string] -and $_.StartsWith("SHARPLABNEXT_SOURCE_REVISION=", [StringComparison]::Ordinal) } | Select-Object -Last 1
-if ($null -eq $revisionLine) { throw "Source provenance resolver did not return a revision." }
-$SourceRevision = $revisionLine.Substring("SHARPLABNEXT_SOURCE_REVISION=".Length)
+Push-Location $root
+try {
+    if (-not $Tag) { $Tag = "$(Get-Date -Format yyyyMMdd)-$(git rev-parse --short=12 HEAD)" }
+    & "$PSScriptRoot/build.ps1" -Configuration Release
+    if (-not $SkipTests) { & "$PSScriptRoot/test.ps1" -Configuration Release -SkipBuild }
 
-$buildArguments = @{
-    ImagePrefix = $ImagePrefix
-    MaxParallel = $MaxParallel
-    All = $true
+    $publish = Join-Path $root "artifacts/publish"
+    if (Test-Path -LiteralPath $publish) { Remove-Item -LiteralPath $publish -Recurse -Force }
+    Invoke-Checked dotnet @("msbuild", "eng/publish.proj", "-nologo", "-p:Configuration=Release")
+    Invoke-Checked dotnet @("run", "eng/tools/reference-sets.cs", "--", "profiles/versions.json", "src/RuntimeApi/SharpLabNext.Runtime/bin/Release/netstandard2.1/SharpLab.Runtime.dll", "artifacts/reference-sets", "artifacts/downloads")
+
+    # Bake reads versions.json as the V variable.
+    $versions = Get-Content -Raw "profiles/versions.json"
+    [System.IO.File]::WriteAllText((Join-Path $root "artifacts/versions.bake.json"), "{`"variable`":{`"V`":{`"default`":$versions}}}")
+    $env:PREFIX = $ImagePrefix
+    $env:TAG = $Tag
+    $env:ACCEPT_MICROSOFT_LICENSES = "yes"
+    Invoke-Checked docker @("buildx", "bake", "-f", "docker-bake.hcl", "-f", "artifacts/versions.bake.json")
+
+    Invoke-Checked dotnet @("run", "eng/tools/write-release.cs", "--", $root, $ImagePrefix, $Tag, "artifacts/release/$Tag")
 }
-$buildArguments.SourceRevision = $SourceRevision
-if ($AcceptMicrosoftLicenses) { $buildArguments.AcceptMicrosoftLicenses = $true }
-if ($Offline) { $buildArguments.Offline = $true }
-
-if (-not $BundleOnly) {
-    & (Join-Path $PSScriptRoot "build.ps1") -Configuration Release -SkipValidation
-    if ($LASTEXITCODE -ne 0) { throw "SharpLabNext host build and static validation failed." }
-
-    & (Join-Path $PSScriptRoot "build-images.ps1") @buildArguments
-    if ($LASTEXITCODE -ne 0) { throw "SharpLabNext image build failed." }
+finally {
+    Pop-Location
 }
-
-$bundleArguments = @{ ImagePrefix = $ImagePrefix }
-$bundleArguments.SourceRevision = $SourceRevision
-if (-not [string]::IsNullOrWhiteSpace($OutputDirectory)) { $bundleArguments.OutputDirectory = $OutputDirectory }
-if ($MetadataOnly) { $bundleArguments.MetadataOnly = $true }
-
-& (Join-Path $PSScriptRoot "bundle.ps1") @bundleArguments
-if ($LASTEXITCODE -ne 0) { throw "SharpLabNext bundle creation failed." }
-
-& (Join-Path $PSScriptRoot "build-images.ps1") -CleanupRegistry
-if ($LASTEXITCODE -ne 0) { throw "SharpLabNext local release registry cleanup failed." }

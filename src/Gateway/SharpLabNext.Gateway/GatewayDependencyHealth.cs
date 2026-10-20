@@ -72,7 +72,7 @@ public interface IGatewayDependencyProbe
     Task<GatewayDependencyProbeResult> ProbeAsync(GatewayDependencyTarget target, TimeSpan timeout, CancellationToken cancellationToken);
 }
 
-public sealed class HttpGatewayDependencyProbe(IHttpClientFactory httpClientFactory) : IGatewayDependencyProbe
+public sealed class HttpGatewayDependencyProbe(IHttpClientFactory httpClientFactory, ILogger<HttpGatewayDependencyProbe>? logger = null) : IGatewayDependencyProbe
 {
     public async Task<GatewayDependencyProbeResult> ProbeAsync(GatewayDependencyTarget target, TimeSpan timeout, CancellationToken cancellationToken)
     {
@@ -112,6 +112,8 @@ public sealed class HttpGatewayDependencyProbe(IHttpClientFactory httpClientFact
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException or JsonException)
         {
+            if (logger is not null)
+                GatewayDependencyLog.ProbeFailed(logger, exception, target.Id, target.BaseAddress);
             return GatewayDependencyProbeResult.Unavailable(target, "Readiness probe failed.");
         }
     }
@@ -253,6 +255,12 @@ public sealed class HttpGatewayDependencyProbe(IHttpClientFactory httpClientFact
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", target.ServiceToken);
         return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
     }
+}
+
+internal static partial class GatewayDependencyLog
+{
+    [LoggerMessage(1, LogLevel.Warning, "Readiness probe of {DependencyId} at {BaseAddress} failed.")]
+    public static partial void ProbeFailed(ILogger logger, Exception exception, string dependencyId, Uri baseAddress);
 }
 
 public sealed class GatewayDependencyHealthService(CatalogDocument baselineCatalog, LanguageWorkerEndpointRegistry languageWorkers, ArtifactWorkerEndpointRegistry artifactWorkers, GatewayDependencyHealthOptions options, IGatewayDependencyProbe probe) : IDisposable

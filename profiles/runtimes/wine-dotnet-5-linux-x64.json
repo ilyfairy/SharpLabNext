@@ -18,7 +18,7 @@
   "runtimeCommit": "6a984143635bde23e728abaaccbde52f5ea8fa3e",
   "jitVersion": "5.0.17",
   "jitCommit": "6a984143635bde23e728abaaccbde52f5ea8fa3e",
-  "runtimeImageId": "sha256:24570ac4e3cbaa1f122b46ee7ebb9899f4dfa095d410fb2d06d5ae19cc8f1ff2",
+  "runtimeImageId": "sharplabnext/runtime-wine-dotnet-5-linux-x64:content",
   "rid": "linux-x64",
   "architecture": "x64",
   "cpuFeatureProfile": "x64-v2",

@@ -25,8 +25,8 @@ that local IPC and makes otherwise valid .NET Framework programs fail before
 their entry point. Docker `network=none` remains the primary network namespace
 boundary, in addition to the AppArmor IPv4/IPv6 denial.
 
-The offline bundle retains this complete directory. Install the profile from
-the retained release directory before setting the environment variable; the
+A release directory (`eng/release.*`) carries a copy of the AppArmor profile. Install it
+before setting the environment variable; the
 name configures AppArmor on dynamically created runtime and materializer
 containers, not on the Runtime Supervisor container itself.
 

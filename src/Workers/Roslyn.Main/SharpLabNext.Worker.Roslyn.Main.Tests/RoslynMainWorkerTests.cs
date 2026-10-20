@@ -179,7 +179,7 @@ public sealed class RoslynMainWorkerTests
     }
 
     [Fact]
-    public async Task ProductionHostEnforcesExactLockedCompilerCommit()
+    public async Task ProductionHostServesTheLockedCompilerCommit()
     {
         await using var factory = new RoslynMainWorkerFactory("Production");
         using var client = factory.CreateClient();
@@ -189,24 +189,11 @@ public sealed class RoslynMainWorkerTests
         using var readyResponse = await client.GetAsync("/health/ready", TestContext.Current.CancellationToken);
         using var buildResponse = await client.PostAsJsonAsync("/api/v1/build", request, ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
 
-        if (RoslynMainTestSettings.IsSourceBuild)
-        {
-            var readyBody = await readyResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-            var buildBody = await buildResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-            Assert.True(readyResponse.IsSuccessStatusCode, readyBody);
-            Assert.True(buildResponse.IsSuccessStatusCode, buildBody);
-            var body = await buildResponse.Content.ReadFromJsonAsync<WorkerBuildHttpResponse>(ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
-            var result = Assert.IsType<CompilationCheckResult>(body!.Result);
-            Assert.Equal(RoslynMainTestSettings.LockedCommit, result.Identity.CompilerCommit);
-        }
-        else
-        {
-            Assert.Equal(HttpStatusCode.ServiceUnavailable, readyResponse.StatusCode);
-            Assert.Equal(HttpStatusCode.ServiceUnavailable, buildResponse.StatusCode);
-            var problem = await buildResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-            Assert.True(problem.Contains(RoslynMainTestSettings.LockedCommit, StringComparison.OrdinalIgnoreCase), problem);
-            Assert.Contains("roslyn-main", problem, StringComparison.Ordinal);
-        }
+        Assert.True(readyResponse.IsSuccessStatusCode, await readyResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.True(buildResponse.IsSuccessStatusCode, await buildResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        var body = await buildResponse.Content.ReadFromJsonAsync<WorkerBuildHttpResponse>(ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
+        var result = Assert.IsType<CompilationCheckResult>(body!.Result);
+        Assert.Equal(RoslynMainTestSettings.LockedCommit, result.Identity.CompilerCommit);
     }
 
     private static BuildRequest CreateBuildRequest(string languageId, string referenceSetId, string fileName, string source)

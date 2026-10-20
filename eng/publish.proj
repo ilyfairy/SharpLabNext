@@ -52,6 +52,6 @@
       <_Publish Include="@(Deploy)" Condition="'%(Deploy.TargetFramework)' == ''" />
       <_Publish Include="@(Deploy)" Condition="'%(Deploy.TargetFramework)' != ''" AdditionalProperties="TargetFramework=%(Deploy.TargetFramework)" />
     </ItemGroup>
-    <MSBuild Projects="@(_Publish)" Targets="Publish" BuildInParallel="true" Properties="Configuration=$(Configuration);UseAppHost=false;GenerateDocumentationFile=false" />
+    <MSBuild Projects="@(_Publish)" Targets="Publish" BuildInParallel="true" Properties="Configuration=$(Configuration);UseAppHost=false;GenerateDocumentationFile=false;SatelliteResourceLanguages=en" />
   </Target>
 </Project>

@@ -1,78 +1,38 @@
 #!/usr/bin/env bash
+# Builds and tests on the host, builds every image with docker-bake.hcl, and writes a deployable release
+# (compose.yaml, .env with pinned image IDs, runtime-profiles/) to artifacts/release/<tag>.
 set -euo pipefail
 
-repository_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-bundle_arguments=()
-build_arguments=(--all)
-output_directory=""
-source_revision=""
+tag=""
+image_prefix="sharplabnext"
 accept_microsoft_licenses=false
-bundle_only=false
-
+skip_tests=false
 while (($# > 0)); do
-  case "$1" in
-    --output) output_directory="${2:?--output requires a value}"; shift 2 ;;
-    --metadata-only) bundle_arguments+=(--metadata-only); shift ;;
-    --image-prefix)
-      build_arguments+=("$1" "$2")
-      bundle_arguments+=("$1" "$2")
-      shift 2
-      ;;
-    --source-revision)
-      source_revision="$2"
-      shift 2
-      ;;
-    --max-parallel)
-      build_arguments+=("$1" "$2")
-      shift 2
-      ;;
-    --offline)
-      build_arguments+=("$1")
-      shift
-      ;;
-    --bundle-only)
-      bundle_only=true
-      shift
-      ;;
-    --accept-microsoft-licenses)
-      accept_microsoft_licenses=true
-      build_arguments+=("$1")
-      shift
-      ;;
-    -h|--help)
-      echo "Usage: eng/release.sh [--output PATH] [--image-prefix PREFIX] [--source-revision COMMIT] [--max-parallel 1..8 (default 5)] [--offline] [--bundle-only] [--metadata-only] --accept-microsoft-licenses"
-      exit 0
-      ;;
-    *) echo "Unknown argument: $1" >&2; exit 64 ;;
-  esac
+    case "$1" in
+        --tag) tag="${2:?--tag requires a value}"; shift 2 ;;
+        --image-prefix) image_prefix="${2:?--image-prefix requires a value}"; shift 2 ;;
+        --accept-microsoft-licenses) accept_microsoft_licenses=true; shift ;;
+        --skip-tests) skip_tests=true; shift ;;
+        *) echo "Unknown argument: $1" >&2; exit 2 ;;
+    esac
 done
-
 if [[ "$accept_microsoft_licenses" != true ]]; then
-  echo "--accept-microsoft-licenses is required because the complete image set contains Microsoft proprietary inputs" >&2
-  exit 64
-fi
-if [[ -n "$output_directory" ]]; then
-  output_directory="$(realpath -m -- "$output_directory")"
-  if [[ -e "$output_directory" ]]; then
-    echo "Bundle output already exists: $output_directory" >&2
-    exit 1
-  fi
-  bundle_arguments+=(--output "$output_directory")
+    echo "--accept-microsoft-licenses is required: the images contain Microsoft .NET Framework, Visual J# and MSVC payloads." >&2
+    exit 2
 fi
 
-source_arguments=(run "$repository_root/eng/tools/resolve-source-provenance.cs" -- --repository-root "$repository_root")
-if [[ -n "$source_revision" ]]; then source_arguments+=(--source-revision "$source_revision"); fi
-source_revision="$(dotnet "${source_arguments[@]}" | sed -n 's/^SHARPLABNEXT_SOURCE_REVISION=//p' | tail -n 1)"
-if [[ -z "$source_revision" ]]; then
-  echo "Source provenance resolver did not return a revision" >&2
-  exit 1
-fi
-build_arguments+=(--source-revision "$source_revision")
-bundle_arguments+=(--source-revision "$source_revision")
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+if [[ -z "$tag" ]]; then tag="$(date +%Y%m%d)-$(git rev-parse --short=12 HEAD)"; fi
+bash eng/build.sh --configuration Release
+if [[ "$skip_tests" == false ]]; then bash eng/test.sh --configuration Release --skip-build; fi
 
-if [[ "$bundle_only" == false ]]; then
-  bash "$repository_root/eng/build.sh" --configuration Release --skip-validation
-  bash "$repository_root/eng/build-images.sh" "${build_arguments[@]}"
-fi
-bash "$repository_root/eng/bundle.sh" "${bundle_arguments[@]}"
-bash "$repository_root/eng/build-images.sh" --cleanup-registry
+rm -rf "$root/artifacts/publish"
+dotnet msbuild eng/publish.proj -nologo -p:Configuration=Release
+dotnet run eng/tools/reference-sets.cs -- profiles/versions.json src/RuntimeApi/SharpLabNext.Runtime/bin/Release/netstandard2.1/SharpLab.Runtime.dll artifacts/reference-sets artifacts/downloads
+
+# Bake reads versions.json as the V variable.
+printf '{"variable":{"V":{"default":%s}}}' "$(cat profiles/versions.json)" > artifacts/versions.bake.json
+PREFIX="$image_prefix" TAG="$tag" ACCEPT_MICROSOFT_LICENSES=yes docker buildx bake -f docker-bake.hcl -f artifacts/versions.bake.json
+
+dotnet run eng/tools/write-release.cs -- "$root" "$image_prefix" "$tag" "artifacts/release/$tag"

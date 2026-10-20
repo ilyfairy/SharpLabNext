@@ -4,15 +4,9 @@ namespace SharpLabNext.Worker.Roslyn.Main.Tests;
 
 internal static class RoslynMainTestSettings
 {
-    public const string LockedCommit = "708c0a9669c6c996b7e13ea4b161d841bbfdf8b2";
+    public const string LockedCommit = "83ca1a6465bb861e28a51cdbb4b56074b69cb5eb";
     public const string InternalServiceToken = "sharplabnext-default-internal-service-token";
-#if ROSLYN_MAIN_SOURCE_BUILD
     public const string LocalValidationCommit = LockedCommit;
-    public static bool IsSourceBuild => true;
-#else
-    public const string LocalValidationCommit = "83ca1a6465bb861e28a51cdbb4b56074b69cb5eb";
-    public static bool IsSourceBuild => false;
-#endif
 
     public static TestReferenceSet Net10ReferenceSet => TestReferenceSets.Net10;
 

@@ -33,4 +33,23 @@
     <InternalsVisibleTo Include="SharpLabNext.Worker.PeachPie.Tests" />
   </ItemGroup>
 
+  <!-- Third-party licences shipped in the published worker under licenses/. -->
+  <ItemGroup>
+    <_PeachPieLicense Include="$(MSBuildThisFileDirectory)../../../../deploy/security/licenses/peachpie-Apache-2.0.txt" TargetName="PeachPie-LICENSE.txt" />
+    <_PeachPieLicense Include="$(MSBuildThisFileDirectory)../../../../deploy/security/licenses/peachpie-componentace-BSD-3-Clause.txt" TargetName="Peachpie.ComponentAce-BSD-3-Clause.txt" />
+    <_PeachPieLicense Include="$(MSBuildThisFileDirectory)../../../../deploy/security/licenses/CC-BY-4.0.txt" TargetName="CC-BY-4.0.txt" />
+    <_PeachPieLicense Include="$(MSBuildThisFileDirectory)../../../../THIRD-PARTY-NOTICES.md" TargetName="SharpLabNext-THIRD-PARTY-NOTICES.md" />
+  </ItemGroup>
+
+  <Target Name="PublishPeachPieLicenses" AfterTargets="Publish">
+    <!-- Package licence files sit two levels above the package's lib/<tfm>/ assembly. -->
+    <ItemGroup>
+      <_PackageLicense Include="@(RuntimeCopyLocalItems->'%(RootDir)%(Directory)../../LICENSE')" TargetName="%(NuGetPackageId)-LICENSE.txt" Condition="$([System.String]::Copy('%(RuntimeCopyLocalItems.NuGetPackageId)').StartsWith('Isopoh.Cryptography.'))" />
+      <_PackageLicense Include="@(RuntimeCopyLocalItems->'%(RootDir)%(Directory)../../ThirdPartyNotices.rtf')" TargetName="%(NuGetPackageId)-ThirdPartyNotices.rtf" Condition="'%(RuntimeCopyLocalItems.NuGetPackageId)' == 'Peachpie.Microsoft.CodeAnalysis'" />
+      <_PeachPieLicense Include="@(_PackageLicense->Distinct())" />
+    </ItemGroup>
+    <Error Condition="'@(_PackageLicense->Distinct()->Count())' != '4'" Text="Expected the PeachPie package licences of Isopoh.Cryptography.{Argon2,Blake2b,SecureArray} and Peachpie.Microsoft.CodeAnalysis." />
+    <Copy SourceFiles="@(_PeachPieLicense)" DestinationFiles="@(_PeachPieLicense->'$(PublishDir)licenses/%(TargetName)')" />
+  </Target>
+
 </Project>

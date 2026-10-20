@@ -17,7 +17,7 @@
   "runtimeCommit": "0fb6ac59fb1edbe4ed3ad62661df0eb7eacd7903",
   "jitVersion": "7.0.20",
   "jitCommit": "0fb6ac59fb1edbe4ed3ad62661df0eb7eacd7903",
-  "runtimeImageId": "sha256:9a5df241c2dca74679ee8eaf0437589df82242dbe9f118fb0022c7460a5e1d0a",
+  "runtimeImageId": "sharplabnext/runtime-wine-dotnet-7-linux-x64:content",
   "rid": "linux-x64",
   "architecture": "x64",
   "cpuFeatureProfile": "x64-v2",
