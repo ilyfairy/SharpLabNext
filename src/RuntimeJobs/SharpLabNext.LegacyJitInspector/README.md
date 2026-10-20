@@ -30,12 +30,15 @@ enforced in the helper as well as by the supervisor; an overflow emits one
 bounded byte beyond the budget so the supervisor can terminate the job without
 waiting for user code to return.
 
-When the supervisor supplies the verified `SHARPLABNEXT_RUNTIME_LAUNCHER=dotcl-v1`
-contract, Wine Run starts `dotcl/win-x64/runtime.dll` as a child process with
-the Windows `dotcl.core`, the artifact-root `dotcl.user.fasl`, and the user's
-arguments. The root `runtime.dll` remains the Linux runtime and is never used
-as a Wine fallback. Child stdin, stdout, and stderr remain inside the existing
-bounded RuntimeFrame capture.
+When the supervisor supplies a verified runtime launcher
+(`SHARPLABNEXT_RUNTIME_LAUNCHER` with the `SHARPLABNEXT_RUNTIME_LAUNCH_*`
+entry, working directory, and arguments taken from the runtime profile's
+`runtimeLaunchers`), Wine Run starts the launcher's entry as a child process
+with its fixed arguments (`{file:path}` resolves inside the artifact) followed
+by the user's arguments. The Wine and Linux invocations are separate profile
+entries, so a Linux runtime assembly is never used as a Wine fallback. Child
+stdin, stdout, and stderr remain inside the existing bounded RuntimeFrame
+capture.
 
 For JIT inspection, the selected CoreCLR must be configured with
 `COMPlus_JitDisasm` and `COMPlus_JitStdOutFile` (and

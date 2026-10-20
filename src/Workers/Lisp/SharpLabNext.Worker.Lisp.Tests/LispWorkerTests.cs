@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using SharpLabNext.Artifacts.Contracts;
 using SharpLabNext.Contracts;
 using SharpLabNext.LanguageWorker.Sdk;
@@ -9,7 +10,7 @@ namespace SharpLabNext.Worker.Lisp.Tests;
 public sealed class LispWorkerTests
 {
     [Fact]
-    public async Task BuildUsesSandboxResponseAndPublishesDotClContract()
+    public async Task BuildUsesSandboxResponseAndPublishesTheRuntimeLauncherContract()
     {
         var root = CreateRoot();
         try
@@ -27,12 +28,12 @@ public sealed class LispWorkerTests
             var artifact = Assert.IsType<LanguageWorkerArtifactEnvelope>(execution.Artifact);
             Assert.Equal(LispToolchain.EntryAssembly, artifact.Manifest.EntryAssembly);
             Assert.Equal([LispToolchain.MetadataFeatureTag], artifact.Manifest.MetadataFeatureTags);
-            Assert.Equal(ArtifactRuntimeLaunchers.DotCl, artifact.Manifest.Metadata!["runtimeLauncher"]);
-            Assert.True(ArtifactRuntimeLaunchers.IsTrustedDotClManifest(artifact.Manifest));
-            Assert.Single(artifact.Manifest.Files, static file => file.Role == ArtifactFileRoles.ProcessorAssembly && file.Path == LispToolchain.UserFaslName);
-            Assert.Single(artifact.Manifest.Files, static file => file.Role == ArtifactFileRoles.License && file.Path == LispToolchain.LicenseName);
-            Assert.Single(artifact.Manifest.Files, static file => file.Role == ArtifactFileRoles.RuntimeAsset && file.Path == ArtifactRuntimeLaunchers.DotClWindowsEntryAssembly);
-            Assert.Single(artifact.Manifest.Files, static file => file.Role == ArtifactFileRoles.RuntimeAsset && file.Path == ArtifactRuntimeLaunchers.DotClWindowsCore);
+            Assert.Equal(LispToolchain.RuntimeLauncherId, ArtifactRuntimeLaunchers.LauncherId(artifact.Manifest));
+            Assert.Equal([ArtifactRuntimeLaunchers.Tag(LispToolchain.RuntimeLauncherId)], artifact.Manifest.MetadataFeatureTags);
+            Assert.Single(artifact.Manifest.Files, static file => file.Role == ArtifactFileRoles.PrimaryAssembly && file.Path == LispToolchain.EntryAssembly);
+            // The Supervisor starts the artifact only when it carries every file the runtime profiles' launcher lists.
+            foreach (var (role, path) in DeclaredLauncherFiles())
+                Assert.Single(artifact.Manifest.Files, file => file.Role == role && file.Path == path);
             Assert.Equal(LispCompilerChild.ChildArgument, runner.ChildArgument);
             Assert.InRange(runner.Timeout, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(30));
         }
@@ -97,6 +98,17 @@ public sealed class LispWorkerTests
             directory = directory.Parent;
         }
         throw new InvalidOperationException("The repository root could not be located.");
+    }
+
+    // The launcher files src/Workers/Lisp/worker.json declares; the generator copies them into the runtime profiles.
+    private static (string Role, string Path)[] DeclaredLauncherFiles()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "src", "Workers", "Lisp", "worker.json")))
+            directory = directory.Parent;
+        var descriptor = JsonNode.Parse(File.ReadAllText(Path.Combine(directory?.FullName ?? throw new InvalidOperationException("The repository root could not be located."), "src", "Workers", "Lisp", "worker.json")))!;
+        var launcher = descriptor["runtimeLaunchers"]!.AsArray().Single(launcher => (string)launcher!["id"]! == LispToolchain.RuntimeLauncherId)!;
+        return launcher["files"]!.AsArray().Select(static file => ((string)file!["role"]!, (string)file["path"]!)).ToArray();
     }
 
     private static string CreateRoot()

@@ -22,7 +22,7 @@ internal static class Generator
         var workers = WorkerDescriptor.LoadAll(root);
         var outputs = new OutputSet();
 
-        var runtimes = RuntimeProfiles.Build(root, expressions, source);
+        var runtimes = RuntimeProfiles.Build(root, expressions, source, workers);
         outputs.OwnDirectory(RuntimesDirectory);
         foreach (var runtime in runtimes)
             outputs.AddJson($"{RuntimesDirectory}/{runtime.Profile.Id}.json", runtime.Json);
@@ -31,8 +31,28 @@ internal static class Generator
         outputs.Add(CatalogPath, JsonSerializer.Serialize(catalog, OutputSet.JsonOptions) + "\n");
         Deployment.Add(outputs, root, workers, catalog, groups);
         outputs.Add(ToolchainPropsPath, ToolchainProps(expressions));
+        outputs.AddJson(FrameworkReferenceSetsPath, new { referenceSets = FrameworkReferenceSets(expressions, catalog) });
         return outputs;
     }
+
+    public const string FrameworkReferenceSetsPath = "profiles/generated/framework-reference-sets.json";
+
+    /// <summary>
+    /// The approved .NET Framework artifact contract of every netfx reference set, embedded by the artifact processor: the
+    /// exact framework, the artifact formats its toolchains produce, and the runtime features a run of such an artifact needs.
+    /// </summary>
+    private static List<FrameworkReferenceSet> FrameworkReferenceSets(Expressions expressions, CatalogDocument catalog)
+    {
+        var versions = expressions.Versions["netfx"]!.AsArray().ToDictionary(static row => Text(row!, "tfm"), static row => Text(row!, "version"), StringComparer.Ordinal);
+        return catalog.ReferenceSets.Where(static set => set.RuntimeFamily == "netfx-clr-wine").Select(set => new FrameworkReferenceSet(
+            set.Id,
+            set.TargetFramework,
+            versions.TryGetValue(set.TargetFramework, out var version) ? version : throw new InvalidDataException($"Reference set '{set.Id}' targets '{set.TargetFramework}', which profiles/versions.json does not list."),
+            [.. catalog.Toolchains.Where(toolchain => toolchain.AllowedReferenceSetIds.Contains(set.Id, StringComparer.Ordinal)).SelectMany(static toolchain => toolchain.ProducesArtifactFormats).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)],
+            set.RequiredRuntimeFeatureTags)).ToList();
+    }
+
+    private sealed record FrameworkReferenceSet(string Id, string TargetFramework, string FrameworkVersion, IReadOnlyList<string> ArtifactFormats, IReadOnlyList<string> RequiredRuntimeFeatureTags);
 
     public const string ToolchainPropsPath = "profiles/generated/toolchains.props";
 
@@ -59,8 +79,14 @@ internal static class Generator
     {
         private static readonly JsonSerializerOptions ProfileOptions = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
 
-        public static IReadOnlyList<GeneratedRuntime> Build(string root, Expressions expressions, JsonNode source)
+        public static IReadOnlyList<GeneratedRuntime> Build(string root, Expressions expressions, JsonNode source, IReadOnlyList<WorkerDescriptor> workers)
         {
+            var launchers = new Dictionary<string, RuntimeLauncherDescriptor>(StringComparer.Ordinal);
+            foreach (var launcher in workers.SelectMany(static worker => worker.RuntimeLaunchers ?? []))
+            {
+                if (!launchers.TryAdd(launcher.Id, launcher))
+                    throw new InvalidDataException($"Runtime launcher '{launcher.Id}' is declared by more than one worker.");
+            }
             var templates = Path.Combine(root, "profiles", "runtime-templates");
             var policies = JsonNode.Parse(File.ReadAllText(Path.Combine(templates, "security-policies.json")))!.AsArray();
             JsonObject Template(string name) => JsonNode.Parse(File.ReadAllText(Path.Combine(templates, $"{name}.json")))!.AsObject();
@@ -88,23 +114,23 @@ internal static class Generator
                     var jit => throw new InvalidDataException($"dotnet '{Text(row, "id")}' has unknown jit kind '{jit}'.")
                 };
                 var support = Support.From(row);
-                runtimes.Add(Generate(Template(template), locals, $"{Text(row, "id")}-linux-x64", (JsonArray)row["linuxFeatures"]!, frameworks, row["profile"], support, expressions, policies));
+                runtimes.Add(Generate(Template(template), locals, $"{Text(row, "id")}-linux-x64", (JsonArray)row["linuxFeatures"]!, frameworks, row["profile"], support, expressions, policies, launchers));
                 if (row["wineFeatures"] is JsonArray { Count: > 0 } wineFeatures)
-                    runtimes.Add(Generate(Template("wine-coreclr"), locals, $"wine-{Text(row, "id")}-linux-x64", wineFeatures, frameworks, row["profile"], support, expressions, policies));
+                    runtimes.Add(Generate(Template("wine-coreclr"), locals, $"wine-{Text(row, "id")}-linux-x64", wineFeatures, frameworks, row["profile"], support, expressions, policies, launchers));
             }
 
             foreach (var row in expressions.Versions["netfx"]!.AsArray().Select(static node => node!.AsObject()))
             {
                 var locals = new Dictionary<string, string> { ["version"] = Text(row, "version"), ["prefix"] = Text(row, "id") };
                 var frameworks = new JsonArray(new JsonObject { ["name"] = ".NETFramework", ["exactVersion"] = Text(row, "version") });
-                runtimes.Add(Generate(Template("netfx"), locals, $"wine-{Text(row, "id")}-linux-x64", (JsonArray)row["features"]!, frameworks, row["profile"], Support.From(row), expressions, policies));
+                runtimes.Add(Generate(Template("netfx"), locals, $"wine-{Text(row, "id")}-linux-x64", (JsonArray)row["features"]!, frameworks, row["profile"], Support.From(row), expressions, policies, launchers));
             }
 
             foreach (var entry in source["runtimes"]!.AsArray().Select(static node => node!.AsObject()))
             {
                 var locals = entry.Where(static pair => pair.Key != "template").ToDictionary(static pair => pair.Key, pair => expressions.Resolve(pair.Value!.GetValue<string>()));
                 var support = new Support(locals.GetValueOrDefault("support") ?? "active", null);
-                runtimes.Add(Generate(Template(Text(entry, "template")), locals, locals["id"], null, null, null, support, expressions, policies));
+                runtimes.Add(Generate(Template(Text(entry, "template")), locals, locals["id"], null, null, null, support, expressions, policies, launchers));
             }
 
             var duplicate = runtimes.GroupBy(static runtime => runtime.Profile.Id, StringComparer.Ordinal).FirstOrDefault(static group => group.Count() > 1);
@@ -120,7 +146,8 @@ internal static class Generator
             JsonNode? overrides,
             Support support,
             Expressions expressions,
-            JsonArray policies)
+            JsonArray policies,
+            IReadOnlyDictionary<string, RuntimeLauncherDescriptor> launchers)
         {
             locals["id"] = id;
             var catalog = template["$catalog"]?.AsObject() ?? throw new InvalidDataException($"Runtime template for '{id}' has no $catalog section.");
@@ -137,6 +164,7 @@ internal static class Generator
                 Merge(template, overrideObject);
             if (!template["capabilities"]!.AsArray().Any(static capability => capability!.GetValue<string>() == "jit-asm"))
                 template["operations"]!.AsObject().Remove("jit");
+            AddRuntimeLaunchers(template, id, launchers);
 
             template["securityPolicies"] = new JsonArray(template["allowedSecurityPolicyIds"]!.AsArray()
                 .Select(policyId => policies.FirstOrDefault(policy => policy!["id"]!.GetValue<string>() == policyId!.GetValue<string>())?.DeepClone() ?? throw new InvalidDataException($"Runtime '{id}' references unknown security policy '{policyId}'."))
@@ -150,6 +178,35 @@ internal static class Generator
 
             var meta = catalog.Deserialize<RuntimeCatalogMetadata>(ProfileOptions)!;
             return new GeneratedRuntime(profile, Reorder(template), meta with { DisplayName = expressions.Resolve(meta.DisplayName, locals) }, support);
+        }
+
+        /// <summary>Embeds the launcher of every artifact.runtime-launcher.&lt;id&gt; tag the profile provides, in its container's form.</summary>
+        private static void AddRuntimeLaunchers(JsonObject template, string id, IReadOnlyDictionary<string, RuntimeLauncherDescriptor> launchers)
+        {
+            var launcherIds = template["providedMetadataFeatureTags"]!.AsArray().Select(static tag => tag!.GetValue<string>())
+                .Where(static tag => tag.StartsWith(RuntimeProfileValidation.RuntimeLauncherTagPrefix, StringComparison.Ordinal))
+                .Select(static tag => tag[RuntimeProfileValidation.RuntimeLauncherTagPrefix.Length..]).ToList();
+            if (launcherIds.Count == 0)
+                return;
+            var environment = template["container"]?["environmentKind"]?.GetValue<string>();
+            var definitions = new JsonArray();
+            foreach (var launcherId in launcherIds)
+            {
+                var launcher = launchers.TryGetValue(launcherId, out var found) ? found : throw new InvalidDataException($"Runtime '{id}' provides runtime launcher '{launcherId}', which no worker.json declares.");
+                var invocation = environment switch
+                {
+                    "coreclr" => launcher.CoreClr,
+                    "wine" => launcher.Wine,
+                    _ => null
+                } ?? throw new InvalidDataException($"Runtime launcher '{launcherId}' has no '{environment}' invocation for runtime '{id}'.");
+                var definition = new JsonObject { ["id"] = launcherId, ["entry"] = invocation.Entry };
+                if (invocation.WorkingDirectory is not null)
+                    definition["workingDirectory"] = invocation.WorkingDirectory;
+                definition["arguments"] = new JsonArray(invocation.Arguments.Select(static argument => (JsonNode)JsonValue.Create(argument)!).ToArray());
+                definition["files"] = new JsonArray(launcher.Files.Select(static file => (JsonNode)new JsonObject { ["role"] = file.Role, ["path"] = file.Path }).ToArray());
+                definitions.Add(definition);
+            }
+            template["runtimeLaunchers"] = definitions;
         }
 
         private static void ResolveStrings(JsonNode node, Expressions expressions, IReadOnlyDictionary<string, string> locals)
@@ -180,7 +237,7 @@ internal static class Generator
         private static readonly string[] KeyOrder =
         [
             "schemaVersion", "id", "image", "family", "acceptedRuntimeFamilies", "acceptedFrameworks", "runtimeVersion", "runtimeCommit", "jitVersion", "jitCommit", "runtimeImageId",
-            "rid", "architecture", "cpuFeatureProfile", "acceptedArtifactFormats", "capabilities", "providedRuntimeFeatureTags", "providedMetadataFeatureTags", "allowedSecurityPolicyIds",
+            "rid", "architecture", "cpuFeatureProfile", "acceptedArtifactFormats", "capabilities", "providedRuntimeFeatureTags", "providedMetadataFeatureTags", "requiredArtifactRuntimeFeatureTags", "runtimeLaunchers", "allowedSecurityPolicyIds",
             "container", "operations", "layout", "securityPolicies"
         ];
 

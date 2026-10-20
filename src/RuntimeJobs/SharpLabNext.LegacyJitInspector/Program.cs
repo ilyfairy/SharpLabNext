@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using SharpLabNext.RuntimeJobs;
 
 namespace SharpLabNext.LegacyJitInspector
 {
@@ -77,13 +78,11 @@ namespace SharpLabNext.LegacyJitInspector
             try
             {
                 capture = RunOutputCapture.Start(writer);
-                string launcher = Environment.GetEnvironmentVariable("SHARPLABNEXT_RUNTIME_LAUNCHER");
+                RuntimeLaunchSpec launch = RuntimeLaunchSpec.FromEnvironment();
                 int exitCode;
-                if (!string.IsNullOrWhiteSpace(launcher))
+                if (launch != null)
                 {
-                    if (!string.Equals(launcher, DotClRuntimeLauncher.Id, StringComparison.Ordinal))
-                        throw new InvalidOperationException("The runtime launcher '" + launcher + "' is not supported.");
-                    exitCode = DotClRuntimeLauncher.Run(options.AssemblyPath, options.UserArguments);
+                    exitCode = RuntimeLauncherProcess.Run(launch, options.AssemblyPath, options.UserArguments);
                 }
                 else
                 {

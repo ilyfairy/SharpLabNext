@@ -36,29 +36,17 @@ public static class ArtifactFileRoles
     public const string RuntimeAsset = "runtime-asset";
 }
 
+/// <summary>
+/// An artifact that starts through a language runtime instead of its own entry point names its launcher in
+/// <see cref="ArtifactManifest.Metadata"/>[<see cref="MetadataKey"/>] and carries the metadata feature tag <see cref="Tag"/>;
+/// the runtime profile defines what the launcher runs and which files it needs.
+/// </summary>
 public static class ArtifactRuntimeLaunchers
 {
-    public const string DotCl = "dotcl-v1";
-    public const string DotClLanguageId = "lisp";
-    public const string DotClToolchainId = "dotcl-stable";
-    public const string DotClEntryAssembly = "runtime.dll";
-    public const string DotClProcessorAssembly = "dotcl.user.fasl";
-    public const string DotClLicense = "DotCL-MIT.txt";
-    public const string DotClWindowsEntryAssembly = "dotcl/win-x64/runtime.dll";
-    public const string DotClWindowsRuntimeDependencies = "dotcl/win-x64/runtime.deps.json";
-    public const string DotClWindowsRuntimeConfig = "dotcl/win-x64/runtime.runtimeconfig.json";
-    public const string DotClWindowsRuntimeSupportAssembly = "dotcl/win-x64/DotCL.Runtime.dll";
-    public const string DotClWindowsCore = "dotcl/win-x64/dotcl.core";
-    public const string DotClMetadataFeatureTag = "artifact.runtime-launcher.dotcl-v1";
+    public const string MetadataKey = "runtimeLauncher";
+    public const string TagPrefix = "artifact.runtime-launcher.";
 
-    public static bool IsDotClProducer(ArtifactManifest manifest) => StringComparer.Ordinal.Equals(manifest.Producer.LanguageId, DotClLanguageId) && StringComparer.Ordinal.Equals(manifest.Producer.ToolchainId, DotClToolchainId);
+    public static string Tag(string launcherId) => TagPrefix + launcherId;
 
-    public static bool IsTrustedDotClManifest(ArtifactManifest manifest)
-    {
-        if (manifest.Metadata?.TryGetValue("runtimeLauncher", out var launcher) != true || !StringComparer.Ordinal.Equals(launcher, DotCl) || !IsDotClProducer(manifest) || !StringComparer.Ordinal.Equals(manifest.EntryAssembly, DotClEntryAssembly) || !manifest.MetadataFeatureTags.Contains(DotClMetadataFeatureTag, StringComparer.Ordinal))
-            return false;
-        return HasExactlyOne(manifest.Files, ArtifactFileRoles.PrimaryAssembly, DotClEntryAssembly) && HasExactlyOne(manifest.Files, ArtifactFileRoles.ProcessorAssembly, DotClProcessorAssembly) && HasExactlyOne(manifest.Files, ArtifactFileRoles.License, DotClLicense) && HasExactlyOne(manifest.Files, ArtifactFileRoles.RuntimeAsset, "DotCL.Runtime.dll") && HasExactlyOne(manifest.Files, ArtifactFileRoles.RuntimeAsset, "runtime.deps.json") && HasExactlyOne(manifest.Files, ArtifactFileRoles.RuntimeAsset, "runtime.runtimeconfig.json") && HasExactlyOne(manifest.Files, ArtifactFileRoles.RuntimeAsset, "dotcl.core") && HasExactlyOne(manifest.Files, ArtifactFileRoles.RuntimeAsset, DotClWindowsEntryAssembly) && HasExactlyOne(manifest.Files, ArtifactFileRoles.RuntimeAsset, DotClWindowsRuntimeDependencies) && HasExactlyOne(manifest.Files, ArtifactFileRoles.RuntimeAsset, DotClWindowsRuntimeConfig) && HasExactlyOne(manifest.Files, ArtifactFileRoles.RuntimeAsset, DotClWindowsRuntimeSupportAssembly) && HasExactlyOne(manifest.Files, ArtifactFileRoles.RuntimeAsset, DotClWindowsCore);
-    }
-
-    private static bool HasExactlyOne(IReadOnlyList<ArtifactFileDescriptor> files, string role, string path) => files.Count(file => StringComparer.Ordinal.Equals(file.Role, role) && StringComparer.Ordinal.Equals(file.Path, path)) == 1;
+    public static string? LauncherId(ArtifactManifest manifest) => manifest.Metadata?.TryGetValue(MetadataKey, out var launcherId) == true ? launcherId : null;
 }

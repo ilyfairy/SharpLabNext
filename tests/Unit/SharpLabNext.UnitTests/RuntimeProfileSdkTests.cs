@@ -345,6 +345,48 @@ public sealed class RuntimeProfileSdkTests
     }
 
     [Fact]
+    public void RuntimeLaunchersStayInsideTheArtifactAndMatchTheProvidedLauncherTags()
+    {
+        static RuntimeLauncherDefinition Launcher() => new() { Id = "test-v1", Entry = "win/runtime.dll", WorkingDirectory = "win", Arguments = ["--core", "{file:win/runtime.core}"], Files = [new() { Role = "runtime-asset", Path = "win/runtime.core" }] };
+        var profile = OperationProfile();
+        profile.ProvidedMetadataFeatureTags = ["artifact.runtime-launcher.test-v1"];
+        profile.RuntimeLaunchers = [Launcher()];
+        Assert.Empty(RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false));
+
+        (Action<RuntimeLauncherDefinition> Change, string Failure)[] invalid =
+        [
+            (static launcher => launcher.Entry = "../runtime.dll", "entry must be a relative artifact path"),
+            (static launcher => launcher.Entry = "/opt/runtime.dll", "entry must be a relative artifact path"),
+            (static launcher => launcher.WorkingDirectory = "win/..", "working directory must be a relative artifact path"),
+            (static launcher => launcher.Arguments = ["{file:../outside}"], "file argument must be a relative artifact path"),
+            (static launcher => launcher.Arguments = ["{env:HOME}"], "arguments must be short literals"),
+            (static launcher => launcher.Files = [.. launcher.Files, new() { Role = "runtime-asset", Path = "win/runtime.core" }], "more than once"),
+            (static launcher => launcher.Id = "other-v1", "without providing 'artifact.runtime-launcher.other-v1'")
+        ];
+        foreach (var (change, failure) in invalid)
+        {
+            var launcher = Launcher();
+            change(launcher);
+            profile.RuntimeLaunchers = [launcher];
+            Assert.Contains(RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false), candidate => candidate.Contains(failure, StringComparison.Ordinal));
+        }
+
+        profile.RuntimeLaunchers = [];
+        Assert.Contains(RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false), static failure => failure.Contains("without declaring that runtime launcher", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void RuntimeProfileCanOnlyRequireArtifactRuntimeFeaturesItProvides()
+    {
+        var profile = OperationProfile();
+        profile.RequiredArtifactRuntimeFeatureTags = ["runtime.dedicated"];
+
+        Assert.Contains(RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false), static failure => failure.Contains("can only require artifact runtime feature tags it provides", StringComparison.Ordinal));
+        profile.ProvidedRuntimeFeatureTags = ["runtime.dedicated"];
+        Assert.Empty(RuntimeProfileValidation.Validate(profile, requireDigestPinnedImage: false));
+    }
+
+    [Fact]
     public void OperationValidationRejectsShellsAndPlaceholderInjection()
     {
         var profile = OperationProfile();

@@ -13,6 +13,8 @@
   <ItemGroup>
     <Compile Include="..\Shared\PipeHandleInheritance.cs"
              Link="Shared\PipeHandleInheritance.cs" />
+    <Compile Include="..\Shared\RuntimeLaunchSpec.cs"
+             Link="Shared\RuntimeLaunchSpec.cs" />
   </ItemGroup>
 
   <PropertyGroup>

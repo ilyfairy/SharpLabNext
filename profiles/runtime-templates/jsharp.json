@@ -20,6 +20,7 @@
   "acceptedArtifactFormats": ["dotnet-framework-managed-pe-v1"],
   "capabilities": ["run"],
   "providedRuntimeFeatureTags": ["runtime.jsharp20-wine"],
+  "requiredArtifactRuntimeFeatureTags": ["runtime.jsharp20-wine"],
   "allowedSecurityPolicyIds": ["runtime-job-wine-jsharp20"],
   "container": { "isolationKind": "wine", "environmentKind": "wine", "executionUser": "0:0", "winePrefixPath": "/opt/wine-jsharp20" },
   "operations": {

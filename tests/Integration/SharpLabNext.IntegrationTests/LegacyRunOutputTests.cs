@@ -7,14 +7,14 @@ namespace SharpLabNext.IntegrationTests;
 public sealed class LegacyRunOutputTests
 {
     [Fact]
-    public async Task DotClLauncherFramesTheExplicitWindowsRuntimeAssetOutputAndExit()
+    public async Task RuntimeLauncherFramesTheProfileWineEntryOutputAndExit()
     {
         var root = FindRepositoryRoot();
         var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent?.Name ?? throw new InvalidOperationException("The test build configuration could not be resolved.");
         var helper = Path.Combine(root, "src", "RuntimeJobs", "SharpLabNext.LegacyJitInspector", "bin", configuration, "netcoreapp2.0", "SharpLabNext.LegacyJitInspector.dll");
         var fixtureDirectory = Path.Combine(root, "tests", "Fixtures", "SharpLabNext.RuntimeCapabilityProbe", "bin", configuration, "netcoreapp2.0");
-        var artifactDirectory = Path.Combine(Path.GetTempPath(), "sharplabnext-dotcl-wine-" + Guid.NewGuid().ToString("N"));
-        var windowsDirectory = Path.Combine(artifactDirectory, "dotcl", "win-x64");
+        var artifactDirectory = Path.Combine(Path.GetTempPath(), "sharplabnext-runtime-launcher-wine-" + Guid.NewGuid().ToString("N"));
+        var windowsDirectory = Path.Combine(artifactDirectory, "win");
         Directory.CreateDirectory(windowsDirectory);
         try
         {
@@ -25,9 +25,8 @@ public sealed class LegacyRunOutputTests
             File.Copy(Path.Combine(fixtureDirectory, "SharpLabNext.RuntimeCapabilityProbe.dll"), Path.Combine(windowsDirectory, "SharpLabNext.RuntimeCapabilityProbe.dll"));
             File.Copy(Path.Combine(fixtureDirectory, "SharpLabNext.RuntimeCapabilityProbe.deps.json"), Path.Combine(windowsDirectory, "runtime.deps.json"));
             File.Copy(Path.Combine(fixtureDirectory, "SharpLabNext.RuntimeCapabilityProbe.runtimeconfig.json"), Path.Combine(windowsDirectory, "runtime.runtimeconfig.json"));
-            await File.WriteAllBytesAsync(Path.Combine(windowsDirectory, "DotCL.Runtime.dll"), [], TestContext.Current.CancellationToken);
-            await File.WriteAllBytesAsync(Path.Combine(windowsDirectory, "dotcl.core"), [], TestContext.Current.CancellationToken);
-            await File.WriteAllBytesAsync(Path.Combine(artifactDirectory, "dotcl.user.fasl"), [], TestContext.Current.CancellationToken);
+            await File.WriteAllBytesAsync(Path.Combine(windowsDirectory, "runtime.core"), [], TestContext.Current.CancellationToken);
+            await File.WriteAllBytesAsync(Path.Combine(artifactDirectory, "program.image"), [], TestContext.Current.CancellationToken);
 
             var startInfo = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
             startInfo.ArgumentList.Add(helper);
@@ -35,8 +34,16 @@ public sealed class LegacyRunOutputTests
             startInfo.ArgumentList.Add(rootRuntime);
             startInfo.ArgumentList.Add("--");
             startInfo.ArgumentList.Add("stream");
-            startInfo.Environment["SHARPLABNEXT_RUNTIME_LAUNCHER"] = "dotcl-v1";
-            using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("The legacy DotCL launcher process could not be started.");
+            // The probe sees the launcher's first fixed argument as its mode, which it rejects with exit code 2.
+            startInfo.Environment["SHARPLABNEXT_RUNTIME_LAUNCHER"] = "test-launcher-v1";
+            startInfo.Environment["SHARPLABNEXT_RUNTIME_LAUNCH_ENTRY"] = "win/runtime.dll";
+            startInfo.Environment["SHARPLABNEXT_RUNTIME_LAUNCH_WORKDIR"] = "win";
+            startInfo.Environment["SHARPLABNEXT_RUNTIME_LAUNCH_ARGC"] = "4";
+            startInfo.Environment["SHARPLABNEXT_RUNTIME_LAUNCH_ARG_0"] = "--no-init";
+            startInfo.Environment["SHARPLABNEXT_RUNTIME_LAUNCH_ARG_1"] = "--core";
+            startInfo.Environment["SHARPLABNEXT_RUNTIME_LAUNCH_ARG_2"] = "{file:win/runtime.core}";
+            startInfo.Environment["SHARPLABNEXT_RUNTIME_LAUNCH_ARG_3"] = "{file:program.image}";
+            using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("The legacy runtime launcher process could not be started.");
             var stderrTask = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
             var reader = new RuntimeFrameLogReader(process.StandardOutput.BaseStream);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);

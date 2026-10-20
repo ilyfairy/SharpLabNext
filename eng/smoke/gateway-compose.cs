@@ -331,6 +331,17 @@ foreach (var language in runtimeLanguages)
     }
 }
 
+// The Lisp artifact starts through the Wine runtime launcher of its profile (a separate Windows runtime entry and core).
+await CheckAsync("lisp Run wine-dotnet-10-linux-x64", async () =>
+{
+    var lisp = languages.Single(static language => language.Id == "lisp");
+    var execution = await ExecutePipelineDetailedAsync(lisp, "run", "wine-dotnet-10-linux-x64");
+    var result = execution.Result;
+    Require(ResultType(result) == "run", "Lisp Wine Run returned the wrong result type.");
+    Require(result.GetProperty("Status").GetString() == "completed" && result.GetProperty("ExitCode").GetInt32() == 0, $"Lisp Wine Run did not complete: {result.GetRawText()}");
+    Require(DecodeOutput(execution.Events, "stdout").Contains(lisp.ExpectedOutput, StringComparison.Ordinal), "Lisp Wine Run stdout is incorrect.");
+});
+
 var net5OnNewerRuntime = languages[0] with
 {
     ReferenceSetId = "net5-ref",

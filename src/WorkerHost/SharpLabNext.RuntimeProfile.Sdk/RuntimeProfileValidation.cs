@@ -110,6 +110,10 @@ public static class RuntimeProfileValidation
         RequireNonEmptyDistinct(profile.AllowedSecurityPolicyIds, "allowed security policy", failures);
         RequireDistinct(profile.ProvidedRuntimeFeatureTags, "runtime feature tag", failures);
         RequireDistinct(profile.ProvidedMetadataFeatureTags, "metadata feature tag", failures);
+        RequireDistinct(profile.RequiredArtifactRuntimeFeatureTags, "required artifact runtime feature tag", failures);
+        if (profile.RequiredArtifactRuntimeFeatureTags.Except(profile.ProvidedRuntimeFeatureTags, StringComparer.Ordinal).Any())
+            failures.Add($"Runtime profile '{profile.Id}' can only require artifact runtime feature tags it provides.");
+        ValidateRuntimeLaunchers(profile, failures);
         if (profile.Container is null)
             failures.Add($"Runtime profile '{profile.Id}' must declare a container definition.");
         else
@@ -1262,6 +1266,54 @@ public static class RuntimeProfileValidation
         if (values.Count == 0)
             failures.Add($"At least one {description} must be declared.");
         RequireDistinct(values, description, failures);
+    }
+
+    public const string RuntimeLauncherTagPrefix = "artifact.runtime-launcher.";
+
+    // Launchers come from the profile files the Supervisor trusts; these checks keep them to relative artifact paths and plain
+    // arguments, and keep the declared launchers and the profile's artifact.runtime-launcher.* tags in one-to-one agreement.
+    private static void ValidateRuntimeLaunchers(RuntimeProfileDefinition profile, List<string> failures)
+    {
+        var launcherIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var launcher in profile.RuntimeLaunchers)
+        {
+            RequireStableId(launcher.Id, $"runtime launcher ID for runtime profile '{profile.Id}'", failures);
+            if (!launcherIds.Add(launcher.Id))
+                failures.Add($"Runtime profile '{profile.Id}' declares runtime launcher '{launcher.Id}' more than once.");
+            if (!profile.ProvidedMetadataFeatureTags.Contains(RuntimeLauncherTagPrefix + launcher.Id, StringComparer.Ordinal))
+                failures.Add($"Runtime profile '{profile.Id}' declares runtime launcher '{launcher.Id}' without providing '{RuntimeLauncherTagPrefix}{launcher.Id}'.");
+            if (profile.Container?.EnvironmentKind is not (RuntimeContainerEnvironmentKinds.CoreClr or RuntimeContainerEnvironmentKinds.Wine))
+                failures.Add($"Runtime profile '{profile.Id}' can only declare runtime launchers for CoreCLR or Wine containers.");
+            RequireArtifactRelativePath(launcher.Entry, $"runtime launcher '{launcher.Id}' entry", failures);
+            if (launcher.WorkingDirectory is not null)
+                RequireArtifactRelativePath(launcher.WorkingDirectory, $"runtime launcher '{launcher.Id}' working directory", failures);
+            foreach (var argument in launcher.Arguments)
+            {
+                if (argument.StartsWith("{file:", StringComparison.Ordinal) && argument.EndsWith('}'))
+                    RequireArtifactRelativePath(argument["{file:".Length..^1], $"runtime launcher '{launcher.Id}' file argument", failures);
+                else if (string.IsNullOrEmpty(argument) || argument.Length > 256 || argument.Any(static character => char.IsControl(character) || character is '{' or '}'))
+                    failures.Add($"Runtime launcher '{launcher.Id}' arguments must be short literals or {{file:<path>}} references.");
+            }
+            var files = new HashSet<(string Role, string Path)>();
+            foreach (var file in launcher.Files)
+            {
+                RequireStableId(file.Role, $"runtime launcher '{launcher.Id}' file role", failures);
+                RequireArtifactRelativePath(file.Path, $"runtime launcher '{launcher.Id}' file", failures);
+                if (!files.Add((file.Role, file.Path)))
+                    failures.Add($"Runtime launcher '{launcher.Id}' lists '{file.Path}' more than once.");
+            }
+        }
+        foreach (var tag in profile.ProvidedMetadataFeatureTags.Where(static tag => tag.StartsWith(RuntimeLauncherTagPrefix, StringComparison.Ordinal)))
+        {
+            if (!launcherIds.Contains(tag[RuntimeLauncherTagPrefix.Length..]))
+                failures.Add($"Runtime profile '{profile.Id}' provides '{tag}' without declaring that runtime launcher.");
+        }
+    }
+
+    private static void RequireArtifactRelativePath(string? path, string description, List<string> failures)
+    {
+        if (string.IsNullOrEmpty(path) || path.Length > 256 || path.Split('/').Any(static segment => segment is "" or "." or ".." || segment.Any(static character => !char.IsAsciiLetterOrDigit(character) && character is not ('.' or '_' or '-'))))
+            failures.Add($"The {description} must be a relative artifact path of letters, digits, '.', '_', '-' and '/'.");
     }
 
     private static void RequireDistinct(IEnumerable<string> values, string description, List<string> failures)

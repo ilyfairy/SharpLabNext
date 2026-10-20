@@ -1,0 +1,152 @@
+{
+  "referenceSets": [
+    {
+      "id": "netfx20-managed-ref",
+      "targetFramework": "net20",
+      "frameworkVersion": "2.0",
+      "artifactFormats": [
+        "dotnet-framework-managed-pe-v1"
+      ],
+      "requiredRuntimeFeatureTags": []
+    },
+    {
+      "id": "netfx30-managed-ref",
+      "targetFramework": "net30",
+      "frameworkVersion": "3.0",
+      "artifactFormats": [
+        "dotnet-framework-managed-pe-v1"
+      ],
+      "requiredRuntimeFeatureTags": []
+    },
+    {
+      "id": "netfx35-managed-ref",
+      "targetFramework": "net35",
+      "frameworkVersion": "3.5",
+      "artifactFormats": [
+        "dotnet-framework-managed-pe-v1"
+      ],
+      "requiredRuntimeFeatureTags": []
+    },
+    {
+      "id": "netfx40-managed-ref",
+      "targetFramework": "net40",
+      "frameworkVersion": "4.0",
+      "artifactFormats": [
+        "dotnet-framework-managed-pe-v1"
+      ],
+      "requiredRuntimeFeatureTags": []
+    },
+    {
+      "id": "netfx45-managed-ref",
+      "targetFramework": "net45",
+      "frameworkVersion": "4.5",
+      "artifactFormats": [
+        "dotnet-framework-managed-pe-v1"
+      ],
+      "requiredRuntimeFeatureTags": []
+    },
+    {
+      "id": "netfx451-managed-ref",
+      "targetFramework": "net451",
+      "frameworkVersion": "4.5.1",
+      "artifactFormats": [
+        "dotnet-framework-managed-pe-v1"
+      ],
+      "requiredRuntimeFeatureTags": []
+    },
+    {
+      "id": "netfx452-managed-ref",
+      "targetFramework": "net452",
+      "frameworkVersion": "4.5.2",
+      "artifactFormats": [
+        "dotnet-framework-managed-pe-v1"
+      ],
+      "requiredRuntimeFeatureTags": []
+    },
+    {
+      "id": "netfx46-managed-ref",
+      "targetFramework": "net46",
+      "frameworkVersion": "4.6",
+      "artifactFormats": [
+        "dotnet-framework-managed-pe-v1"
+      ],
+      "requiredRuntimeFeatureTags": []
+    },
+    {
+      "id": "netfx461-managed-ref",
+      "targetFramework": "net461",
+      "frameworkVersion": "4.6.1",
+      "artifactFormats": [
+        "dotnet-framework-managed-pe-v1"
+      ],
+      "requiredRuntimeFeatureTags": []
+    },
+    {
+      "id": "netfx462-managed-ref",
+      "targetFramework": "net462",
+      "frameworkVersion": "4.6.2",
+      "artifactFormats": [
+        "dotnet-framework-managed-pe-v1"
+      ],
+      "requiredRuntimeFeatureTags": []
+    },
+    {
+      "id": "netfx47-managed-ref",
+      "targetFramework": "net47",
+      "frameworkVersion": "4.7",
+      "artifactFormats": [
+        "dotnet-framework-managed-pe-v1"
+      ],
+      "requiredRuntimeFeatureTags": []
+    },
+    {
+      "id": "netfx471-managed-ref",
+      "targetFramework": "net471",
+      "frameworkVersion": "4.7.1",
+      "artifactFormats": [
+        "dotnet-framework-managed-pe-v1"
+      ],
+      "requiredRuntimeFeatureTags": []
+    },
+    {
+      "id": "netfx472-managed-ref",
+      "targetFramework": "net472",
+      "frameworkVersion": "4.7.2",
+      "artifactFormats": [
+        "dotnet-framework-managed-pe-v1"
+      ],
+      "requiredRuntimeFeatureTags": []
+    },
+    {
+      "id": "netfx48-managed-ref",
+      "targetFramework": "net48",
+      "frameworkVersion": "4.8",
+      "artifactFormats": [
+        "dotnet-framework-managed-pe-v1"
+      ],
+      "requiredRuntimeFeatureTags": []
+    },
+    {
+      "id": "netfx48-ref",
+      "targetFramework": "net48",
+      "frameworkVersion": "4.8",
+      "artifactFormats": [
+        "dotnet-framework-mixed-pe-v1"
+      ],
+      "requiredRuntimeFeatureTags": [
+        "runtime.netfx48-wine"
+      ]
+    },
+    {
+      "id": "jsharp20-ref",
+      "targetFramework": "net20",
+      "frameworkVersion": "2.0",
+      "artifactFormats": [
+        "dotnet-framework-managed-pe-v1"
+      ],
+      "requiredRuntimeFeatureTags": [
+        "runtime.jsharp20-wine"
+      ]
+    }
+  ]
+}

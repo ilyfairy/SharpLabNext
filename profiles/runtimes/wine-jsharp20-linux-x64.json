@@ -28,6 +28,9 @@
     "runtime.jsharp20-wine"
   ],
   "providedMetadataFeatureTags": [],
+  "requiredArtifactRuntimeFeatureTags": [
+    "runtime.jsharp20-wine"
+  ],
   "allowedSecurityPolicyIds": [
     "runtime-job-wine-jsharp20"
   ],

@@ -12,15 +12,19 @@ public static class LispToolchain
     public const string CompilerVersion = "0.1.26";
     public const string CompilerCommit = "01894b57b65959eb6e5317e873c652b542454adc";
     public const string SourceUri = "https://github.com/dotcl/dotcl";
-    public const string MetadataFeatureTag = SharpLabNext.Artifacts.Contracts.ArtifactRuntimeLaunchers.DotClMetadataFeatureTag;
+    // The runtime launcher declared in worker.json (runtimeLaunchers); runtime profiles carry its definition.
+    public const string RuntimeLauncherId = "dotcl-v1";
+    public const string MetadataFeatureTag = SharpLabNext.Artifacts.Contracts.ArtifactRuntimeLaunchers.TagPrefix + RuntimeLauncherId;
     public const string EntryAssembly = "runtime.dll";
     public const string RuntimeDependenciesName = "runtime.deps.json";
     public const string RuntimeConfigName = "runtime.runtimeconfig.json";
     public const string RuntimeSupportAssemblyName = "DotCL.Runtime.dll";
     public const string CoreName = "dotcl.core";
     public const string UserFaslName = "dotcl.user.fasl";
-    public const string LicenseName = SharpLabNext.Artifacts.Contracts.ArtifactRuntimeLaunchers.DotClLicense;
+    public const string LicenseName = "DotCL-MIT.txt";
     public const string WindowsRuntimeDirectory = "win-x64";
+    // The Windows (Wine) copy of the DotCL runtime travels inside the artifact under this directory.
+    public const string WindowsArtifactDirectory = "dotcl/win-x64";
 }
 
 public sealed record LispReferenceSetDefinition(string Id, string Path, string TargetFramework, string FrameworkVersion);

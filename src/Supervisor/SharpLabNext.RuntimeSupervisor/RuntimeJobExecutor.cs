@@ -427,7 +427,6 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
             throw new RuntimeJobFailureException("incompatible-artifact", WorkerErrorCategory.IncompatibleArtifact, "The artifact manifest does not declare a concrete output kind.", retryable: false);
         }
 
-        ValidateJSharp20Compatibility(manifest, profile);
         var acceptedRuntimeFamilies = profile.AcceptedRuntimeFamilies.Count == 0
             ? [profile.Family] : profile.AcceptedRuntimeFamilies;
         if (!profile.AcceptedArtifactFormats.Contains(manifest.ArtifactFormat, StringComparer.Ordinal) || !acceptedRuntimeFamilies.Contains(manifest.RuntimeRequirement.Family, StringComparer.Ordinal))
@@ -449,7 +448,9 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
 
         var missingRuntimeFeatures = manifest.RuntimeRequirement.RequiredRuntimeFeatureTags.Except(profile.ProvidedRuntimeFeatureTags, StringComparer.Ordinal).ToArray();
         var missingMetadataFeatures = manifest.MetadataFeatureTags.Except(profile.ProvidedMetadataFeatureTags, StringComparer.Ordinal).ToArray();
-        if (missingRuntimeFeatures.Length > 0 || missingMetadataFeatures.Length > 0)
+        // A dedicated runtime (for example J# on CLR 2.0) runs only artifacts that ask for it.
+        var unrequestedProfileFeatures = profile.RequiredArtifactRuntimeFeatureTags.Except(manifest.RuntimeRequirement.RequiredRuntimeFeatureTags, StringComparer.Ordinal).ToArray();
+        if (missingRuntimeFeatures.Length > 0 || missingMetadataFeatures.Length > 0 || unrequestedProfileFeatures.Length > 0)
         {
             throw new RuntimeJobFailureException("incompatible-feature-tags", WorkerErrorCategory.IncompatibleArtifact, "The selected runtime does not provide the artifact's required feature tags.", retryable: false);
         }
@@ -725,55 +726,39 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
         return environment;
     }
 
+    // A launcher artifact starts through the launcher its runtime profile defines: the manifest only names the launcher and must
+    // carry the files it lists. The launcher runs the artifact's own files in the same sandbox as any artifact entry point, so
+    // the trust decision is the profile's, not the producer's.
     private static void ConfigureTrustedRuntimeLauncher(RuntimeProfileOptions profile, ArtifactManifest? manifest, Dictionary<string, string> environment)
     {
-        string? launcher = null;
-        var hasLauncher = manifest?.Metadata?.TryGetValue("runtimeLauncher", out launcher) == true;
-        if (!hasLauncher && (manifest is null || !ArtifactRuntimeLaunchers.IsDotClProducer(manifest)))
+        if (manifest is null)
             return;
-        if (!hasLauncher || !StringComparer.Ordinal.Equals(launcher, ArtifactRuntimeLaunchers.DotCl) || !ArtifactRuntimeLaunchers.IsTrustedDotClManifest(manifest!))
+        var launcherId = ArtifactRuntimeLaunchers.LauncherId(manifest);
+        var launcherTags = manifest.MetadataFeatureTags.Where(static tag => tag.StartsWith(ArtifactRuntimeLaunchers.TagPrefix, StringComparison.Ordinal)).ToArray();
+        if (launcherId is null && launcherTags.Length == 0)
+            return;
+        var launcher = launcherId is null ? null : profile.RuntimeLaunchers.SingleOrDefault(candidate => StringComparer.Ordinal.Equals(candidate.Id, launcherId));
+        if (launcher is null || !launcherTags.SequenceEqual([ArtifactRuntimeLaunchers.Tag(launcher.Id)], StringComparer.Ordinal) || !CarriesLauncherFiles(manifest, launcher))
             throw new RuntimeJobFailureException("incompatible-runtime-launcher", WorkerErrorCategory.IncompatibleArtifact, "The artifact runtime launcher does not match an approved manifest contract.", retryable: false);
 
-        environment["SHARPLABNEXT_RUNTIME_LAUNCHER"] = launcher;
+        environment["SHARPLABNEXT_RUNTIME_LAUNCHER"] = launcher.Id;
+        environment["SHARPLABNEXT_RUNTIME_LAUNCH_ENTRY"] = launcher.Entry;
+        if (launcher.WorkingDirectory is not null)
+            environment["SHARPLABNEXT_RUNTIME_LAUNCH_WORKDIR"] = launcher.WorkingDirectory;
+        environment["SHARPLABNEXT_RUNTIME_LAUNCH_ARGC"] = launcher.Arguments.Count.ToString(CultureInfo.InvariantCulture);
+        for (var index = 0; index < launcher.Arguments.Count; index++)
+            environment[$"SHARPLABNEXT_RUNTIME_LAUNCH_ARG_{index}"] = launcher.Arguments[index];
         if (profile.Container.EnvironmentKind == RuntimeContainerEnvironmentKinds.CoreClr)
             environment["SHARPLABNEXT_DOTNET_HOST"] = profile.Layout.DotNetHostPath;
         else
             environment["SHARPLABNEXT_STDIN_PATH"] = @"Z:\workspace\.sharplabnext\stdin.txt";
     }
 
-    private static void ValidateJSharp20Compatibility(ArtifactManifest manifest, RuntimeProfileOptions profile)
-    {
-        var jsharpProfile = profile.ProvidedRuntimeFeatureTags.Contains("runtime.jsharp20-wine", StringComparer.Ordinal);
-        var jsharpArtifact =
-            StringComparer.Ordinal.Equals(manifest.Producer.LanguageId, "jsharp") ||
-            StringComparer.Ordinal.Equals(manifest.Producer.ToolchainId, "vjc-jsharp20") ||
-            StringComparer.Ordinal.Equals(manifest.ReferenceSetId, "jsharp20-ref") ||
-            manifest.RuntimeRequirement.RequiredRuntimeFeatureTags.Contains("runtime.jsharp20-wine", StringComparer.Ordinal);
-        if (!jsharpProfile && !jsharpArtifact)
-            return;
-
-        var framework = manifest.RuntimeRequirement.Frameworks.Count == 1
-            ? manifest.RuntimeRequirement.Frameworks[0] : null;
-        if (!jsharpProfile || !jsharpArtifact ||
-            !StringComparer.Ordinal.Equals(profile.Id, "wine-jsharp20-linux-x64") ||
-            !StringComparer.Ordinal.Equals(manifest.ArtifactFormat, "dotnet-framework-managed-pe-v1") ||
-            !StringComparer.Ordinal.Equals(manifest.Producer.LanguageId, "jsharp") ||
-            !StringComparer.Ordinal.Equals(manifest.Producer.ToolchainId, "vjc-jsharp20") ||
-            !StringComparer.Ordinal.Equals(manifest.ReferenceSetId, "jsharp20-ref") ||
-            !StringComparer.Ordinal.Equals(manifest.TargetFramework, "net20") ||
-            !StringComparer.Ordinal.Equals(manifest.RuntimeRequirement.Family, "netfx-clr-wine") ||
-            framework is null ||
-            !StringComparer.Ordinal.Equals(framework.Name, ".NETFramework") ||
-            !StringComparer.Ordinal.Equals(framework.MinimumVersion, "2.0") ||
-            !StringComparer.Ordinal.Equals(manifest.RuntimeRequirement.Architecture, "x64") ||
-            !manifest.RuntimeRequirement.RequiredRuntimeFeatureTags.SequenceEqual(["runtime.jsharp20-wine"], StringComparer.Ordinal) ||
-            manifest.OutputKind != BuildOutputKind.Console ||
-            !Path.GetExtension(manifest.EntryAssembly).Equals(".exe", StringComparison.OrdinalIgnoreCase) ||
-            string.IsNullOrWhiteSpace(manifest.EntryPoint))
-        {
-            throw new RuntimeJobFailureException("incompatible-jsharp20-contract", WorkerErrorCategory.IncompatibleArtifact, "J# execution requires the exact x64 CLR 2.0 artifact and dedicated Wine runtime profile.", retryable: false);
-        }
-    }
+    // The entry assembly sits at the artifact root (launcher paths are relative to it) and every listed file appears exactly once.
+    private static bool CarriesLauncherFiles(ArtifactManifest manifest, RuntimeLauncherDefinition launcher) =>
+        !manifest.EntryAssembly.Contains('/', StringComparison.Ordinal) &&
+        manifest.Files.Count(file => StringComparer.Ordinal.Equals(file.Role, ArtifactFileRoles.PrimaryAssembly) && StringComparer.Ordinal.Equals(file.Path, manifest.EntryAssembly)) == 1 &&
+        launcher.Files.All(required => manifest.Files.Count(file => StringComparer.Ordinal.Equals(file.Role, required.Role) && StringComparer.Ordinal.Equals(file.Path, required.Path)) == 1);
 
     internal static Dictionary<string, string> CreateJitEnvironment(RuntimeProfileOptions profile, JitRequest request, string entryAssembly)
     {

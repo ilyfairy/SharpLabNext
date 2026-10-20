@@ -22,6 +22,8 @@
   <ItemGroup>
     <Compile Include="..\..\..\Infrastructure\PascalCaseQuery.cs"
              Link="Infrastructure\PascalCaseQuery.cs" />
+    <EmbeddedResource Include="..\..\..\..\profiles\generated\framework-reference-sets.json"
+                      LogicalName="framework-reference-sets.json" />
   </ItemGroup>
 
 </Project>

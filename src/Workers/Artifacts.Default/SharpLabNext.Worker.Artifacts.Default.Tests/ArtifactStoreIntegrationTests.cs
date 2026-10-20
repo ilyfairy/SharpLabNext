@@ -14,9 +14,9 @@ namespace SharpLabNext.ArtifactWorker.Tests;
 public sealed class ArtifactStoreIntegrationTests
 {
     public static IEnumerable<object[]> FrameworkManifestContracts =>
-        NetFxManagedReferenceSets.ById.Values.Select(static contract => new object[]
+        FrameworkReferenceSets.ById.Values.Where(static contract => contract.ArtifactFormats.Contains(ArtifactFormatContract.NetFxManagedPe) && contract.RequiredRuntimeFeatureTags.Count == 0).Select(static contract => new object[]
         {
-            contract.ReferenceSetId,
+            contract.Id,
             contract.TargetFramework,
             contract.FrameworkVersion
         });
@@ -363,7 +363,7 @@ public sealed class ArtifactStoreIntegrationTests
             Assert.Equal(ArtifactJobOutcome.UnsupportedArtifact, Assert.IsType<RenderArtifactResult>(runIl.Result).Outcome);
             var verifyResult = Assert.IsType<VerifyArtifactResult>(verification.Result);
             Assert.Equal(ArtifactVerificationOutcome.UnsupportedArtifact, verifyResult.Outcome);
-            Assert.Contains(verifyResult.Findings, static finding => finding.Code == "jsharp20-verification-unsupported");
+            Assert.Contains(verifyResult.Findings, static finding => finding.Code == "runtime-bound-verification-unsupported");
             Assert.Equal(ArtifactJobOutcome.UnsupportedArtifact, Assert.IsType<TransformArtifactResult>(transformation.Result).Outcome);
             Assert.Equal(2, runner.RunCount);
             Assert.Empty(Directory.EnumerateFileSystemEntries(root));
@@ -391,7 +391,7 @@ public sealed class ArtifactStoreIntegrationTests
 
             var exception = await Assert.ThrowsAsync<ArtifactRequestValidationException>(() => materializer.MaterializeAsync(handler.ArtifactRef, $"op_jsharp_manifest_{Guid.NewGuid():N}", TestContext.Current.CancellationToken));
 
-            Assert.Contains("x64 CLR 2.0", exception.Message, StringComparison.Ordinal);
+            Assert.Contains(".NET Framework", exception.Message, StringComparison.Ordinal);
             Assert.Empty(Directory.EnumerateFileSystemEntries(root));
         }
         finally
@@ -467,11 +467,11 @@ public sealed class ArtifactStoreIntegrationTests
         {
             if (dotcl)
             {
-                _entryAssembly = ArtifactRuntimeLaunchers.DotClEntryAssembly;
+                _entryAssembly = "runtime.dll";
                 var contentRef = ContentIdentity.Compute(expectedAssembly);
-                var files = new[] { new ArtifactFileDescriptor(ArtifactFileRoles.PrimaryAssembly, ArtifactRuntimeLaunchers.DotClEntryAssembly, expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.ProcessorAssembly, ArtifactRuntimeLaunchers.DotClProcessorAssembly, expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, "DotCL.Runtime.dll", expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, "runtime.deps.json", expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, "runtime.runtimeconfig.json", expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, "dotcl.core", expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsEntryAssembly, expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsRuntimeDependencies, expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsRuntimeConfig, expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsRuntimeSupportAssembly, expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsCore, expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.License, ArtifactRuntimeLaunchers.DotClLicense, expectedAssembly.LongLength, contentRef.Value) };
+                var files = new[] { new ArtifactFileDescriptor(ArtifactFileRoles.PrimaryAssembly, "runtime.dll", expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.ProcessorAssembly, "dotcl.user.fasl", expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, "DotCL.Runtime.dll", expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, "runtime.deps.json", expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, "runtime.runtimeconfig.json", expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, "dotcl.core", expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, "dotcl/win-x64/runtime.dll", expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, "dotcl/win-x64/runtime.deps.json", expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, "dotcl/win-x64/runtime.runtimeconfig.json", expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, "dotcl/win-x64/DotCL.Runtime.dll", expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.RuntimeAsset, "dotcl/win-x64/dotcl.core", expectedAssembly.LongLength, contentRef.Value), new ArtifactFileDescriptor(ArtifactFileRoles.License, "DotCL-MIT.txt", expectedAssembly.LongLength, contentRef.Value) };
                 var dotClPlaceholder = new ArtifactRef($"sha256:{new string('0', ArtifactStoreProtocol.Sha256HexLength)}");
-                var dotClManifest = ArtifactIdentity.WithComputedId(new ArtifactManifest(ArtifactStoreProtocol.ArtifactManifestVersion, dotClPlaceholder, new ArtifactProducer("test-release", ArtifactRuntimeLaunchers.DotClLanguageId, ArtifactRuntimeLaunchers.DotClToolchainId, "0.1.26", null, $"sha256:{new string('1', ArtifactStoreProtocol.Sha256HexLength)}"), "net10-ref", "net10.0", ArtifactFormatContract.ManagedPe, new ArtifactRuntimeRequirement("coreclr", [new FrameworkRequirement("Microsoft.NETCore.App", "10.0.9")], "x64", []), [ArtifactRuntimeLaunchers.DotClMetadataFeatureTag], BuildOutputKind.Console, _entryAssembly, "DotCL.Program::Main", files, Metadata: new Dictionary<string, string>(StringComparer.Ordinal) { ["runtimeLauncher"] = ArtifactRuntimeLaunchers.DotCl }));
+                var dotClManifest = ArtifactIdentity.WithComputedId(new ArtifactManifest(ArtifactStoreProtocol.ArtifactManifestVersion, dotClPlaceholder, new ArtifactProducer("test-release", "lisp", "dotcl-stable", "0.1.26", null, $"sha256:{new string('1', ArtifactStoreProtocol.Sha256HexLength)}"), "net10-ref", "net10.0", ArtifactFormatContract.ManagedPe, new ArtifactRuntimeRequirement("coreclr", [new FrameworkRequirement("Microsoft.NETCore.App", "10.0.9")], "x64", []), [ArtifactRuntimeLaunchers.Tag("dotcl-v1")], BuildOutputKind.Console, _entryAssembly, "DotCL.Program::Main", files, Metadata: new Dictionary<string, string>(StringComparer.Ordinal) { [ArtifactRuntimeLaunchers.MetadataKey] = "dotcl-v1" }));
                 _bundle = new ArtifactBundleDescriptor(dotClManifest, files.Select(file => new ArtifactBundleEntry(file.Path, file.Size, file.Digest, file.Role, contentRef)).ToArray());
                 _servedFiles = files.ToDictionary(static file => file.Path, _ => servedAssembly, StringComparer.Ordinal);
                 return;

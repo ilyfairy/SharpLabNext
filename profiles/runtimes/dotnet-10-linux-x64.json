@@ -33,6 +33,68 @@
   "providedMetadataFeatureTags": [
     "artifact.runtime-launcher.dotcl-v1"
   ],
+  "runtimeLaunchers": [
+    {
+      "id": "dotcl-v1",
+      "entry": "runtime.dll",
+      "arguments": [
+        "--no-init",
+        "--core",
+        "{file:dotcl.core}",
+        "{file:dotcl.user.fasl}"
+      ],
+      "files": [
+        {
+          "role": "primary-assembly",
+          "path": "runtime.dll"
+        },
+        {
+          "role": "processor-assembly",
+          "path": "dotcl.user.fasl"
+        },
+        {
+          "role": "license",
+          "path": "DotCL-MIT.txt"
+        },
+        {
+          "role": "runtime-asset",
+          "path": "DotCL.Runtime.dll"
+        },
+        {
+          "role": "runtime-asset",
+          "path": "runtime.deps.json"
+        },
+        {
+          "role": "runtime-asset",
+          "path": "runtime.runtimeconfig.json"
+        },
+        {
+          "role": "runtime-asset",
+          "path": "dotcl.core"
+        },
+        {
+          "role": "runtime-asset",
+          "path": "dotcl/win-x64/runtime.dll"
+        },
+        {
+          "role": "runtime-asset",
+          "path": "dotcl/win-x64/runtime.deps.json"
+        },
+        {
+          "role": "runtime-asset",
+          "path": "dotcl/win-x64/runtime.runtimeconfig.json"
+        },
+        {
+          "role": "runtime-asset",
+          "path": "dotcl/win-x64/DotCL.Runtime.dll"
+        },
+        {
+          "role": "runtime-asset",
+          "path": "dotcl/win-x64/dotcl.core"
+        }
+      ]
+    }
+  ],
   "allowedSecurityPolicyIds": [
     "runtime-job-default"
   ],

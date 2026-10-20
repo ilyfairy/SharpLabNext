@@ -3,6 +3,7 @@ using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
+using System.Text.Json;
 using SharpLabNext.Artifacts.Contracts;
 using SharpLabNext.ArtifactStore.Client;
 using SharpLabNext.Contracts;
@@ -14,11 +15,6 @@ internal static class ArtifactFormatContract
     public const string ManagedPe = "dotnet-managed-pe-v1";
     public const string NetFxManagedPe = "dotnet-framework-managed-pe-v1";
     public const string NetFxMixedPe = "dotnet-framework-mixed-pe-v1";
-    public const string JSharpLanguage = "jsharp";
-    public const string JSharpToolchain = "vjc-jsharp20";
-    public const string JSharpReferenceSet = "jsharp20-ref";
-    public const string JSharpTargetFramework = "net20";
-    public const string JSharpRuntimeFeature = "runtime.jsharp20-wine";
 
     public static bool IsSupported(string artifactFormat) =>
         artifactFormat is ManagedPe or NetFxManagedPe or NetFxMixedPe;
@@ -29,39 +25,40 @@ internal static class ArtifactFormatContract
     public static bool IsNetFxMixedPe(string artifactFormat) =>
         StringComparer.Ordinal.Equals(artifactFormat, NetFxMixedPe);
 
-    public static bool IsJSharp(ArtifactManifest manifest) =>
-        StringComparer.Ordinal.Equals(manifest.Producer.LanguageId, JSharpLanguage) ||
-        StringComparer.Ordinal.Equals(manifest.Producer.ToolchainId, JSharpToolchain) ||
-        StringComparer.Ordinal.Equals(manifest.ReferenceSetId, JSharpReferenceSet) ||
-        manifest.RuntimeRequirement.RequiredRuntimeFeatureTags.Contains(JSharpRuntimeFeature, StringComparer.Ordinal);
+    // A managed .NET Framework artifact whose reference set needs runtime features (for example J# on its own CLR 2.0 Wine
+    // prefix) only runs in that dedicated runtime; this worker renders it statically and never rewrites or verifies it.
+    public static bool IsRuntimeBoundManagedPe(ArtifactManifest manifest) =>
+        StringComparer.Ordinal.Equals(manifest.ArtifactFormat, NetFxManagedPe) && FrameworkReferenceSets.ById.GetValueOrDefault(manifest.ReferenceSetId) is { RequiredRuntimeFeatureTags.Count: > 0 };
 
-    public static bool IsDotCl(ArtifactManifest manifest) => ArtifactRuntimeLaunchers.IsTrustedDotClManifest(manifest);
+    // An artifact that starts through a language runtime (for example DotCL) renders its processor assembly, which holds the
+    // user's code, instead of the runtime entry; the runtime profile, not this worker, decides how it runs.
+    public static bool IsRuntimeLauncherArtifact(ArtifactManifest manifest) =>
+        ArtifactRuntimeLaunchers.LauncherId(manifest) is { } launcherId && manifest.MetadataFeatureTags.SequenceEqual([ArtifactRuntimeLaunchers.Tag(launcherId)], StringComparer.Ordinal);
 
-    public static bool SupportsMetadataFeatures(ArtifactManifest manifest) => manifest.MetadataFeatureTags.Count == 0 || manifest.MetadataFeatureTags.SequenceEqual([ArtifactRuntimeLaunchers.DotClMetadataFeatureTag], StringComparer.Ordinal) && IsDotCl(manifest);
+    public static bool SupportsMetadataFeatures(ArtifactManifest manifest) => manifest.MetadataFeatureTags.Count == 0 || IsRuntimeLauncherArtifact(manifest);
 }
 
-internal sealed record NetFxManagedReferenceSetContract(string ReferenceSetId, string TargetFramework, string FrameworkVersion);
-
-internal static class NetFxManagedReferenceSets
+internal sealed record FrameworkReferenceSetContract(string Id, string TargetFramework, string FrameworkVersion, IReadOnlyList<string> ArtifactFormats, IReadOnlyList<string> RequiredRuntimeFeatureTags)
 {
-    public static IReadOnlyDictionary<string, NetFxManagedReferenceSetContract> ById { get; } =
-        new[]
-        {
-            new NetFxManagedReferenceSetContract("netfx20-managed-ref", "net20", "2.0"),
-            new NetFxManagedReferenceSetContract("netfx30-managed-ref", "net30", "3.0"),
-            new NetFxManagedReferenceSetContract("netfx35-managed-ref", "net35", "3.5"),
-            new NetFxManagedReferenceSetContract("netfx40-managed-ref", "net40", "4.0"),
-            new NetFxManagedReferenceSetContract("netfx45-managed-ref", "net45", "4.5"),
-            new NetFxManagedReferenceSetContract("netfx451-managed-ref", "net451", "4.5.1"),
-            new NetFxManagedReferenceSetContract("netfx452-managed-ref", "net452", "4.5.2"),
-            new NetFxManagedReferenceSetContract("netfx46-managed-ref", "net46", "4.6"),
-            new NetFxManagedReferenceSetContract("netfx461-managed-ref", "net461", "4.6.1"),
-            new NetFxManagedReferenceSetContract("netfx462-managed-ref", "net462", "4.6.2"),
-            new NetFxManagedReferenceSetContract("netfx47-managed-ref", "net47", "4.7"),
-            new NetFxManagedReferenceSetContract("netfx471-managed-ref", "net471", "4.7.1"),
-            new NetFxManagedReferenceSetContract("netfx472-managed-ref", "net472", "4.7.2"),
-            new NetFxManagedReferenceSetContract("netfx48-managed-ref", "net48", "4.8")
-        }.ToDictionary(static item => item.ReferenceSetId, StringComparer.Ordinal);
+    // CLR 2.0 serves .NET Framework 2.0 to 3.5; CLR 4 serves 4.x.
+    public string MetadataVersion => Version.Parse(FrameworkVersion).Major < 4 ? "v2.0.50727" : "v4.0.30319";
+}
+
+/// <summary>The approved .NET Framework reference sets, generated from the catalog into profiles/generated/framework-reference-sets.json.</summary>
+internal static class FrameworkReferenceSets
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    public static IReadOnlyDictionary<string, FrameworkReferenceSetContract> ById { get; } = Load();
+
+    private static Dictionary<string, FrameworkReferenceSetContract> Load()
+    {
+        using var stream = typeof(FrameworkReferenceSets).Assembly.GetManifestResourceStream("framework-reference-sets.json") ?? throw new InvalidOperationException("The framework reference set contract is not embedded.");
+        var document = JsonSerializer.Deserialize<Document>(stream, JsonOptions) ?? throw new InvalidDataException("The framework reference set contract is empty.");
+        return document.ReferenceSets.ToDictionary(static set => set.Id, StringComparer.Ordinal);
+    }
+
+    private sealed record Document(IReadOnlyList<FrameworkReferenceSetContract> ReferenceSets);
 }
 
 internal sealed record MaterializedArtifact(
@@ -125,8 +122,8 @@ internal sealed class ArtifactBundleMaterializer(IArtifactStoreClient storeClien
 
             if (assemblyPath is null)
                 throw new ArtifactRequestValidationException("The artifact entry assembly is unavailable.");
-            if (ArtifactFormatContract.IsJSharp(bundle.Manifest))
-                ValidateMaterializedJSharpPe(bundle.Manifest, assemblyPath);
+            if (ArtifactFormatContract.IsRuntimeBoundManagedPe(bundle.Manifest))
+                ValidateMaterializedRuntimeBoundPe(bundle.Manifest, FrameworkReferenceSets.ById[bundle.Manifest.ReferenceSetId], assemblyPath);
             settings.ReferenceSets.TryGetValue(bundle.Manifest.ReferenceSetId, out var referenceSet);
             return new MaterializedArtifact(root, assemblyPath, pdbPath, bundle.Manifest, referenceSet, leaseToken, storeClient, processorAssemblyPath);
         }
@@ -223,7 +220,7 @@ internal sealed class ArtifactBundleMaterializer(IArtifactStoreClient storeClien
         var processorAssemblies = bundle.Manifest.Files.Where(static file => StringComparer.Ordinal.Equals(file.Role, ArtifactFileRoles.ProcessorAssembly)).ToArray();
         if (processorAssemblies.Length > 1)
             throw new ArtifactRequestValidationException("The artifact contains multiple processor assemblies.");
-        if (processorAssemblies.Length != 0 && !ArtifactFormatContract.IsDotCl(bundle.Manifest))
+        if (processorAssemblies.Length != 0 && !ArtifactFormatContract.IsRuntimeLauncherArtifact(bundle.Manifest))
             throw new ArtifactRequestValidationException("The artifact processor assembly is not covered by an approved metadata contract.");
         if (processorAssemblies.Length == 1 && processorAssemblies[0].Size > limits.MaxAssemblyBytes)
             throw new ArtifactRequestValidationException("The processor assembly is invalid or too large.");
@@ -242,22 +239,17 @@ internal sealed class ArtifactBundleMaterializer(IArtifactStoreClient storeClien
     private static void ValidateNetFxManifest(ArtifactManifest manifest)
     {
         var mixedPe = ArtifactFormatContract.IsNetFxMixedPe(manifest.ArtifactFormat);
-        if (!mixedPe && ArtifactFormatContract.IsJSharp(manifest))
-        {
-            ValidateJSharpManifest(manifest);
-            return;
-        }
-
-        var contract = mixedPe
-            ? new NetFxManagedReferenceSetContract("netfx48-ref", "net48", "4.8") : NetFxManagedReferenceSets.ById.GetValueOrDefault(manifest.ReferenceSetId);
+        var contract = FrameworkReferenceSets.ById.GetValueOrDefault(manifest.ReferenceSetId);
+        // A managed artifact names exactly the runtime features of its reference set; C++/CLI leaves them to the catalog.
+        var runtimeFeatures = manifest.RuntimeRequirement.RequiredRuntimeFeatureTags;
         if (contract is null ||
-            !StringComparer.Ordinal.Equals(manifest.ReferenceSetId, contract.ReferenceSetId) ||
+            !contract.ArtifactFormats.Contains(manifest.ArtifactFormat, StringComparer.Ordinal) ||
             !StringComparer.Ordinal.Equals(manifest.TargetFramework, contract.TargetFramework) ||
             !StringComparer.Ordinal.Equals(manifest.RuntimeRequirement.Family, "netfx-clr-wine") ||
             manifest.RuntimeRequirement.Frameworks.Count != 1 ||
             !StringComparer.Ordinal.Equals(manifest.RuntimeRequirement.Frameworks[0].Name, ".NETFramework") ||
             !StringComparer.Ordinal.Equals(manifest.RuntimeRequirement.Frameworks[0].MinimumVersion, contract.FrameworkVersion) ||
-            !mixedPe && manifest.RuntimeRequirement.RequiredRuntimeFeatureTags.Count != 0)
+            (mixedPe ? runtimeFeatures.Except(contract.RequiredRuntimeFeatureTags, StringComparer.Ordinal).Any() : !runtimeFeatures.SequenceEqual(contract.RequiredRuntimeFeatureTags, StringComparer.Ordinal)))
         {
             throw new ArtifactRequestValidationException("The artifact does not match an approved exact .NET Framework contract.");
         }
@@ -270,35 +262,17 @@ internal sealed class ArtifactBundleMaterializer(IArtifactStoreClient storeClien
             var expectedExtension = manifest.OutputKind == BuildOutputKind.Library ? ".dll" : ".exe";
             var hasExpectedEntryPoint = manifest.OutputKind == BuildOutputKind.Library
                 ? manifest.EntryPoint is null : !string.IsNullOrWhiteSpace(manifest.EntryPoint);
-            if (manifest.RuntimeRequirement.Architecture is not ("anycpu" or "x64") || !Path.GetExtension(manifest.EntryAssembly).Equals(expectedExtension, StringComparison.OrdinalIgnoreCase) || !hasExpectedEntryPoint)
+            // Dedicated framework runtimes are x64 Wine prefixes that only start executables.
+            var runtimeBound = contract.RequiredRuntimeFeatureTags.Count != 0;
+            if (manifest.RuntimeRequirement.Architecture is not ("anycpu" or "x64") || !Path.GetExtension(manifest.EntryAssembly).Equals(expectedExtension, StringComparison.OrdinalIgnoreCase) || !hasExpectedEntryPoint ||
+                runtimeBound && (!StringComparer.Ordinal.Equals(manifest.RuntimeRequirement.Architecture, "x64") || manifest.OutputKind == BuildOutputKind.Library))
             {
                 throw new ArtifactRequestValidationException("The managed .NET Framework artifact does not match the approved application contract.");
             }
         }
     }
 
-    private static void ValidateJSharpManifest(ArtifactManifest manifest)
-    {
-        if (!StringComparer.Ordinal.Equals(manifest.ArtifactFormat, ArtifactFormatContract.NetFxManagedPe) ||
-            !StringComparer.Ordinal.Equals(manifest.Producer.LanguageId, ArtifactFormatContract.JSharpLanguage) ||
-            !StringComparer.Ordinal.Equals(manifest.Producer.ToolchainId, ArtifactFormatContract.JSharpToolchain) ||
-            !StringComparer.Ordinal.Equals(manifest.ReferenceSetId, ArtifactFormatContract.JSharpReferenceSet) ||
-            !StringComparer.Ordinal.Equals(manifest.TargetFramework, ArtifactFormatContract.JSharpTargetFramework) ||
-            !StringComparer.Ordinal.Equals(manifest.RuntimeRequirement.Family, "netfx-clr-wine") ||
-            manifest.RuntimeRequirement.Frameworks.Count != 1 ||
-            !StringComparer.Ordinal.Equals(manifest.RuntimeRequirement.Frameworks[0].Name, ".NETFramework") ||
-            !StringComparer.Ordinal.Equals(manifest.RuntimeRequirement.Frameworks[0].MinimumVersion, "2.0") ||
-            !StringComparer.Ordinal.Equals(manifest.RuntimeRequirement.Architecture, "x64") ||
-            !manifest.RuntimeRequirement.RequiredRuntimeFeatureTags.SequenceEqual([ArtifactFormatContract.JSharpRuntimeFeature], StringComparer.Ordinal) ||
-            manifest.OutputKind != BuildOutputKind.Console ||
-            !Path.GetExtension(manifest.EntryAssembly).Equals(".exe", StringComparison.OrdinalIgnoreCase) ||
-            string.IsNullOrWhiteSpace(manifest.EntryPoint))
-        {
-            throw new ArtifactRequestValidationException("The J# artifact does not match the approved x64 CLR 2.0 managed-PE contract.");
-        }
-    }
-
-    private static void ValidateMaterializedJSharpPe(ArtifactManifest manifest, string assemblyPath)
+    private static void ValidateMaterializedRuntimeBoundPe(ArtifactManifest manifest, FrameworkReferenceSetContract contract, string assemblyPath)
     {
         try
         {
@@ -311,7 +285,7 @@ internal sealed class ArtifactBundleMaterializer(IArtifactStoreClient storeClien
             }
 
             var metadata = peReader.GetMetadataReader();
-            if (!metadata.IsAssembly || !StringComparer.Ordinal.Equals(metadata.MetadataVersion, "v2.0.50727"))
+            if (!metadata.IsAssembly || !StringComparer.Ordinal.Equals(metadata.MetadataVersion, contract.MetadataVersion))
             {
                 throw new BadImageFormatException();
             }
@@ -334,7 +308,7 @@ internal sealed class ArtifactBundleMaterializer(IArtifactStoreClient storeClien
         }
         catch (Exception exception) when (exception is BadImageFormatException or IOException or InvalidOperationException or ArgumentException)
         {
-            throw new ArtifactRequestValidationException("The J# entry assembly is not an AMD64 PE32+ IL-only CLR 2.0 executable with the declared managed entry point.");
+            throw new ArtifactRequestValidationException($"The entry assembly is not an AMD64 PE32+ IL-only {contract.MetadataVersion} executable with the declared managed entry point.");
         }
     }
 }

@@ -16,4 +16,8 @@
     <InternalsVisibleTo Include="SharpLabNext.UnitTests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\RuntimeLaunchSpec.cs" Link="Shared\RuntimeLaunchSpec.cs" />
+  </ItemGroup>
+
 </Project>

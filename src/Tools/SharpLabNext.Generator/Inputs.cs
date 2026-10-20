@@ -96,7 +96,8 @@ internal static partial class MsBuildProperties
 }
 
 /// <param name="Compose">Compose service keys this worker adds to the shared defaults; <c>environment</c> entries are appended to the shared ones.</param>
-internal sealed record WorkerDescriptor(string WorkerId, ImageDescriptor Image, JsonObject? Compose, IReadOnlyList<LanguageDescriptor>? Languages, IReadOnlyList<ToolchainDescriptor>? Toolchains, ArtifactProcessorDescriptor? ArtifactProcessor)
+/// <param name="RuntimeLaunchers">Launchers for this worker's artifacts that start through a language runtime (see RuntimeLauncherDefinition).</param>
+internal sealed record WorkerDescriptor(string WorkerId, ImageDescriptor Image, JsonObject? Compose, IReadOnlyList<LanguageDescriptor>? Languages, IReadOnlyList<ToolchainDescriptor>? Toolchains, ArtifactProcessorDescriptor? ArtifactProcessor, IReadOnlyList<RuntimeLauncherDescriptor>? RuntimeLaunchers)
 {
     [JsonIgnore] public string Directory { get; init; } = string.Empty;
 
@@ -125,6 +126,13 @@ internal sealed record WorkerDescriptor(string WorkerId, ImageDescriptor Image, 
 /// deploy/docker/services.Dockerfile with <c>ReferenceSets</c> (default: every set its toolchains allow).
 /// </summary>
 internal sealed record ImageDescriptor(string? Project, string? Stage, string? BakeTarget, IReadOnlyList<string>? ReferenceSets);
+
+/// <summary>A runtime launcher: the files its artifacts carry and how it starts in a CoreCLR or a Wine container.</summary>
+internal sealed record RuntimeLauncherDescriptor(string Id, IReadOnlyList<RuntimeLauncherFileDescriptor> Files, RuntimeLauncherInvocation? CoreClr, RuntimeLauncherInvocation? Wine);
+
+internal sealed record RuntimeLauncherFileDescriptor(string Role, string Path);
+
+internal sealed record RuntimeLauncherInvocation(string Entry, string? WorkingDirectory, IReadOnlyList<string> Arguments);
 
 internal sealed record LanguageDescriptor(
     string Id,

@@ -48,13 +48,13 @@ internal sealed class ArtifactJobExecutor(ArtifactBundleMaterializer materialize
                 {
                     execution = UnsupportedTransform(request, "C++/CLI mixed PE artifacts cannot be rewritten or instrumented.");
                 }
-                else if (ArtifactFormatContract.IsJSharp(artifact.Manifest))
+                else if (ArtifactFormatContract.IsRuntimeBoundManagedPe(artifact.Manifest))
                 {
-                    execution = UnsupportedTransform(request, "J# CLR 2.0 artifacts cannot be rewritten or instrumented.");
+                    execution = UnsupportedTransform(request, "Artifacts bound to a dedicated .NET Framework runtime cannot be rewritten or instrumented.");
                 }
-                else if (ArtifactFormatContract.IsDotCl(artifact.Manifest))
+                else if (ArtifactFormatContract.IsRuntimeLauncherArtifact(artifact.Manifest))
                 {
-                    execution = UnsupportedTransform(request, "DotCL artifacts cannot be rewritten or instrumented.");
+                    execution = UnsupportedTransform(request, "Artifacts started through a runtime launcher cannot be rewritten or instrumented.");
                 }
                 else
                 {
@@ -113,13 +113,13 @@ internal sealed class ArtifactJobExecutor(ArtifactBundleMaterializer materialize
                 {
                     execution = UnsupportedRender("C++/CLI mixed PE artifacts support only IL and Decompiled C# rendering.");
                 }
-                else if (ArtifactFormatContract.IsJSharp(artifact.Manifest) && request.OutputId is not ("il" or "decompiled-csharp"))
+                else if (ArtifactFormatContract.IsRuntimeBoundManagedPe(artifact.Manifest) && request.OutputId is not ("il" or "decompiled-csharp"))
                 {
-                    execution = UnsupportedRender("J# CLR 2.0 artifacts support only IL and Decompiled C# rendering.");
+                    execution = UnsupportedRender("Artifacts bound to a dedicated .NET Framework runtime support only IL and Decompiled C# rendering.");
                 }
-                else if (ArtifactFormatContract.IsDotCl(artifact.Manifest) && request.OutputId == "run-il")
+                else if (ArtifactFormatContract.IsRuntimeLauncherArtifact(artifact.Manifest) && request.OutputId == "run-il")
                 {
-                    execution = UnsupportedRender("DotCL artifacts do not support Run IL.");
+                    execution = UnsupportedRender("Artifacts started through a runtime launcher do not support Run IL.");
                 }
                 else
                 {
@@ -174,9 +174,9 @@ internal sealed class ArtifactJobExecutor(ArtifactBundleMaterializer materialize
                 {
                     execution = new ArtifactJobExecution(new VerifyArtifactResult(ArtifactVerificationOutcome.UnsupportedArtifact, [new VerificationFinding("mixed-pe-verification-unsupported", "IL verification is not supported for C++/CLI mixed PE artifacts.", null, null, null, null, null)], "microsoft-ilverification", settings.Identity.IlVerificationVersion));
                 }
-                else if (ArtifactFormatContract.IsJSharp(artifact.Manifest))
+                else if (ArtifactFormatContract.IsRuntimeBoundManagedPe(artifact.Manifest))
                 {
-                    execution = new ArtifactJobExecution(new VerifyArtifactResult(ArtifactVerificationOutcome.UnsupportedArtifact, [new VerificationFinding("jsharp20-verification-unsupported", "IL verification is not supported for J# CLR 2.0 artifacts.", null, null, null, null, null)], "microsoft-ilverification", settings.Identity.IlVerificationVersion));
+                    execution = new ArtifactJobExecution(new VerifyArtifactResult(ArtifactVerificationOutcome.UnsupportedArtifact, [new VerificationFinding("runtime-bound-verification-unsupported", "IL verification is not supported for artifacts bound to a dedicated .NET Framework runtime.", null, null, null, null, null)], "microsoft-ilverification", settings.Identity.IlVerificationVersion));
                 }
                 else if (artifact.ReferenceSet is null || artifact.ReferenceSet.Paths.Count == 0)
                 {

@@ -127,11 +127,11 @@ public sealed class LispBuildService(LispReferenceSetProvider referenceSets, ICo
             new(ArtifactFileRoles.RuntimeAsset, LispToolchain.RuntimeDependenciesName, ReadAsset(LispToolchain.RuntimeDependenciesName)),
             new(ArtifactFileRoles.RuntimeAsset, LispToolchain.RuntimeConfigName, ReadAsset(LispToolchain.RuntimeConfigName)),
             new(ArtifactFileRoles.RuntimeAsset, LispToolchain.CoreName, ReadAsset(LispToolchain.CoreName)),
-            new(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsEntryAssembly, ReadAsset(LispToolchain.WindowsRuntimeDirectory, LispToolchain.EntryAssembly)),
-            new(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsRuntimeDependencies, ReadAsset(LispToolchain.WindowsRuntimeDirectory, LispToolchain.RuntimeDependenciesName)),
-            new(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsRuntimeConfig, ReadAsset(LispToolchain.WindowsRuntimeDirectory, LispToolchain.RuntimeConfigName)),
-            new(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsRuntimeSupportAssembly, ReadAsset(LispToolchain.WindowsRuntimeDirectory, LispToolchain.RuntimeSupportAssemblyName)),
-            new(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsCore, ReadAsset(LispToolchain.WindowsRuntimeDirectory, LispToolchain.CoreName)),
+            new(ArtifactFileRoles.RuntimeAsset, $"{LispToolchain.WindowsArtifactDirectory}/{LispToolchain.EntryAssembly}", ReadAsset(LispToolchain.WindowsRuntimeDirectory, LispToolchain.EntryAssembly)),
+            new(ArtifactFileRoles.RuntimeAsset, $"{LispToolchain.WindowsArtifactDirectory}/{LispToolchain.RuntimeDependenciesName}", ReadAsset(LispToolchain.WindowsRuntimeDirectory, LispToolchain.RuntimeDependenciesName)),
+            new(ArtifactFileRoles.RuntimeAsset, $"{LispToolchain.WindowsArtifactDirectory}/{LispToolchain.RuntimeConfigName}", ReadAsset(LispToolchain.WindowsRuntimeDirectory, LispToolchain.RuntimeConfigName)),
+            new(ArtifactFileRoles.RuntimeAsset, $"{LispToolchain.WindowsArtifactDirectory}/{LispToolchain.RuntimeSupportAssemblyName}", ReadAsset(LispToolchain.WindowsRuntimeDirectory, LispToolchain.RuntimeSupportAssemblyName)),
+            new(ArtifactFileRoles.RuntimeAsset, $"{LispToolchain.WindowsArtifactDirectory}/{LispToolchain.CoreName}", ReadAsset(LispToolchain.WindowsRuntimeDirectory, LispToolchain.CoreName)),
             new(ArtifactFileRoles.License, LispToolchain.LicenseName, ReadAsset(LispToolchain.LicenseName)),
             new(ArtifactFileRoles.ProcessorAssembly, LispToolchain.UserFaslName, response.Fasl)
         };
@@ -154,7 +154,7 @@ public sealed class LispBuildService(LispReferenceSetProvider referenceSets, ICo
                 ["compilerSourceUri"] = LispToolchain.SourceUri,
                 ["portablePdb"] = "false",
                 ["dotnetInvoke"] = "supported",
-                ["runtimeLauncher"] = ArtifactRuntimeLaunchers.DotCl,
+                [ArtifactRuntimeLaunchers.MetadataKey] = LispToolchain.RuntimeLauncherId,
                 ["offlinePolicy"] = "nuget:require, nuget:resolve, and Quicklisp are disabled",
                 ["sourceOrderSha256"] = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sourceOrder)))
             });

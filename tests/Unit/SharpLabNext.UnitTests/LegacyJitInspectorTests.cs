@@ -1,32 +1,29 @@
 using System.Text;
 using SharpLabNext.LegacyJitInspector;
+using SharpLabNext.RuntimeJobs;
 
 namespace SharpLabNext.UnitTests;
 
 public sealed class LegacyJitInspectorTests
 {
     [Fact]
-    public void DotClLauncherUsesFixedAssetsAndSafelyQuotedUserArguments()
+    public void RuntimeLauncherResolvesArtifactFilesAndSafelyQuotesUserArguments()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "sharplabnext-dotcl-launcher-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "sharplabnext-runtime-launcher-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try
         {
-            var runtime = Path.Combine(directory, "runtime.dll");
-            var windowsDirectory = Path.Combine(directory, "dotcl", "win-x64");
+            var entry = Path.Combine(directory, "runtime.dll");
+            var windowsDirectory = Path.Combine(directory, "win");
             var windowsRuntime = Path.Combine(windowsDirectory, "runtime.dll");
-            var core = Path.Combine(windowsDirectory, "dotcl.core");
-            var fasl = Path.Combine(directory, "dotcl.user.fasl");
+            var core = Path.Combine(windowsDirectory, "runtime.core");
+            var image = Path.Combine(directory, "program.image");
             Directory.CreateDirectory(windowsDirectory);
-            File.WriteAllBytes(runtime, []);
-            File.WriteAllBytes(windowsRuntime, []);
-            File.WriteAllBytes(Path.Combine(windowsDirectory, "runtime.deps.json"), []);
-            File.WriteAllBytes(Path.Combine(windowsDirectory, "runtime.runtimeconfig.json"), []);
-            File.WriteAllBytes(Path.Combine(windowsDirectory, "DotCL.Runtime.dll"), []);
-            File.WriteAllBytes(core, []);
-            File.WriteAllBytes(fasl, []);
+            foreach (var file in new[] { entry, windowsRuntime, core, image })
+                File.WriteAllBytes(file, []);
+            var launch = new RuntimeLaunchSpec("test-launcher-v1", "win/runtime.dll", "win", ["--no-init", "--core", "{file:win/runtime.core}", "{file:program.image}"]);
 
-            var startInfo = DotClRuntimeLauncher.CreateStartInfo(runtime, ["plain", "with space", "quoted\"value", "trailing slash\\"], @"C:\dotnet\dotnet.exe");
+            var startInfo = RuntimeLauncherProcess.CreateStartInfo(launch, entry, ["plain", "with space", "quoted\"value", "trailing slash\\"], @"C:\dotnet\dotnet.exe");
 
             Assert.Equal(@"C:\dotnet\dotnet.exe", startInfo.FileName);
             Assert.Equal(windowsDirectory, startInfo.WorkingDirectory);
@@ -34,11 +31,12 @@ public sealed class LegacyJitInspectorTests
             Assert.True(startInfo.RedirectStandardInput);
             Assert.False(startInfo.RedirectStandardOutput);
             Assert.False(startInfo.RedirectStandardError);
-            Assert.Equal([windowsRuntime, "--no-init", "--core", core, fasl, "plain", "with space", "quoted\"value", "trailing slash\\"], DotClRuntimeLauncher.CreateArguments(windowsRuntime, core, fasl, ["plain", "with space", "quoted\"value", "trailing slash\\"]));
-            Assert.Equal(windowsRuntime + " --no-init --core " + core + " " + fasl + " plain \"with space\" \"quoted\\\"value\" \"trailing slash\\\\\"", startInfo.Arguments);
+            Assert.Equal(windowsRuntime + " --no-init --core " + core + " " + image + " plain \"with space\" \"quoted\\\"value\" \"trailing slash\\\\\"", startInfo.Arguments);
 
+            var escaping = new RuntimeLaunchSpec("test-launcher-v1", "win/runtime.dll", null, ["{file:../outside}"]);
+            Assert.Throws<InvalidOperationException>(() => RuntimeLauncherProcess.CreateStartInfo(escaping, entry, [], @"C:\dotnet\dotnet.exe"));
             File.Delete(windowsRuntime);
-            var missingRuntime = Assert.Throws<FileNotFoundException>(() => DotClRuntimeLauncher.CreateStartInfo(runtime, [], @"C:\dotnet\dotnet.exe"));
+            var missingRuntime = Assert.Throws<FileNotFoundException>(() => RuntimeLauncherProcess.CreateStartInfo(launch, entry, [], @"C:\dotnet\dotnet.exe"));
             Assert.Equal(windowsRuntime, missingRuntime.FileName);
         }
         finally

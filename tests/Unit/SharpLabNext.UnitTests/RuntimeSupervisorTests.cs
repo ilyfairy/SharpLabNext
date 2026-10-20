@@ -185,35 +185,55 @@ public sealed class RuntimeSupervisorTests
     }
 
     [Fact]
-    public void CoreClrRunEnvironmentPassesOnlyTheCompleteDotClLauncherContract()
+    public void CoreClrRunEnvironmentPassesOnlyTheProfileRuntimeLauncherContract()
     {
         var profile = Assert.Single(ValidOptions().Profiles);
-        var manifest = DotClManifest();
+        profile.RuntimeLaunchers = [TestRuntimeLauncher(entry: "runtime.dll", workingDirectory: null)];
+        var manifest = LauncherManifest();
         var descriptor = new ArtifactBundleDescriptor(manifest, []);
+
         var environment = RuntimeJobExecutor.CreateRunEnvironment(profile, RunInstrumentation.None, descriptor);
-        Assert.Equal(ArtifactRuntimeLaunchers.DotCl, environment["SHARPLABNEXT_RUNTIME_LAUNCHER"]);
+
+        Assert.Equal(TestLauncherId, environment["SHARPLABNEXT_RUNTIME_LAUNCHER"]);
+        Assert.Equal("runtime.dll", environment["SHARPLABNEXT_RUNTIME_LAUNCH_ENTRY"]);
+        Assert.Equal("2", environment["SHARPLABNEXT_RUNTIME_LAUNCH_ARGC"]);
+        Assert.Equal("--image", environment["SHARPLABNEXT_RUNTIME_LAUNCH_ARG_0"]);
+        Assert.Equal("{file:program.image}", environment["SHARPLABNEXT_RUNTIME_LAUNCH_ARG_1"]);
+        Assert.DoesNotContain("SHARPLABNEXT_RUNTIME_LAUNCH_WORKDIR", environment);
         Assert.Equal(profile.Layout.DotNetHostPath, environment["SHARPLABNEXT_DOTNET_HOST"]);
-        var invalid = descriptor with { Manifest = manifest with { Producer = manifest.Producer with { ToolchainId = "untrusted" } } };
-        var exception = Assert.Throws<RuntimeJobFailureException>(() => RuntimeJobExecutor.CreateRunEnvironment(profile, RunInstrumentation.None, invalid));
-        Assert.Equal("incompatible-runtime-launcher", exception.Code);
-        var missingLauncher = descriptor with { Manifest = manifest with { Metadata = new Dictionary<string, string>(StringComparer.Ordinal) } };
-        Assert.Throws<RuntimeJobFailureException>(() => RuntimeJobExecutor.CreateRunEnvironment(profile, RunInstrumentation.None, missingLauncher));
+        ArtifactManifest[] invalid =
+        [
+            manifest with { Metadata = new Dictionary<string, string>(StringComparer.Ordinal) { [ArtifactRuntimeLaunchers.MetadataKey] = "other-launcher-v1" } },
+            manifest with { Metadata = new Dictionary<string, string>(StringComparer.Ordinal) },
+            manifest with { MetadataFeatureTags = [] },
+            manifest with { MetadataFeatureTags = [.. manifest.MetadataFeatureTags, ArtifactRuntimeLaunchers.Tag("other-launcher-v1")] },
+            manifest with { Files = manifest.Files.Where(static file => file.Path != "program.image").ToArray() },
+            manifest with { EntryAssembly = "bin/runtime.dll" }
+        ];
+        foreach (var candidate in invalid)
+        {
+            var exception = Assert.Throws<RuntimeJobFailureException>(() => RuntimeJobExecutor.CreateRunEnvironment(profile, RunInstrumentation.None, descriptor with { Manifest = candidate }));
+            Assert.Equal("incompatible-runtime-launcher", exception.Code);
+        }
     }
 
     [Fact]
-    public void WineRunEnvironmentUsesTheSameTrustedDotClLauncherContract()
+    public void WineRunEnvironmentUsesTheWineRuntimeLauncherOfTheProfile()
     {
         var profile = Assert.Single(ValidOptions().Profiles);
         profile.Container = new RuntimeContainerDefinition { IsolationKind = RuntimeContainerIsolationKinds.Wine, EnvironmentKind = RuntimeContainerEnvironmentKinds.Wine, ExecutionUser = RuntimeContainerExecutionUsers.NonRoot, WinePrefixPath = "/opt/wine-dotnet" };
-        var manifest = DotClManifest();
+        profile.RuntimeLaunchers = [TestRuntimeLauncher(entry: "win/runtime.dll", workingDirectory: "win")];
+        var manifest = LauncherManifest();
 
         var environment = RuntimeJobExecutor.CreateRunEnvironment(profile, RunInstrumentation.None, new ArtifactBundleDescriptor(manifest, []));
 
-        Assert.Equal(ArtifactRuntimeLaunchers.DotCl, environment["SHARPLABNEXT_RUNTIME_LAUNCHER"]);
+        Assert.Equal(TestLauncherId, environment["SHARPLABNEXT_RUNTIME_LAUNCHER"]);
+        Assert.Equal("win/runtime.dll", environment["SHARPLABNEXT_RUNTIME_LAUNCH_ENTRY"]);
+        Assert.Equal("win", environment["SHARPLABNEXT_RUNTIME_LAUNCH_WORKDIR"]);
         Assert.DoesNotContain("SHARPLABNEXT_DOTNET_HOST", environment);
         Assert.Equal(@"Z:\workspace\.sharplabnext\stdin.txt", environment["SHARPLABNEXT_STDIN_PATH"]);
-        var invalid = manifest with { Files = manifest.Files.Where(static file => file.Path != ArtifactRuntimeLaunchers.DotClWindowsCore).ToArray() };
-        var exception = Assert.Throws<RuntimeJobFailureException>(() => RuntimeJobExecutor.CreateRunEnvironment(profile, RunInstrumentation.None, new ArtifactBundleDescriptor(invalid, [])));
+        profile.RuntimeLaunchers = [];
+        var exception = Assert.Throws<RuntimeJobFailureException>(() => RuntimeJobExecutor.CreateRunEnvironment(profile, RunInstrumentation.None, new ArtifactBundleDescriptor(manifest, [])));
         Assert.Equal("incompatible-runtime-launcher", exception.Code);
     }
 
@@ -587,35 +607,32 @@ public sealed class RuntimeSupervisorTests
     }
 
     [Fact]
-    public void JSharpRuntimeAcceptsOnlyTheExactX64Clr2ArtifactContract()
+    public void DedicatedJSharpRuntimeAcceptsOnlyArtifactsThatRequireIt()
     {
         var profile = JSharpWineRuntimeProfile();
         var manifest = JSharpManifest();
 
         RuntimeJobExecutor.ValidateCompatibility(manifest, profile);
 
-        foreach (var architecture in new[] { "anycpu", "x86" })
-        {
-            var substituted = manifest with { RuntimeRequirement = manifest.RuntimeRequirement with { Architecture = architecture } };
-            var exception = Assert.Throws<RuntimeJobFailureException>(() => RuntimeJobExecutor.ValidateCompatibility(substituted, profile));
-            Assert.Equal("incompatible-jsharp20-contract", exception.Code);
-        }
+        var x86 = manifest with { RuntimeRequirement = manifest.RuntimeRequirement with { Architecture = "x86" } };
+        Assert.Equal("incompatible-architecture", Assert.Throws<RuntimeJobFailureException>(() => RuntimeJobExecutor.ValidateCompatibility(x86, profile)).Code);
 
         var net48Substitution = manifest with { ReferenceSetId = "netfx48-managed-ref", TargetFramework = "net48", RuntimeRequirement = manifest.RuntimeRequirement with { Frameworks = [new FrameworkRequirement(".NETFramework", "4.8")], RequiredRuntimeFeatureTags = ["runtime.netfx48-wine"] } };
-        var net48Exception = Assert.Throws<RuntimeJobFailureException>(() => RuntimeJobExecutor.ValidateCompatibility(net48Substitution, profile));
-        Assert.Equal("incompatible-jsharp20-contract", net48Exception.Code);
+        Assert.Equal("incompatible-framework", Assert.Throws<RuntimeJobFailureException>(() => RuntimeJobExecutor.ValidateCompatibility(net48Substitution, profile)).Code);
+
+        // An ordinary CLR 2.0 artifact must not run in the dedicated prefix, even though its framework matches.
+        var ordinaryClr2 = manifest with { ReferenceSetId = "netfx20-managed-ref", RuntimeRequirement = manifest.RuntimeRequirement with { RequiredRuntimeFeatureTags = [] } };
+        Assert.Equal("incompatible-feature-tags", Assert.Throws<RuntimeJobFailureException>(() => RuntimeJobExecutor.ValidateCompatibility(ordinaryClr2, profile)).Code);
     }
 
     [Fact]
     public void JSharpAndNetFx48RuntimeProfilesCannotSubstituteForEachOther()
     {
         var jsharpManifest = JSharpManifest();
-        var jsharpOnNet48 = Assert.Throws<RuntimeJobFailureException>(() => RuntimeJobExecutor.ValidateCompatibility(jsharpManifest, WineRuntimeProfile()));
-        Assert.Equal("incompatible-jsharp20-contract", jsharpOnNet48.Code);
+        Assert.Throws<RuntimeJobFailureException>(() => RuntimeJobExecutor.ValidateCompatibility(jsharpManifest, WineRuntimeProfile()));
 
         var net48Manifest = jsharpManifest with { Producer = jsharpManifest.Producer with { LanguageId = "csharp", ToolchainId = "roslyn-stable-netfx48" }, ReferenceSetId = "netfx48-managed-ref", TargetFramework = "net48", RuntimeRequirement = new ArtifactRuntimeRequirement("netfx-clr-wine", [new FrameworkRequirement(".NETFramework", "4.8")], "anycpu", ["runtime.netfx48-wine"]), EntryPoint = "Program.Main()" };
-        var net48OnJSharp = Assert.Throws<RuntimeJobFailureException>(() => RuntimeJobExecutor.ValidateCompatibility(net48Manifest, JSharpWineRuntimeProfile()));
-        Assert.Equal("incompatible-jsharp20-contract", net48OnJSharp.Code);
+        Assert.Throws<RuntimeJobFailureException>(() => RuntimeJobExecutor.ValidateCompatibility(net48Manifest, JSharpWineRuntimeProfile()));
     }
 
     [Fact]
@@ -1962,6 +1979,7 @@ public sealed class RuntimeSupervisorTests
         ],
         Capabilities = ["run"],
         ProvidedRuntimeFeatureTags = ["runtime.jsharp20-wine"],
+        RequiredArtifactRuntimeFeatureTags = ["runtime.jsharp20-wine"],
         AllowedSecurityPolicyIds = ["runtime-job-wine-jsharp20"],
         Container = new RuntimeContainerDefinition { IsolationKind = RuntimeContainerIsolationKinds.Wine, EnvironmentKind = RuntimeContainerEnvironmentKinds.Wine, ExecutionUser = RuntimeContainerExecutionUsers.Root, WinePrefixPath = "/opt/wine-jsharp20" },
         Layout = new RuntimeImageLayout { RunnerKind = RuntimeRunnerKinds.WineJSharp20, RunnerAssemblyPath = "/opt/sharplabnext/SharpLabNext.WineRunner.dll", WinePrefixPath = "/opt/wine-jsharp20" }
@@ -2006,25 +2024,26 @@ public sealed class RuntimeSupervisorTests
             []);
     }
 
-    private static ArtifactManifest DotClManifest() => Manifest(new Dictionary<string, string>(StringComparer.Ordinal) { ["runtimeLauncher"] = ArtifactRuntimeLaunchers.DotCl }, derived: false) with
+    private const string TestLauncherId = "test-launcher-v1";
+
+    private static RuntimeLauncherDefinition TestRuntimeLauncher(string entry, string? workingDirectory) => new()
     {
-        Producer = new ArtifactProducer("release", ArtifactRuntimeLaunchers.DotClLanguageId, ArtifactRuntimeLaunchers.DotClToolchainId, "0.1.0", null, "image"),
-        EntryAssembly = ArtifactRuntimeLaunchers.DotClEntryAssembly,
-        MetadataFeatureTags = [ArtifactRuntimeLaunchers.DotClMetadataFeatureTag],
+        Id = TestLauncherId,
+        Entry = entry,
+        WorkingDirectory = workingDirectory,
+        Arguments = ["--image", "{file:program.image}"],
+        Files = [new() { Role = ArtifactFileRoles.ProcessorAssembly, Path = "program.image" }, new() { Role = ArtifactFileRoles.RuntimeAsset, Path = "win/runtime.dll" }]
+    };
+
+    private static ArtifactManifest LauncherManifest() => Manifest(new Dictionary<string, string>(StringComparer.Ordinal) { [ArtifactRuntimeLaunchers.MetadataKey] = TestLauncherId }, derived: false) with
+    {
+        EntryAssembly = "runtime.dll",
+        MetadataFeatureTags = [ArtifactRuntimeLaunchers.Tag(TestLauncherId)],
         Files =
         [
-            new(ArtifactFileRoles.PrimaryAssembly, ArtifactRuntimeLaunchers.DotClEntryAssembly, 1, "sha256:runtime"),
-            new(ArtifactFileRoles.ProcessorAssembly, ArtifactRuntimeLaunchers.DotClProcessorAssembly, 1, "sha256:fasl"),
-            new(ArtifactFileRoles.RuntimeAsset, "DotCL.Runtime.dll", 1, "sha256:support"),
-            new(ArtifactFileRoles.RuntimeAsset, "runtime.deps.json", 1, "sha256:deps"),
-            new(ArtifactFileRoles.RuntimeAsset, "runtime.runtimeconfig.json", 1, "sha256:runtimeconfig"),
-            new(ArtifactFileRoles.RuntimeAsset, "dotcl.core", 1, "sha256:core"),
-            new(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsEntryAssembly, 1, "sha256:win-runtime"),
-            new(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsRuntimeDependencies, 1, "sha256:win-deps"),
-            new(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsRuntimeConfig, 1, "sha256:win-runtimeconfig"),
-            new(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsRuntimeSupportAssembly, 1, "sha256:win-support"),
-            new(ArtifactFileRoles.RuntimeAsset, ArtifactRuntimeLaunchers.DotClWindowsCore, 1, "sha256:win-core"),
-            new(ArtifactFileRoles.License, ArtifactRuntimeLaunchers.DotClLicense, 1, "sha256:license")
+            new(ArtifactFileRoles.PrimaryAssembly, "runtime.dll", 1, "sha256:runtime"),
+            new(ArtifactFileRoles.ProcessorAssembly, "program.image", 1, "sha256:image"),
+            new(ArtifactFileRoles.RuntimeAsset, "win/runtime.dll", 1, "sha256:win-runtime")
         ]
     };
 

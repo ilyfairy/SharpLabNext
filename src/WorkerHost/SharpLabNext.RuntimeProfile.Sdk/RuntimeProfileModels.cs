@@ -45,6 +45,12 @@ public class RuntimeProfileDefinition
 
     public List<string> ProvidedMetadataFeatureTags { get; set; } = [];
 
+    /// <summary>Runtime feature tags every artifact run on this profile must require, so a dedicated runtime serves only its own artifacts.</summary>
+    public List<string> RequiredArtifactRuntimeFeatureTags { get; set; } = [];
+
+    /// <summary>Launchers for artifacts that start through a language runtime instead of their own entry point (artifact.runtime-launcher.&lt;id&gt;).</summary>
+    public List<RuntimeLauncherDefinition> RuntimeLaunchers { get; set; } = [];
+
     public List<string> AllowedSecurityPolicyIds { get; set; } = [];
 
     public RuntimeContainerDefinition Container { get; set; } = new();
@@ -55,6 +61,31 @@ public class RuntimeProfileDefinition
     public RuntimeProfileOperations? Operations { get; set; }
 
     public List<RuntimeSecurityPolicyDefinition> SecurityPolicies { get; set; } = [];
+}
+
+/// <summary>
+/// How a launcher artifact starts on this profile: the runtime host runs <see cref="Entry"/> with <see cref="Arguments"/> and then
+/// the user's arguments. Paths are relative to the artifact root; an argument <c>{file:&lt;path&gt;}</c> becomes that file's full path.
+/// </summary>
+public sealed class RuntimeLauncherDefinition
+{
+    public string Id { get; set; } = string.Empty;
+
+    public string Entry { get; set; } = string.Empty;
+
+    public string? WorkingDirectory { get; set; }
+
+    public List<string> Arguments { get; set; } = [];
+
+    /// <summary>Files the artifact must carry exactly once.</summary>
+    public List<RuntimeLauncherFileDefinition> Files { get; set; } = [];
+}
+
+public sealed class RuntimeLauncherFileDefinition
+{
+    public string Role { get; set; } = string.Empty;
+
+    public string Path { get; set; } = string.Empty;
 }
 
 public sealed class RuntimePromotionReceiptReference
