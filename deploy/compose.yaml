@@ -85,37 +85,22 @@ services:
       GitHub__OAuth__ClientId: "${SHARPLABNEXT_GITHUB_OAUTH_CLIENT_ID:-}"
       GitHub__OAuth__CallbackUri: "${SHARPLABNEXT_GITHUB_OAUTH_CALLBACK_URI:-}"
       GitHub__OAuth__ClientSecretFile: /run/secrets/sharplabnext-github-oauth-client-secret
-      Services__LanguageWorkers__minilang-stable__BaseAddress: http://worker-minilang-stable:8080
+      Services__WorkerAddressTemplate: http://worker-{workerId}:8080
       Services__LanguageWorkers__minilang-stable__ExpectedWorkerImageId: ${SHARPLABNEXT_WORKER_MINILANG_STABLE_IMAGE_ID:-unverified}
-      Services__ArtifactWorkers__artifacts-const-generics__BaseAddress: http://worker-artifacts-const-generics:8080
       Services__ArtifactWorkers__artifacts-const-generics__ExpectedWorkerImageId: ${SHARPLABNEXT_WORKER_ARTIFACTS_CONST_GENERICS_IMAGE_ID:-unverified}
-      Services__ArtifactWorkers__artifacts-default__BaseAddress: http://worker-artifacts-default:8080
       Services__ArtifactWorkers__artifacts-default__ExpectedWorkerImageId: ${SHARPLABNEXT_WORKER_ARTIFACTS_DEFAULT_IMAGE_ID:-unverified}
-      Services__ArtifactWorkers__il-assembler__BaseAddress: http://worker-il-assembler:8080
       Services__ArtifactWorkers__il-assembler__ExpectedWorkerImageId: ${SHARPLABNEXT_WORKER_IL_ASSEMBLER_IMAGE_ID:-unverified}
-      Services__ArtifactWorkers__artifacts-jsil__BaseAddress: http://worker-artifacts-jsil:8080
       Services__ArtifactWorkers__artifacts-jsil__ExpectedWorkerImageId: ${SHARPLABNEXT_WORKER_ARTIFACTS_JSIL_IMAGE_ID:-unverified}
-      Services__LanguageWorkers__msvc-cppcli-netfx48__BaseAddress: http://worker-msvc-cppcli-netfx48:8080
       Services__LanguageWorkers__msvc-cppcli-netfx48__ExpectedWorkerImageId: ${SHARPLABNEXT_WORKER_MSVC_CPPCLI_NETFX48_IMAGE_ID:-unverified}
-      Services__LanguageWorkers__fsharp-stable__BaseAddress: http://worker-fsharp-stable:8080
       Services__LanguageWorkers__fsharp-stable__ExpectedWorkerImageId: ${SHARPLABNEXT_WORKER_FSHARP_STABLE_IMAGE_ID:-unverified}
-      Services__LanguageWorkers__gsharp-stable__BaseAddress: http://worker-gsharp-stable:8080
       Services__LanguageWorkers__gsharp-stable__ExpectedWorkerImageId: ${SHARPLABNEXT_WORKER_GSHARP_STABLE_IMAGE_ID:-unverified}
-      Services__LanguageWorkers__mobius-ilasm-stable__BaseAddress: http://worker-mobius-ilasm-stable:8080
       Services__LanguageWorkers__mobius-ilasm-stable__ExpectedWorkerImageId: ${SHARPLABNEXT_WORKER_MOBIUS_ILASM_STABLE_IMAGE_ID:-unverified}
-      Services__LanguageWorkers__vjc-jsharp20__BaseAddress: http://worker-vjc-jsharp20:8080
       Services__LanguageWorkers__vjc-jsharp20__ExpectedWorkerImageId: ${SHARPLABNEXT_WORKER_VJC_JSHARP20_IMAGE_ID:-unverified}
-      Services__LanguageWorkers__dotcl-stable__BaseAddress: http://worker-dotcl-stable:8080
       Services__LanguageWorkers__dotcl-stable__ExpectedWorkerImageId: ${SHARPLABNEXT_WORKER_DOTCL_STABLE_IMAGE_ID:-unverified}
-      Services__LanguageWorkers__peachpie-stable__BaseAddress: http://worker-peachpie-stable:8080
       Services__LanguageWorkers__peachpie-stable__ExpectedWorkerImageId: ${SHARPLABNEXT_WORKER_PEACHPIE_STABLE_IMAGE_ID:-unverified}
-      Services__LanguageWorkers__roslyn-const-generics__BaseAddress: http://worker-roslyn-const-generics:8080
       Services__LanguageWorkers__roslyn-const-generics__ExpectedWorkerImageId: ${SHARPLABNEXT_WORKER_ROSLYN_CONST_GENERICS_IMAGE_ID:-unverified}
-      Services__LanguageWorkers__roslyn-main__BaseAddress: http://worker-roslyn-main:8080
       Services__LanguageWorkers__roslyn-main__ExpectedWorkerImageId: ${SHARPLABNEXT_WORKER_ROSLYN_MAIN_IMAGE_ID:-unverified}
-      Services__LanguageWorkers__roslyn-stable__BaseAddress: http://worker-roslyn-stable:8080
       Services__LanguageWorkers__roslyn-stable__ExpectedWorkerImageId: ${SHARPLABNEXT_WORKER_ROSLYN_STABLE_IMAGE_ID:-unverified}
-      Services__LanguageWorkers__roslyn-stable-netfx48__BaseAddress: http://worker-roslyn-stable-netfx48:8080
       Services__LanguageWorkers__roslyn-stable-netfx48__ExpectedWorkerImageId: ${SHARPLABNEXT_WORKER_ROSLYN_STABLE_NETFX48_IMAGE_ID:-unverified}
       Services__ArtifactStore__BaseAddress: http://artifact-store:8080
       Services__RuntimeSupervisor__BaseAddress: http://runtime-supervisor:8080

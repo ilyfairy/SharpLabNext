@@ -303,6 +303,17 @@ foreach (var language in runtimeLanguages)
             Require(result.GetProperty("Identity").GetProperty("RuntimeVersion").GetString()?.StartsWith(runtime.VersionPrefix, StringComparison.Ordinal) == true, "Run used the wrong runtime.");
         });
 
+        // The Catalog decides whether JIT assembly exists for this language and runtime; the Gateway must agree either way.
+        if (!CatalogSupports(language.Id, "jit-asm", runtime.Id))
+        {
+            await CheckAsync($"{language.Id} rejects JIT {runtime.Id}", async () =>
+            {
+                using var response = await PostResolutionAsync(language, "jit-asm", runtime.Id);
+                Require(response.StatusCode == System.Net.HttpStatusCode.BadRequest, $"{language.Id} resolved JIT assembly although the Catalog does not offer it.");
+            });
+            continue;
+        }
+
         await CheckAsync($"{language.Id} JIT {runtime.Id}", async () =>
         {
             var execution = await ExecutePipelineDetailedAsync(language, "jit-asm", runtime.Id);
@@ -676,11 +687,22 @@ if (full)
     await CheckManagedNetFxAsync(netFxCSharp, "C# net48");
     await CheckManagedNetFxAsync(netFxVisualBasic, "VB net48");
 
-    foreach (var unsupported in new[] { "jit-asm", "execution-flow", "run-il" })
+    // The Catalog offers desktop CLR JIT assembly on the .NET Framework 4.8 Wine runtime.
+    await CheckAsync("C# net48 JIT wine-netfx48-linux-x64", async () =>
+    {
+        Require(CatalogSupports(netFxCSharp.Id, "jit-asm", "wine-netfx48-linux-x64"), "The Catalog no longer offers net48 JIT assembly; update this check.");
+        var execution = await ExecutePipelineDetailedAsync(netFxCSharp, "jit-asm", "wine-netfx48-linux-x64");
+        var result = execution.Result;
+        Require(ResultType(result) == "jit", "net48 JIT returned the wrong result type.");
+        Require(result.GetProperty("Status").GetString() == "completed", $"net48 JIT did not complete: {result.GetRawText()}");
+        Require((await ReadResultContentAsync(execution)).Length > 40, "net48 JIT assembly output is empty.");
+    });
+
+    foreach (var unsupported in new[] { "execution-flow", "run-il" })
     {
         await CheckAsync($"C# net48 rejects {unsupported}", async () =>
         {
-            using var response = await PostResolutionAsync(netFxCSharp, unsupported, unsupported is "jit-asm" or "execution-flow" ? "wine-netfx48-linux-x64" : null);
+            using var response = await PostResolutionAsync(netFxCSharp, unsupported, unsupported is "execution-flow" ? "wine-netfx48-linux-x64" : null);
             Require(response.StatusCode == System.Net.HttpStatusCode.BadRequest, $"C# net48 unexpectedly resolved unsupported output '{unsupported}'.");
         });
     }
@@ -1350,6 +1372,15 @@ async Task<JsonDocument> ReceiveLspResponseAsync(ClientWebSocket socket, int id)
         message.Dispose();
     }
     throw new InvalidOperationException($"G# LSP response '{id}' was not received.");
+}
+
+bool CatalogSupports(string languageId, string outputId, string runtimeId)
+{
+    var root = catalog.RootElement;
+    var language = root.GetProperty("Languages").EnumerateArray().Single(item => item.GetProperty("Id").GetString() == languageId);
+    var runtime = root.GetProperty("Runtimes").EnumerateArray().Single(item => item.GetProperty("Id").GetString() == runtimeId);
+    return !language.GetProperty("UnsupportedOutputIds").EnumerateArray().Any(item => item.GetString() == outputId)
+        && runtime.GetProperty("Capabilities").EnumerateArray().Any(item => item.GetString() == outputId);
 }
 
 Task<HttpResponseMessage> PostResolutionAsync(LanguageCase language, string outputId, string? runtimeId) =>

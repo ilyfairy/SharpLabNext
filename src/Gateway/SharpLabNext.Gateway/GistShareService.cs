@@ -8,7 +8,7 @@ namespace SharpLabNext.Gateway;
 
 public sealed record GistLoadOverrides(string? TargetKey, string? BranchId, BuildConfiguration? BuildMode);
 
-public sealed partial class GistShareService(IGitHubGistClient github)
+public sealed partial class GistShareService(IGitHubGistClient github, CatalogSourceFiles sourceFiles)
 {
     public const string MetadataFileName = "\u200B\u200B.sharplab.json";
     private const int MetadataVersion = 1;
@@ -50,7 +50,7 @@ public sealed partial class GistShareService(IGitHubGistClient github)
         return Parse(gist, new GistLoadOverrides(null, null, null), session.Login);
     }
 
-    private static GistDocument Parse(GitHubGist gist, GistLoadOverrides overrides, string? authenticatedLogin)
+    private GistDocument Parse(GitHubGist gist, GistLoadOverrides overrides, string? authenticatedLogin)
     {
         var metadataEntry = gist.Files.FirstOrDefault(static item => IsMetadataFile(item.Key));
         GistWorkspaceState workspace;
@@ -101,9 +101,9 @@ public sealed partial class GistShareService(IGitHubGistClient github)
             metadata.LegacyBranchId);
     }
 
-    private static GistWorkspaceState ParseLegacy(GitHubGist gist, string? metadataContent, GistLoadOverrides overrides, List<string> warnings)
+    private GistWorkspaceState ParseLegacy(GitHubGist gist, string? metadataContent, GistLoadOverrides overrides, List<string> warnings)
     {
-        var candidates = gist.Files.Where(static item => IsLegacySourceFile(item.Key) && item.Value.Content is not null).Select(static item => new GistSourceFile(item.Key, item.Value.Content!)).ToArray();
+        var candidates = gist.Files.Where(item => IsLegacySourceFile(item.Key) && item.Value.Content is not null).Select(static item => new GistSourceFile(item.Key, item.Value.Content!)).ToArray();
         if (candidates.Length == 0)
             throw new GistValidationException("The Gist does not contain a supported source file.");
 
@@ -253,7 +253,7 @@ public sealed partial class GistShareService(IGitHubGistClient github)
             throw new GistValidationException("activeFile must identify a Gist source file.");
     }
 
-    private static IEnumerable<string> RecognizedWorkspaceFiles(GitHubGist gist)
+    private IEnumerable<string> RecognizedWorkspaceFiles(GitHubGist gist)
     {
         var metadataEntry = gist.Files.FirstOrDefault(static item => IsMetadataFile(item.Key));
         if (metadataEntry.Value is not null && TryParseSharpLabNextMetadata(metadataEntry.Value.Content, out var metadata))
@@ -345,15 +345,7 @@ public sealed partial class GistShareService(IGitHubGistClient github)
             throw new GistValidationException("The GitHub Gist ID is invalid.");
     }
 
-    private static string LanguageForPath(string path)
-    {
-        if (path.EndsWith(".vb", StringComparison.OrdinalIgnoreCase)) return "visual-basic";
-        if (path.EndsWith(".fs", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".fsx", StringComparison.OrdinalIgnoreCase)) return "fsharp";
-        if (path.EndsWith(".php", StringComparison.OrdinalIgnoreCase)) return "php";
-        if (path.EndsWith(".il", StringComparison.OrdinalIgnoreCase)) return "il";
-        if (path.EndsWith(".lisp", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".cl", StringComparison.OrdinalIgnoreCase)) return "lisp";
-        return "csharp";
-    }
+    private string LanguageForPath(string path) => sourceFiles.LanguageFor(path) ?? "csharp";
 
     private static string OutputForLegacyTarget(string? target) => target?.Trim().ToLowerInvariant() switch
     {
@@ -372,13 +364,14 @@ public sealed partial class GistShareService(IGitHubGistClient github)
     private static bool IsMetadataFile(string path) =>
         path.EndsWith(".sharplab.json", StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsLegacySourceFile(string path)
+    private bool IsLegacySourceFile(string path)
     {
         if ((path.Length > 0 && path[0] == '\u200B') || IsMetadataFile(path))
             return false;
+        // SharpLab saved its decompiled output and explanations next to the source; they are not workspace files.
         if (path.EndsWith(".decompiled.cs", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".explained.json", StringComparison.OrdinalIgnoreCase))
             return false;
-        return path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".vb", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".fs", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".fsx", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".php", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".il", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".lisp", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".cl", StringComparison.OrdinalIgnoreCase);
+        return sourceFiles.IsSource(path);
     }
 
     private static string? StringProperty(JsonElement root, string name) =>

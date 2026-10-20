@@ -25,7 +25,7 @@ public sealed class GitHubGistClientTests
                 """.Replace("__ID__", id, StringComparison.Ordinal));
         });
         var http = new HttpClient(handler) { BaseAddress = new Uri("https://api.github.test/") };
-        var client = new GitHubGistClient(http);
+        var client = new GitHubGistClient(http, await GistShareServiceTests.SourceFilesAsync());
 
         await client.GetAsync("abcde1", null, TestContext.Current.CancellationToken);
         await client.GetAsync("abcde2", "secret-token", TestContext.Current.CancellationToken);
@@ -54,8 +54,7 @@ public sealed class GitHubGistClientTests
               }
             }
             """));
-        var client = new GitHubGistClient(
-            new HttpClient(handler) { BaseAddress = new Uri("https://api.github.test/") });
+        var client = new GitHubGistClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.github.test/") }, await GistShareServiceTests.SourceFilesAsync());
 
         var exception = await Assert.ThrowsAsync<GitHubApiException>(() => client.GetAsync("abcde1", null, TestContext.Current.CancellationToken));
 
@@ -88,7 +87,7 @@ public sealed class GitHubGistClientTests
                 }
                 """);
         });
-        var client = new GitHubGistClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.github.test/") });
+        var client = new GitHubGistClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.github.test/") }, await GistShareServiceTests.SourceFilesAsync());
 
         var gist = await client.GetAsync("abcde1", null, TestContext.Current.CancellationToken);
 

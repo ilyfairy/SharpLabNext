@@ -119,8 +119,8 @@ internal static partial class Deployment
             ["gateway-worker-environment"] = Lines(workers.Select(static worker =>
             {
                 var section = worker.Toolchains is { Count: > 0 } ? "LanguageWorkers" : "ArtifactWorkers";
-                return $"      Services__{section}__{worker.WorkerId}__BaseAddress: http://{worker.ImageName}:8080\n" +
-                       $"      Services__{section}__{worker.WorkerId}__ExpectedWorkerImageId: ${{{worker.ImageVariable}_ID:-unverified}}";
+                // The address follows Services__WorkerAddressTemplate in the template; only the pinned image ID is per worker.
+                return $"      Services__{section}__{worker.WorkerId}__ExpectedWorkerImageId: ${{{worker.ImageVariable}_ID:-unverified}}";
             })),
             ["worker-services"] = string.Join("\n\n", workers.Select(Service)),
             ["worker-networks"] = Lines(networks.Select(static network => $"  {network}:\n    driver: bridge\n    internal: true"))

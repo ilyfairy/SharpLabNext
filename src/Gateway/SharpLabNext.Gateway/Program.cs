@@ -124,6 +124,7 @@ builder.Services.AddSingleton<RuntimeOperationExecutor>();
 builder.Services.AddSingleton<ExplainOperationExecutor>();
 builder.Services.AddSingleton<OperationControlService>();
 builder.Services.AddSingleton<OperationCommandWebSocket>();
+builder.Services.AddSingleton<CatalogSourceFiles>();
 builder.Services.AddSingleton<GistShareService>();
 builder.Services.AddSingleton<LanguageSessionGatewayService>();
 builder.Services.AddHostedService(static services => services.GetRequiredService<LanguageSessionGatewayService>());

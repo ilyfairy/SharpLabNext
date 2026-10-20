@@ -11,7 +11,7 @@ public sealed class GistShareServiceTests
     public async Task NewGistRoundTripsMultipleFilesThroughHiddenVersionedMetadata()
     {
         var github = new FakeGitHubGistClient();
-        var service = new GistShareService(github);
+        var service = new GistShareService(github, await SourceFilesAsync());
         var session = Session("owner");
         var workspace = Workspace(
             [
@@ -55,7 +55,7 @@ public sealed class GistShareServiceTests
                     GistShareService.MetadataFileName,
                     """{"version":1,"target":"IL","mode":"Debug","branch":"main"}""")
             }));
-        var service = new GistShareService(github);
+        var service = new GistShareService(github, await SourceFilesAsync());
 
         var document = await service.GetAsync("abcde12345", new GistLoadOverrides("asm", "roslyn-main", BuildConfiguration.Release), null, TestContext.Current.CancellationToken);
 
@@ -84,7 +84,7 @@ public sealed class GistShareServiceTests
                 ["index.php"] = File("index.php", "<?php echo 'Hello';"),
                 ["Helper.php"] = File("Helper.php", "<?php function helper(): int { return 42; }")
             }));
-        var service = new GistShareService(github);
+        var service = new GistShareService(github, await SourceFilesAsync());
 
         var document = await service.GetAsync("abcde54321", new GistLoadOverrides(null, null, null), null, TestContext.Current.CancellationToken);
 
@@ -111,7 +111,7 @@ public sealed class GistShareServiceTests
                 ["Program.cl"] = File("Program.cl", "(format t \"Hello~%\")"),
                 ["Helper.lisp"] = File("Helper.lisp", "(defun helper () 42)")
             }));
-        var service = new GistShareService(github);
+        var service = new GistShareService(github, await SourceFilesAsync());
 
         var document = await service.GetAsync("abcde54322", new GistLoadOverrides(null, null, null), null, TestContext.Current.CancellationToken);
 
@@ -121,10 +121,29 @@ public sealed class GistShareServiceTests
     }
 
     [Fact]
+    public async Task LegacyGistLanguageComesFromCatalogExtensions()
+    {
+        var github = new FakeGitHubGistClient();
+        github.Seed(new GitHubGist(
+            "abcde54323",
+            "https://gist.github.com/abcde54323",
+            "legacy-owner",
+            true,
+            "legacy J#",
+            DateTimeOffset.UtcNow,
+            new Dictionary<string, GitHubGistFile>(StringComparer.Ordinal) { ["Program.jsl"] = File("Program.jsl", "public class Program {}") }));
+        var service = new GistShareService(github, await SourceFilesAsync());
+
+        var document = await service.GetAsync("abcde54323", new GistLoadOverrides(null, null, null), null, TestContext.Current.CancellationToken);
+
+        Assert.Equal("jsharp", document.Workspace.LanguageId);
+    }
+
+    [Fact]
     public async Task ExplicitUpdateDeletesOnlyPriorWorkspaceFilesAndPreservesUnrelatedFiles()
     {
         var github = new FakeGitHubGistClient();
-        var service = new GistShareService(github);
+        var service = new GistShareService(github, await SourceFilesAsync());
         var session = Session("owner");
         var created = await service.CreateAsync(new CreateGistRequest("first", false, Workspace([new GistSourceFile("Old.cs", "class Old { }")], "Old.cs")), session, TestContext.Current.CancellationToken);
         github.AddFile(created.Id, "notes.md", "keep me");
@@ -143,7 +162,7 @@ public sealed class GistShareServiceTests
     public async Task UpdateRejectsAuthenticatedNonOwner()
     {
         var github = new FakeGitHubGistClient();
-        var service = new GistShareService(github);
+        var service = new GistShareService(github, await SourceFilesAsync());
         var owner = Session("owner");
         var created = await service.CreateAsync(new CreateGistRequest("owned", false, Workspace([new GistSourceFile("A.cs", "class A { }")], "A.cs")), owner, TestContext.Current.CancellationToken);
 
@@ -154,7 +173,7 @@ public sealed class GistShareServiceTests
     public async Task WorkspaceTraversalAndOversizedInputAreRejectedBeforeGitHubAccess()
     {
         var github = new FakeGitHubGistClient();
-        var service = new GistShareService(github);
+        var service = new GistShareService(github, await SourceFilesAsync());
         var invalid = Workspace([new GistSourceFile("../secret.cs", "class C { }")], "../secret.cs");
 
         await Assert.ThrowsAsync<GistValidationException>(() => service.CreateAsync(new CreateGistRequest("invalid", false, invalid), Session("owner"), TestContext.Current.CancellationToken));
@@ -162,6 +181,8 @@ public sealed class GistShareServiceTests
     }
 
     internal static GistWorkspaceState Workspace(IReadOnlyList<GistSourceFile> files, string activeFile) => new(ContractSchemaVersions.WorkspaceSnapshot, "csharp", "roslyn-stable", "net10-ref", "il", null, BuildConfiguration.Release, "content", activeFile, files.Select(static file => file.Path).ToArray(), files);
+
+    internal static async Task<CatalogSourceFiles> SourceFilesAsync() => new(await GatewayTestCatalog.LoadRepositoryAsync(TestContext.Current.CancellationToken));
 
     internal static GitHubOAuthSession Session(string login) => new($"session-{login}", $"token-{login}", login, $"csrf-{login}", DateTimeOffset.UtcNow.AddHours(1));
 

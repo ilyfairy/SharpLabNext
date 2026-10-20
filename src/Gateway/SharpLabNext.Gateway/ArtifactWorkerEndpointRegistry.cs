@@ -27,14 +27,26 @@ public sealed class ArtifactWorkerEndpointRegistry
         ArgumentNullException.ThrowIfNull(catalogWorkerIds);
         var allowedWorkerIds = catalogWorkerIds.ToHashSet(StringComparer.Ordinal);
         var endpoints = new List<ArtifactWorkerEndpoint>();
-        foreach (var child in configuration.GetSection("Services:ArtifactWorkers").GetChildren())
+        var configured = configuration.GetSection("Services:ArtifactWorkers");
+        foreach (var child in configured.GetChildren())
         {
-            var workerId = child.Key;
-            if (!allowedWorkerIds.Contains(workerId))
+            if (!allowedWorkerIds.Contains(child.Key))
             {
-                throw new InvalidOperationException($"Services:ArtifactWorkers:{workerId} does not match a workerId in the active catalog.");
+                throw new InvalidOperationException($"Services:ArtifactWorkers:{child.Key} does not match a workerId in the active catalog.");
             }
-            endpoints.Add(new ArtifactWorkerEndpoint(workerId, ParseBaseAddress(child["BaseAddress"], $"Services:ArtifactWorkers:{workerId}:BaseAddress"), releaseId, NullIfWhiteSpace(child["ExpectedWorkerImageId"]), ReadServiceToken(child, workerId) ?? defaultServiceToken));
+        }
+
+        // With Services:WorkerAddressTemplate (for example http://worker-{workerId}:8080) every catalog worker is reachable by
+        // convention; Services:ArtifactWorkers:<workerId>:BaseAddress still overrides one worker.
+        var addressTemplate = NullIfWhiteSpace(configuration["Services:WorkerAddressTemplate"]);
+        foreach (var workerId in allowedWorkerIds.Order(StringComparer.Ordinal))
+        {
+            var child = configured.GetSection(workerId);
+            var address = NullIfWhiteSpace(child["BaseAddress"]) ?? addressTemplate?.Replace("{workerId}", workerId, StringComparison.Ordinal);
+            // A worker with no address and no section stays unconfigured; a section without BaseAddress is still rejected.
+            if (address is null && !child.Exists())
+                continue;
+            endpoints.Add(new ArtifactWorkerEndpoint(workerId, ParseBaseAddress(address, $"Services:ArtifactWorkers:{workerId}:BaseAddress"), releaseId, NullIfWhiteSpace(child["ExpectedWorkerImageId"]), ReadServiceToken(child, workerId) ?? defaultServiceToken));
         }
         return new ArtifactWorkerEndpointRegistry(endpoints);
     }

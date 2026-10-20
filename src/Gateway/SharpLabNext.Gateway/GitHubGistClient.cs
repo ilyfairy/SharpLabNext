@@ -19,7 +19,7 @@ public sealed record GitHubGistFile(string FileName, string? Content, bool Trunc
 
 public sealed record GitHubGistWriteRequest(string Description, bool? IsPublic, IReadOnlyDictionary<string, string?> Files);
 
-public sealed class GitHubGistClient(HttpClient httpClient) : IGitHubGistClient
+public sealed class GitHubGistClient(HttpClient httpClient, CatalogSourceFiles sourceFiles) : IGitHubGistClient
 {
     private const int MaximumResponseBytes = 4 * 1024 * 1024;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -120,8 +120,7 @@ public sealed class GitHubGistClient(HttpClient httpClient) : IGitHubGistClient
         return new GitHubGist(response.Id ?? throw new GitHubApiException(HttpStatusCode.BadGateway, "GitHub omitted the Gist ID."), htmlUri.AbsoluteUri, response.Owner?.Login, response.Public, response.Description ?? string.Empty, response.UpdatedAt, files);
     }
 
-    private static bool NeedsRawWorkspaceContent(string name) =>
-        name.EndsWith(".sharplab.json", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".vb", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".fs", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".fsx", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".il", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".lisp", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".cl", StringComparison.OrdinalIgnoreCase);
+    private bool NeedsRawWorkspaceContent(string name) => name.EndsWith(".sharplab.json", StringComparison.OrdinalIgnoreCase) || sourceFiles.IsSource(name);
 
     private static HttpRequestMessage CreateRequest(HttpMethod method, string uri, string? accessToken)
     {

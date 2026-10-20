@@ -51,6 +51,19 @@ public static class CatalogValidator
             }
         }
 
+        // Gists and file names map back to a language by extension, so each extension belongs to one language.
+        var extensionOwners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var language in catalog.Languages)
+        {
+            foreach (var extension in language.Extensions)
+            {
+                if (extension.Length < 2 || extension[0] != '.')
+                    errors.Add($"Language '{language.Id}' extension '{extension}' must start with '.'.");
+                else if (!extensionOwners.TryAdd(extension, language.Id))
+                    errors.Add($"Extension '{extension}' is declared by both '{extensionOwners[extension]}' and '{language.Id}'.");
+            }
+        }
+
         foreach (var toolchain in catalog.Toolchains)
         {
             if (!referenceSets.ContainsKey(toolchain.DefaultReferenceSetId))

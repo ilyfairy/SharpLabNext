@@ -54,6 +54,7 @@ services:
       GitHub__OAuth__ClientId: "${SHARPLABNEXT_GITHUB_OAUTH_CLIENT_ID:-}"
       GitHub__OAuth__CallbackUri: "${SHARPLABNEXT_GITHUB_OAUTH_CALLBACK_URI:-}"
       GitHub__OAuth__ClientSecretFile: /run/secrets/sharplabnext-github-oauth-client-secret
+      Services__WorkerAddressTemplate: http://worker-{workerId}:8080
       # @generated:gateway-worker-environment
       Services__ArtifactStore__BaseAddress: http://artifact-store:8080
       Services__RuntimeSupervisor__BaseAddress: http://runtime-supervisor:8080

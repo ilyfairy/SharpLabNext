@@ -84,14 +84,26 @@ public sealed class LanguageWorkerEndpointRegistry
 
         var allowedWorkerIds = catalogWorkerIds.ToHashSet(StringComparer.Ordinal);
         var endpoints = new List<LanguageWorkerEndpoint>();
-        foreach (var child in configuration.GetSection("Services:LanguageWorkers").GetChildren())
+        var configured = configuration.GetSection("Services:LanguageWorkers");
+        foreach (var child in configured.GetChildren())
         {
-            var workerId = child.Key;
-            if (!allowedWorkerIds.Contains(workerId))
+            if (!allowedWorkerIds.Contains(child.Key))
             {
-                throw new InvalidOperationException($"Services:LanguageWorkers:{workerId} does not match a workerId in the active catalog.");
+                throw new InvalidOperationException($"Services:LanguageWorkers:{child.Key} does not match a workerId in the active catalog.");
             }
-            endpoints.Add(new LanguageWorkerEndpoint(workerId, ParseBaseAddress(child["BaseAddress"], $"Services:LanguageWorkers:{workerId}:BaseAddress"), releaseId, NullIfWhiteSpace(child["ExpectedWorkerImageId"]), ReadServiceToken(child, workerId) ?? defaultServiceToken));
+        }
+
+        // With Services:WorkerAddressTemplate (for example http://worker-{workerId}:8080) every catalog worker is reachable by
+        // convention; Services:LanguageWorkers:<workerId>:BaseAddress still overrides one worker.
+        var addressTemplate = NullIfWhiteSpace(configuration["Services:WorkerAddressTemplate"]);
+        foreach (var workerId in allowedWorkerIds.Order(StringComparer.Ordinal))
+        {
+            var child = configured.GetSection(workerId);
+            var address = NullIfWhiteSpace(child["BaseAddress"]) ?? addressTemplate?.Replace("{workerId}", workerId, StringComparison.Ordinal);
+            // A worker with no address and no section stays unconfigured; a section without BaseAddress is still rejected.
+            if (address is null && !child.Exists())
+                continue;
+            endpoints.Add(new LanguageWorkerEndpoint(workerId, ParseBaseAddress(address, $"Services:LanguageWorkers:{workerId}:BaseAddress"), releaseId, NullIfWhiteSpace(child["ExpectedWorkerImageId"]), ReadServiceToken(child, workerId) ?? defaultServiceToken));
         }
         return new LanguageWorkerEndpointRegistry(endpoints);
     }

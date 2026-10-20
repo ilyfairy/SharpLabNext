@@ -38,6 +38,27 @@ public sealed class GatewayLanguageSessionTests
     }
 
     [Fact]
+    public void WorkerAddressTemplateReachesEveryCatalogWorkerUnlessOverridden()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Services:WorkerAddressTemplate"] = "http://worker-{workerId}:8080",
+                ["Services:LanguageWorkers:fsharp-stable:BaseAddress"] = "http://fsharp.test:8080",
+                ["Services:LanguageWorkers:roslyn-stable:ExpectedWorkerImageId"] = "sha256:roslyn"
+            })
+            .Build();
+
+        var registry = LanguageWorkerEndpointRegistry.FromConfiguration(configuration, "release-test", ["roslyn-stable", "fsharp-stable"]);
+
+        Assert.True(registry.TryGet("roslyn-stable", out var roslyn));
+        Assert.Equal(new Uri("http://worker-roslyn-stable:8080"), roslyn!.BaseAddress);
+        Assert.Equal("sha256:roslyn", roslyn.ExpectedWorkerImageId);
+        Assert.True(registry.TryGet("fsharp-stable", out var fsharp));
+        Assert.Equal(new Uri("http://fsharp.test:8080"), fsharp!.BaseAddress);
+        Assert.Equal(2, registry.Endpoints.Count);
+    }
+
+    [Fact]
     public void LanguageWorkerEndpointsRejectWorkersOutsideTheCatalog()
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>

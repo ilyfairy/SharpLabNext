@@ -23,7 +23,7 @@ public sealed class GatewayGistEndpointTests : IClassFixture<GatewayGistTestFact
     public async Task PublicAndPrivateGistsFollowAnonymousAndOAuthReadRules()
     {
         var github = _factory.Services.GetRequiredService<FakeGitHubGistClient>();
-        var gists = new GistShareService(github);
+        var gists = new GistShareService(github, _factory.Services.GetRequiredService<CatalogSourceFiles>());
         var owner = GistShareServiceTests.Session("owner");
         var publicGist = await gists.CreateAsync(new CreateGistRequest("public", true, Workspace()), owner, TestContext.Current.CancellationToken);
         var privateGist = await gists.CreateAsync(new CreateGistRequest("private", false, Workspace()), owner, TestContext.Current.CancellationToken);
