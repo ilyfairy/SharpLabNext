@@ -9,14 +9,14 @@ public sealed class GSharpWorkerConfigurationTests
     {
         var values = new Dictionary<string, string?>
         {
-            [$"GSharp:Toolchains:{GSharpToolchain.ToolchainId}:CompilerVersion"] = "0.3.33",
-            [$"GSharp:Toolchains:{GSharpToolchain.ToolchainId}:CompilerCommit"] = new('a', 40),
-            [$"GSharp:Toolchains:{GSharpToolchain.ToolchainId}:CompilerAssemblyPath"] = "stable/gsc.dll",
-            [$"GSharp:Toolchains:{GSharpToolchain.ToolchainId}:LanguageServerAssemblyPath"] = "stable/GSharp.LanguageServer.dll",
-            [$"GSharp:Toolchains:{GSharpToolchain.LegacyToolchainId}:CompilerVersion"] = "0.3.8",
-            [$"GSharp:Toolchains:{GSharpToolchain.LegacyToolchainId}:CompilerCommit"] = new('b', 40),
-            [$"GSharp:Toolchains:{GSharpToolchain.LegacyToolchainId}:CompilerAssemblyPath"] = "legacy/gsc.dll",
-            [$"GSharp:Toolchains:{GSharpToolchain.LegacyToolchainId}:LanguageServerAssemblyPath"] = "legacy/GSharp.LanguageServer.dll",
+            [$"Worker:Toolchains:{GSharpToolchain.ToolchainId}:CompilerVersion"] = "0.3.33",
+            [$"Worker:Toolchains:{GSharpToolchain.ToolchainId}:CompilerCommit"] = new('a', 40),
+            [$"Worker:Toolchains:{GSharpToolchain.ToolchainId}:CompilerAssemblyPath"] = "stable/gsc.dll",
+            [$"Worker:Toolchains:{GSharpToolchain.ToolchainId}:LanguageServerAssemblyPath"] = "stable/GSharp.LanguageServer.dll",
+            [$"Worker:Toolchains:{GSharpToolchain.LegacyToolchainId}:CompilerVersion"] = "0.3.8",
+            [$"Worker:Toolchains:{GSharpToolchain.LegacyToolchainId}:CompilerCommit"] = new('b', 40),
+            [$"Worker:Toolchains:{GSharpToolchain.LegacyToolchainId}:CompilerAssemblyPath"] = "legacy/gsc.dll",
+            [$"Worker:Toolchains:{GSharpToolchain.LegacyToolchainId}:LanguageServerAssemblyPath"] = "legacy/GSharp.LanguageServer.dll",
             ["ReferenceSets:net10-ref:Path"] = ".",
             ["ReferenceSets:net10-ref:TargetFramework"] = "net10.0",
             ["ReferenceSets:net10-ref:FrameworkVersion"] = "10.0.9"
@@ -49,7 +49,7 @@ public sealed class GSharpWorkerConfigurationTests
 
         var exception = Assert.Throws<InvalidOperationException>(() => GSharpWorkerSettings.FromConfiguration(configuration, AppContext.BaseDirectory));
 
-        Assert.Contains($"GSharp:Toolchains:{GSharpToolchain.ToolchainId}:CompilerVersion", exception.Message, StringComparison.Ordinal);
+        Assert.Contains($"Worker:Toolchains:{GSharpToolchain.ToolchainId}:CompilerVersion", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -61,16 +61,16 @@ public sealed class GSharpWorkerConfigurationTests
 
         var exception = Assert.Throws<InvalidOperationException>(() => GSharpWorkerSettings.FromConfiguration(configuration, AppContext.BaseDirectory));
 
-        Assert.Contains($"GSharp:Toolchains:{GSharpToolchain.ToolchainId}:CompilerCommit", exception.Message, StringComparison.Ordinal);
+        Assert.Contains($"Worker:Toolchains:{GSharpToolchain.ToolchainId}:CompilerCommit", exception.Message, StringComparison.Ordinal);
     }
 
     private static IConfiguration CreateConfiguration(string compilerVersion, string compilerCommit) =>
         new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
-                [$"GSharp:Toolchains:{GSharpToolchain.ToolchainId}:CompilerVersion"] = compilerVersion,
-                [$"GSharp:Toolchains:{GSharpToolchain.ToolchainId}:CompilerCommit"] = compilerCommit,
-                [$"GSharp:Toolchains:{GSharpToolchain.ToolchainId}:CompilerAssemblyPath"] = "gsc.dll",
-                [$"GSharp:Toolchains:{GSharpToolchain.ToolchainId}:LanguageServerAssemblyPath"] = "GSharp.LanguageServer.dll",
+                [$"Worker:Toolchains:{GSharpToolchain.ToolchainId}:CompilerVersion"] = compilerVersion,
+                [$"Worker:Toolchains:{GSharpToolchain.ToolchainId}:CompilerCommit"] = compilerCommit,
+                [$"Worker:Toolchains:{GSharpToolchain.ToolchainId}:CompilerAssemblyPath"] = "gsc.dll",
+                [$"Worker:Toolchains:{GSharpToolchain.ToolchainId}:LanguageServerAssemblyPath"] = "GSharp.LanguageServer.dll",
                 ["ReferenceSets:net10-ref:Path"] = ".",
                 ["ReferenceSets:net10-ref:TargetFramework"] = "net10.0",
                 ["ReferenceSets:net10-ref:FrameworkVersion"] = "10.0.9"

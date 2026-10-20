@@ -1,8 +1,22 @@
 {
   "workerId": "artifacts-const-generics",
   "image": {
-    "name": "worker-artifacts-const-generics",
     "bakeTarget": "worker-artifacts-const-generics"
+  },
+  "compose": {
+    "depends_on": {
+      "artifact-store": {
+        "condition": "service_started"
+      }
+    },
+    "tmpfs": [
+      "/tmp:rw,noexec,nosuid,size=256m"
+    ],
+    "environment": {
+      "Worker__ProcessorDotNetHostPath": "/opt/const-runtime/dotnet",
+      "Worker__ProcessorAssemblyPath": "/app/processor/SharpLabNext.Worker.Artifacts.ConstGenerics.Processor.dll",
+      "Worker__ReferenceRoot": "/reference-sets/const-generics-ref"
+    }
   },
   "artifactProcessor": {
     "displayName": "Const Generics ILSpy",

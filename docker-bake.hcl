@@ -115,7 +115,7 @@ target "runtime-mono" {
 }
 
 group "wine" {
-  targets = ["runtime-wine-coreclr", "runtime-netfx", "runtime-wine-jsharp20", "worker-jsharp", "worker-cppcli"]
+  targets = ["runtime-wine-coreclr", "runtime-netfx", "runtime-wine-jsharp20", "worker-vjc-jsharp20", "worker-msvc-cppcli-netfx48"]
 }
 
 target "_wine" {
@@ -247,13 +247,13 @@ target "runtime-wine-jsharp20" {
   tags = [image("runtime-wine-jsharp20-linux-x64")]
 }
 
-target "worker-jsharp" {
+target "worker-vjc-jsharp20" {
   inherits = ["_jsharp"]
   target = "worker-jsharp"
-  tags = [image("worker-jsharp")]
+  tags = [image("worker-vjc-jsharp20")]
 }
 
-target "worker-cppcli" {
+target "worker-msvc-cppcli-netfx48" {
   inherits = ["_wine"]
   target = "worker-cppcli"
   contexts = {
@@ -270,5 +270,5 @@ target "worker-cppcli" {
     DEVPACK_SHA256 = V.toolchains.cppcli.netfx48DeveloperPack.sha256
     MSVC_COMPONENTS = V.toolchains.cppcli.components
   }
-  tags = [image("worker-cppcli")]
+  tags = [image("worker-msvc-cppcli-netfx48")]
 }

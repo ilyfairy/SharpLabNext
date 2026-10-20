@@ -279,15 +279,15 @@ public sealed record RoslynWorkerSettings(
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
-        var worker = configuration.GetSection("RoslynWorker");
+        var worker = configuration.GetSection("Worker");
         var artifactContract = worker.GetSection("ArtifactContract");
-        var identity = new RoslynWorkerIdentity(Required(worker["ReleaseId"], "RoslynWorker:ReleaseId"), Required(worker["ToolchainId"], "RoslynWorker:ToolchainId"), PinnedOrConfigured(worker["CompilerVersion"], CSharpBuildService.GetLoadedCompilerVersion()), worker["CompilerCommit"], Required(worker["WorkerImageId"], "RoslynWorker:WorkerImageId"))
+        var identity = new RoslynWorkerIdentity(Required(configuration["ReleaseId"], "ReleaseId"), Required(worker["ToolchainId"], "Worker:ToolchainId"), PinnedOrConfigured(worker["CompilerVersion"], CSharpBuildService.GetLoadedCompilerVersion()), worker["CompilerCommit"], Required(worker["WorkerImageId"], "Worker:WorkerImageId"))
         {
             SupportedLanguageIds = StringList(worker.GetSection("SupportedLanguageIds"), ["csharp", "visual-basic"], requireAtLeastOne: true),
             ArtifactFormat = artifactContract["Format"] ?? "dotnet-managed-pe-v1",
             ArtifactRuntimeFamily = artifactContract["RuntimeFamily"] ?? "coreclr",
             ArtifactFrameworkName = artifactContract["FrameworkName"] ?? "Microsoft.NETCore.App",
-            ArtifactFrameworkVersion = Optional(artifactContract["FrameworkVersion"], "RoslynWorker:ArtifactContract:FrameworkVersion"),
+            ArtifactFrameworkVersion = Optional(artifactContract["FrameworkVersion"], "Worker:ArtifactContract:FrameworkVersion"),
             ArtifactArchitecture = artifactContract["Architecture"] ?? "anycpu",
             ExecutableFileExtension = artifactContract["ExecutableFileExtension"] ?? ".dll",
             LibraryFileExtension = artifactContract["LibraryFileExtension"] ?? ".dll",
@@ -297,10 +297,10 @@ public sealed record RoslynWorkerSettings(
         };
 
         if (identity.SupportedLanguageIds.Any(static id => id is not ("csharp" or "visual-basic")))
-            throw new InvalidOperationException("RoslynWorker:SupportedLanguageIds only accepts 'csharp' or 'visual-basic'.");
+            throw new InvalidOperationException("Worker:SupportedLanguageIds only accepts 'csharp' or 'visual-basic'.");
         ValidateArtifactContract(identity);
         if (identity.CompatibilityGroup is not null && string.IsNullOrWhiteSpace(identity.CompatibilityGroup))
-            throw new InvalidOperationException("RoslynWorker:ArtifactContract:CompatibilityGroup cannot be empty.");
+            throw new InvalidOperationException("Worker:ArtifactContract:CompatibilityGroup cannot be empty.");
 
         var compilationDefaults = CompilationLimits.Default;
         var compilation = worker.GetSection("CompilationLimits");
@@ -377,8 +377,8 @@ public sealed record RoslynWorkerSettings(
             Architecture = artifactContract["Architecture"] ?? definition.Architecture,
             ExecutableFileExtension = artifactContract["ExecutableFileExtension"] ?? definition.ExecutableFileExtension,
             LibraryFileExtension = artifactContract["LibraryFileExtension"] ?? definition.LibraryFileExtension,
-            RequiredRuntimeFeatureTags = OptionalStringList(artifactContract.GetSection("RequiredRuntimeFeatureTags"), "RoslynWorker:ArtifactContract:RequiredRuntimeFeatureTags") ?? definition.RequiredRuntimeFeatureTags,
-            MetadataFeatureTags = OptionalStringList(artifactContract.GetSection("MetadataFeatureTags"), "RoslynWorker:ArtifactContract:MetadataFeatureTags") ?? definition.MetadataFeatureTags,
+            RequiredRuntimeFeatureTags = OptionalStringList(artifactContract.GetSection("RequiredRuntimeFeatureTags"), "Worker:ArtifactContract:RequiredRuntimeFeatureTags") ?? definition.RequiredRuntimeFeatureTags,
+            MetadataFeatureTags = OptionalStringList(artifactContract.GetSection("MetadataFeatureTags"), "Worker:ArtifactContract:MetadataFeatureTags") ?? definition.MetadataFeatureTags,
             CompatibilityGroup = artifactContract["CompatibilityGroup"]
         };
         definition.Validate();
@@ -402,15 +402,15 @@ public sealed record RoslynWorkerSettings(
     {
         if (identity.ArtifactFormat is not ("dotnet-managed-pe-v1" or "dotnet-framework-managed-pe-v1"))
         {
-            throw new InvalidOperationException("RoslynWorker:ArtifactContract:Format must be 'dotnet-managed-pe-v1' or 'dotnet-framework-managed-pe-v1'.");
+            throw new InvalidOperationException("Worker:ArtifactContract:Format must be 'dotnet-managed-pe-v1' or 'dotnet-framework-managed-pe-v1'.");
         }
         if (string.IsNullOrWhiteSpace(identity.ArtifactRuntimeFamily))
-            throw new InvalidOperationException("RoslynWorker:ArtifactContract:RuntimeFamily cannot be empty.");
+            throw new InvalidOperationException("Worker:ArtifactContract:RuntimeFamily cannot be empty.");
         if (string.IsNullOrWhiteSpace(identity.ArtifactFrameworkName))
-            throw new InvalidOperationException("RoslynWorker:ArtifactContract:FrameworkName cannot be empty.");
+            throw new InvalidOperationException("Worker:ArtifactContract:FrameworkName cannot be empty.");
         if (identity.ArtifactArchitecture is not ("anycpu" or "x64"))
         {
-            throw new InvalidOperationException("RoslynWorker:ArtifactContract:Architecture must be 'anycpu' or 'x64'.");
+            throw new InvalidOperationException("Worker:ArtifactContract:Architecture must be 'anycpu' or 'x64'.");
         }
         ValidateFileExtension(identity.ExecutableFileExtension, "ExecutableFileExtension");
         ValidateFileExtension(identity.LibraryFileExtension, "LibraryFileExtension");
@@ -425,7 +425,7 @@ public sealed record RoslynWorkerSettings(
     {
         if (value is not (".dll" or ".exe"))
         {
-            throw new InvalidOperationException($"RoslynWorker:ArtifactContract:{key} must be '.dll' or '.exe'.");
+            throw new InvalidOperationException($"Worker:ArtifactContract:{key} must be '.dll' or '.exe'.");
         }
     }
 

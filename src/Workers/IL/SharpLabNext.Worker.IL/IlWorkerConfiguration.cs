@@ -65,8 +65,8 @@ public sealed record IlWorkerSettings(
     public static IlWorkerSettings FromConfiguration(IConfiguration configuration, string contentRoot)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        var worker = configuration.GetSection("IlWorker");
-        var identity = new IlWorkerIdentity(Required(worker["ReleaseId"], "IlWorker:ReleaseId"), "mobius-ilasm-stable", PinnedOrConfigured(worker["CompilerVersion"], Compiler.IlCompilerProtocol.PackageVersion), worker["CompilerCommit"], Required(worker["WorkerImageId"], "IlWorker:WorkerImageId"));
+        var worker = configuration.GetSection("Worker");
+        var identity = new IlWorkerIdentity(Required(configuration["ReleaseId"], "ReleaseId"), "mobius-ilasm-stable", PinnedOrConfigured(worker["CompilerVersion"], Compiler.IlCompilerProtocol.PackageVersion), worker["CompilerCommit"], Required(worker["WorkerImageId"], "Worker:WorkerImageId"));
         if (!StringComparer.Ordinal.Equals(identity.CompilerVersion, Compiler.IlCompilerProtocol.PackageVersion))
             throw new InvalidOperationException("Configured IL compiler identity does not match the pinned Mobius.ILasm package.");
 
@@ -139,19 +139,19 @@ public sealed record IlWorkerSettings(
         if (string.IsNullOrWhiteSpace(value))
             return fallback;
         if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) || parsed <= 0)
-            throw new InvalidOperationException($"Configuration value 'IlWorker:{key}' must be a positive integer.");
+            throw new InvalidOperationException($"Configuration value 'Worker:{key}' must be a positive integer.");
         return parsed;
     }
 
     private static void ValidateCompilerLimits(IlCompilationLimits limits)
     {
         if (limits.MaxFiles > Compiler.IlCompilerProtocol.MaxSources)
-            throw new InvalidOperationException($"IlWorker:MaxFiles cannot exceed {Compiler.IlCompilerProtocol.MaxSources}.");
+            throw new InvalidOperationException($"Worker:MaxFiles cannot exceed {Compiler.IlCompilerProtocol.MaxSources}.");
         if (limits.MaxDiagnostics > Compiler.IlCompilerProtocol.MaxDiagnostics)
-            throw new InvalidOperationException($"IlWorker:MaxDiagnostics cannot exceed {Compiler.IlCompilerProtocol.MaxDiagnostics}.");
+            throw new InvalidOperationException($"Worker:MaxDiagnostics cannot exceed {Compiler.IlCompilerProtocol.MaxDiagnostics}.");
         if (limits.MaxPeBytes > Compiler.IlCompilerProtocol.MaxPeBytes)
-            throw new InvalidOperationException($"IlWorker:MaxPeBytes cannot exceed {Compiler.IlCompilerProtocol.MaxPeBytes}.");
+            throw new InvalidOperationException($"Worker:MaxPeBytes cannot exceed {Compiler.IlCompilerProtocol.MaxPeBytes}.");
         if (limits.MaxCompilerResponseBytes > Compiler.IlCompilerProtocol.MaxResponseBytes)
-            throw new InvalidOperationException($"IlWorker:MaxCompilerResponseBytes cannot exceed {Compiler.IlCompilerProtocol.MaxResponseBytes}.");
+            throw new InvalidOperationException($"Worker:MaxCompilerResponseBytes cannot exceed {Compiler.IlCompilerProtocol.MaxResponseBytes}.");
     }
 }

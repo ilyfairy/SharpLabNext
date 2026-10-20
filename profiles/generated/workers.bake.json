@@ -3,13 +3,13 @@
     "W": {
       "default": [
         {
-          "name": "worker-minilang",
+          "name": "worker-minilang-stable",
           "project": "SharpLabNext.SampleLanguage.Worker",
           "stage": "service",
           "sets": "net10-ref net11-preview-ref"
         },
         {
-          "name": "worker-artifacts-il-assembler",
+          "name": "worker-il-assembler",
           "project": "SharpLabNext.Worker.Artifacts.ILAssembler",
           "stage": "service",
           "sets": "net10-ref net11-preview-ref"
@@ -21,31 +21,31 @@
           "sets": "net10-ref net11-preview-ref"
         },
         {
-          "name": "worker-fsharp",
+          "name": "worker-fsharp-stable",
           "project": "SharpLabNext.Worker.FSharp",
           "stage": "service",
           "sets": "net10-ref net11-preview-ref"
         },
         {
-          "name": "worker-gsharp",
+          "name": "worker-gsharp-stable",
           "project": "SharpLabNext.Worker.GSharp",
           "stage": "worker-gsharp",
           "sets": "net10-ref"
         },
         {
-          "name": "worker-il",
+          "name": "worker-mobius-ilasm-stable",
           "project": "SharpLabNext.Worker.IL",
           "stage": "service",
           "sets": "net10-ref net11-preview-ref"
         },
         {
-          "name": "worker-lisp",
+          "name": "worker-dotcl-stable",
           "project": "SharpLabNext.Worker.Lisp",
           "stage": "worker-lisp",
           "sets": "net10-ref"
         },
         {
-          "name": "worker-peachpie",
+          "name": "worker-peachpie-stable",
           "project": "SharpLabNext.Worker.PeachPie",
           "stage": "service",
           "sets": "net10-ref"
@@ -63,7 +63,7 @@
           "sets": "netcoreapp2.0-ref netcoreapp2.1-ref netcoreapp2.2-ref netcoreapp3.0-ref netcoreapp3.1-ref net5-ref net6-ref net7-ref net8-ref net9-ref net10-ref net11-preview-ref"
         },
         {
-          "name": "worker-roslyn-netfx48",
+          "name": "worker-roslyn-stable-netfx48",
           "project": "SharpLabNext.Worker.Roslyn.Stable",
           "stage": "worker-roslyn-netfx48",
           "sets": "netfx20-managed-ref netfx30-managed-ref netfx35-managed-ref netfx40-managed-ref netfx45-managed-ref netfx451-managed-ref netfx452-managed-ref netfx46-managed-ref netfx461-managed-ref netfx462-managed-ref netfx47-managed-ref netfx471-managed-ref netfx472-managed-ref netfx48-managed-ref"

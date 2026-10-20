@@ -1,9 +1,27 @@
 {
   "workerId": "vjc-jsharp20",
   "image": {
-    "name": "worker-jsharp",
     "project": "SharpLabNext.Worker.JSharp/SharpLabNext.Worker.JSharp.csproj",
-    "bakeTarget": "worker-jsharp"
+    "bakeTarget": "worker-vjc-jsharp20"
+  },
+  "compose": {
+    "user": "0:0",
+    "pids_limit": 128,
+    "mem_limit": "1g",
+    "cpus": 1,
+    "networks": [
+      "jsharp-control"
+    ],
+    "ulimits": {
+      "nofile": {
+        "soft": 512,
+        "hard": 512
+      }
+    },
+    "tmpfs": [
+      "/tmp:rw,exec,nosuid,nodev,size=64m,mode=1777",
+      "/opt/wine-jsharp20/drive_c/users/root/Temp:rw,exec,nosuid,nodev,size=256m,mode=1777"
+    ]
   },
   "languages": [
     {

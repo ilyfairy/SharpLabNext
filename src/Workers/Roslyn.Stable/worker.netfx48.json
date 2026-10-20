@@ -1,9 +1,14 @@
 {
   "workerId": "roslyn-stable-netfx48",
   "image": {
-    "name": "worker-roslyn-netfx48",
     "project": "SharpLabNext.Worker.Roslyn.Stable/SharpLabNext.Worker.Roslyn.Stable.csproj",
     "stage": "worker-roslyn-netfx48"
+  },
+  "compose": {
+    "environment": {
+      "Worker__BuildProcess__MaximumConcurrentProcesses": "8",
+      "Worker__DevelopmentArtifactEnvelope__Enabled": "false"
+    }
   },
   "toolchains": [
     {

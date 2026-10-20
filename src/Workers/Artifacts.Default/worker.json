@@ -1,7 +1,6 @@
 {
   "workerId": "artifacts-default",
   "image": {
-    "name": "worker-artifacts-default",
     "project": "SharpLabNext.Worker.Artifacts.Default/SharpLabNext.Worker.Artifacts.Default.csproj",
     "bakeTarget": "worker-artifacts-default"
   },

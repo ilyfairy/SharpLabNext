@@ -56,8 +56,8 @@ internal sealed record ArtifactWorkerSettings(
     public static ArtifactWorkerSettings FromConfiguration(IConfiguration configuration, string contentRoot)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        var worker = configuration.GetSection("ArtifactWorker");
-        var identity = new ArtifactWorkerIdentity(Required(worker["ReleaseId"], "ArtifactWorker:ReleaseId", "content"), Required(worker["WorkerImageId"], "ArtifactWorker:WorkerImageId", "content"), "artifacts-default", ProcessorProtocol.IlSpyVersion, ProcessorProtocol.IlVerificationVersion);
+        var worker = configuration.GetSection("Worker");
+        var identity = new ArtifactWorkerIdentity(Required(configuration["ReleaseId"], "ReleaseId", "content"), Required(worker["WorkerImageId"], "Worker:WorkerImageId", "content"), "artifacts-default", ProcessorProtocol.IlSpyVersion, ProcessorProtocol.IlVerificationVersion);
 
         var defaults = ArtifactProcessorLimits.Default;
         var limits = worker.GetSection("Limits");

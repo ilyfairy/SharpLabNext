@@ -18,7 +18,7 @@ public sealed class RoslynWorkerArtifactPublishingIntegrationTests
         {
             ["ASPNETCORE_ENVIRONMENT"] = "Production",
             ["ArtifactStore__BaseUrl"] = artifactStore.HttpClient.BaseAddress!.AbsoluteUri,
-            ["RoslynWorker__DevelopmentArtifactEnvelope__Enabled"] = "false"
+            ["Worker__DevelopmentArtifactEnvelope__Enabled"] = "false"
         };
         referenceSets.AddToEnvironment(workerEnvironment, "net10-ref", "net11-preview-ref");
         await using var worker = await DotNetWebServiceProcess.StartAsync("src/Workers/Roslyn.Stable/SharpLabNext.Worker.Roslyn.Stable/SharpLabNext.Worker.Roslyn.Stable.csproj", "/health/ready", workerEnvironment, TestContext.Current.CancellationToken, internalServiceToken: internalServiceToken);

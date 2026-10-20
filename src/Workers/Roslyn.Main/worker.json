@@ -1,8 +1,13 @@
 {
   "workerId": "roslyn-main",
   "image": {
-    "name": "worker-roslyn-main",
     "project": "SharpLabNext.Worker.Roslyn.Main/SharpLabNext.Worker.Roslyn.Main.csproj"
+  },
+  "compose": {
+    "environment": {
+      "Worker__BuildProcess__MaximumConcurrentProcesses": "8",
+      "Worker__DevelopmentArtifactEnvelope__Enabled": "false"
+    }
   },
   "languages": [
     {

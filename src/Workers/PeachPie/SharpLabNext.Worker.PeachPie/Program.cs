@@ -14,7 +14,7 @@ var builder = WebApplication.CreateBuilder(args);
 var manifest = LanguageWorkerCapabilityManifestSerializer.Load(Path.Combine(AppContext.BaseDirectory, "language-worker.json"));
 var settings = PeachPieWorkerSettings.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
 if (!settings.BuildProcess.Enabled && !builder.Environment.IsDevelopment())
-    throw new InvalidOperationException("PeachPie:BuildProcess:Enabled can only be false in Development.");
+    throw new InvalidOperationException("Worker:BuildProcess:Enabled can only be false in Development.");
 if (!File.Exists(settings.RuntimeAssemblyPath) || !File.Exists(settings.LibraryAssemblyPath) || !File.Exists(settings.MonoUnixNativeLibraryPath))
     throw new InvalidOperationException("The pinned PeachPie runtime support files are unavailable.");
 var referenceSets = new PeachPieReferenceSetProvider(settings.ReferenceSets);

@@ -203,7 +203,7 @@ FROM ${RUNTIME_DEPS_IMAGE} AS worker-roslyn-const-generics
 ARG ROSLYN_VERSION
 ARG ROSLYN_COMMIT
 ENV ASPNETCORE_URLS=http://+:8080 DOTNET_EnableDiagnostics=0 COMPlus_EnableDiagnostics=0 DOTNET_ROLL_FORWARD=Major DOTNET_ROLL_FORWARD_TO_PRERELEASE=1 HOME=/tmp \
-    SHARPLABNEXT_CONST_GENERICS_REF_PATH=/reference-sets/const-generics-ref RoslynWorker__CompilerVersion=${ROSLYN_VERSION} RoslynWorker__CompilerCommit=${ROSLYN_COMMIT}
+    SHARPLABNEXT_CONST_GENERICS_REF_PATH=/reference-sets/const-generics-ref Worker__CompilerVersion=${ROSLYN_VERSION} Worker__CompilerCommit=${ROSLYN_COMMIT}
 COPY --from=runtime-assets /dotnet/ /usr/share/dotnet/
 COPY --from=const-generics-aspnet /usr/share/dotnet/shared/Microsoft.AspNetCore.App/ /usr/share/dotnet/shared/Microsoft.AspNetCore.App/
 COPY --from=const-generics-aspnet /usr/share/dotnet/LICENSE.txt /app/.sharplabnext/AspNetCore-LICENSE.txt
@@ -222,12 +222,12 @@ FROM ${ASPNET_IMAGE} AS worker-artifacts-const-generics
 ARG REFERENCE_VERSION
 ARG ILSPY_COMMIT
 ENV ASPNETCORE_URLS=http://+:8080 DOTNET_EnableDiagnostics=0 COMPlus_EnableDiagnostics=0 DOTNET_ROLL_FORWARD=Major HOME=/tmp \
-    ConstGenericsArtifactWorker__WorkerImageId=ilspy-const-generics-${ILSPY_COMMIT} \
-    ConstGenericsArtifactWorker__ProcessorDotNetHostPath=/opt/const-runtime/dotnet \
-    ConstGenericsArtifactWorker__ProcessorAssemblyPath=/app/processor/SharpLabNext.Worker.Artifacts.ConstGenerics.Processor.dll \
-    ConstGenericsArtifactWorker__ReferenceRoot=/reference-sets/const-generics-ref \
-    ConstGenericsArtifactWorker__RuntimeReferenceRoot=/opt/const-runtime/shared/Microsoft.NETCore.App/${REFERENCE_VERSION} \
-    ConstGenericsArtifactWorker__FrameworkVersion=${REFERENCE_VERSION} \
+    Worker__WorkerImageId=ilspy-const-generics-${ILSPY_COMMIT} \
+    Worker__ProcessorDotNetHostPath=/opt/const-runtime/dotnet \
+    Worker__ProcessorAssemblyPath=/app/processor/SharpLabNext.Worker.Artifacts.ConstGenerics.Processor.dll \
+    Worker__ReferenceRoot=/reference-sets/const-generics-ref \
+    Worker__RuntimeReferenceRoot=/opt/const-runtime/shared/Microsoft.NETCore.App/${REFERENCE_VERSION} \
+    Worker__FrameworkVersion=${REFERENCE_VERSION} \
     ArtifactStore__BaseUrl=http://artifact-store:8080
 COPY --from=runtime-assets /dotnet/ /opt/const-runtime/
 COPY --from=runtime-assets /reference-set/ /reference-sets/const-generics-ref/

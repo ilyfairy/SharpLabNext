@@ -95,9 +95,16 @@ internal static partial class MsBuildProperties
     private static partial Regex Reference();
 }
 
-internal sealed record WorkerDescriptor(string WorkerId, ImageDescriptor Image, IReadOnlyList<LanguageDescriptor>? Languages, IReadOnlyList<ToolchainDescriptor>? Toolchains, ArtifactProcessorDescriptor? ArtifactProcessor)
+/// <param name="Compose">Compose service keys this worker adds to the shared defaults; <c>environment</c> entries are appended to the shared ones.</param>
+internal sealed record WorkerDescriptor(string WorkerId, ImageDescriptor Image, JsonObject? Compose, IReadOnlyList<LanguageDescriptor>? Languages, IReadOnlyList<ToolchainDescriptor>? Toolchains, ArtifactProcessorDescriptor? ArtifactProcessor)
 {
     [JsonIgnore] public string Directory { get; init; } = string.Empty;
+
+    /// <summary>The image, compose service and host name: worker-&lt;workerId&gt;.</summary>
+    [JsonIgnore] public string ImageName => $"worker-{WorkerId}";
+
+    /// <summary>The release .env prefix of the image reference and ID: SHARPLABNEXT_WORKER_&lt;WORKERID&gt;_IMAGE(_ID).</summary>
+    [JsonIgnore] public string ImageVariable => $"SHARPLABNEXT_WORKER_{string.Concat(WorkerId.Select(static character => char.IsAsciiLetterOrDigit(character) ? char.ToUpperInvariant(character) : '_'))}_IMAGE";
 
     public static IReadOnlyList<WorkerDescriptor> LoadAll(string root)
     {
@@ -113,11 +120,11 @@ internal sealed record WorkerDescriptor(string WorkerId, ImageDescriptor Image, 
 }
 
 /// <summary>
-/// How the worker ships. <c>Name</c> is its image and compose service name. <c>Project</c> (relative to the descriptor) is published
-/// on the host by eng/publish.proj. Without <c>BakeTarget</c> the image is a row of the docker-bake.hcl "service" matrix, built from
-/// <c>Stage</c> of deploy/docker/services.Dockerfile with <c>ReferenceSets</c> (default: every set its toolchains allow).
+/// How the worker image is built. <c>Project</c> (relative to the descriptor) is published on the host by eng/publish.proj. Without
+/// <c>BakeTarget</c> the image is a row of the docker-bake.hcl "service" matrix, built from <c>Stage</c> of
+/// deploy/docker/services.Dockerfile with <c>ReferenceSets</c> (default: every set its toolchains allow).
 /// </summary>
-internal sealed record ImageDescriptor(string Name, string? Project, string? Stage, string? BakeTarget, IReadOnlyList<string>? ReferenceSets);
+internal sealed record ImageDescriptor(string? Project, string? Stage, string? BakeTarget, IReadOnlyList<string>? ReferenceSets);
 
 internal sealed record LanguageDescriptor(
     string Id,

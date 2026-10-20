@@ -179,13 +179,13 @@ public sealed class FSharpWorkerEndpointTests
             builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
                 new Dictionary<string, string?>
                 {
-                    ["FSharpWorker:ReleaseId"] = "test-release",
-                    ["FSharpWorker:WorkerImageId"] = $"sha256:{new string('a', 64)}",
-                    ["FSharpWorker:CompilerVersion"] = "43.12.204",
-                    ["FSharpWorker:FSharpCorePackageVersion"] = "10.1.204",
-                    ["FSharpWorker:WorkRoot"] = root,
-                    ["FSharpWorker:DevelopmentArtifactEnvelope:Enabled"] = "true",
-                    ["FSharpWorker:DevelopmentArtifactEnvelope:MaxBytes"] = (8 * 1024 * 1024).ToString(CultureInfo.InvariantCulture),
+                    ["ReleaseId"] = "test-release",
+                    ["Worker:WorkerImageId"] = $"sha256:{new string('a', 64)}",
+                    ["Worker:CompilerVersion"] = "43.12.204",
+                    ["Worker:FSharpCorePackageVersion"] = "10.1.204",
+                    ["Worker:WorkRoot"] = root,
+                    ["Worker:DevelopmentArtifactEnvelope:Enabled"] = "true",
+                    ["Worker:DevelopmentArtifactEnvelope:MaxBytes"] = (8 * 1024 * 1024).ToString(CultureInfo.InvariantCulture),
                     ["ReferenceSets:net10-ref:Path"] = FSharpTestSettings.GetNet10ReferencePath(),
                     ["ReferenceSets:net10-ref:TargetFramework"] = "net10.0",
                     ["ReferenceSets:net10-ref:FrameworkVersion"] = FSharpTestSettings.Net10Version,

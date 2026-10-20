@@ -22,25 +22,25 @@ internal sealed record JsilWorkerSettings(
 {
     public static JsilWorkerSettings FromConfiguration(IConfiguration configuration, ArtifactWorkerCapabilityManifest manifest, string contentRoot)
     {
-        var section = configuration.GetSection("Jsil");
+        var section = configuration.GetSection("Worker");
         var referenceSets = ReferenceSetDirectory.Load(configuration, contentRoot).Select(static set => new JsilReferenceSet(set.Id, set.TargetFramework, set.Path)).ToDictionary(static item => item.Id, StringComparer.Ordinal);
         if (referenceSets.Count == 0) throw new InvalidOperationException("At least one JSIL reference set must be configured.");
 
-        var maximumProcessOutputBytes = PositiveInt(section["MaximumProcessOutputBytes"], 64 * 1024, "Jsil:MaximumProcessOutputBytes");
+        var maximumProcessOutputBytes = PositiveInt(section["MaximumProcessOutputBytes"], 64 * 1024, "Worker:MaximumProcessOutputBytes");
         if (maximumProcessOutputBytes > manifest.Limits.MaximumOutputArtifactBytes) throw new InvalidOperationException("JSIL process output capture exceeds the artifact output limit.");
 
         return new JsilWorkerSettings(
-            Required(section["ReleaseId"], "Jsil:ReleaseId"),
-            Required(section["WorkerImageId"], "Jsil:WorkerImageId"),
-            Required(section["Version"], "Jsil:Version"),
-            Required(section["Commit"], "Jsil:Commit"),
+            Required(configuration["ReleaseId"], "ReleaseId"),
+            Required(section["WorkerImageId"], "Worker:WorkerImageId"),
+            Required(section["Version"], "Worker:Version"),
+            Required(section["Commit"], "Worker:Commit"),
             Required(configuration["ArtifactStore:BaseUrl"], "ArtifactStore:BaseUrl"),
-            Path.GetFullPath(Required(section["WorkRoot"], "Jsil:WorkRoot")),
-            Path.GetFullPath(Required(section["MonoPath"], "Jsil:MonoPath")),
-            Path.GetFullPath(Required(section["CompilerPath"], "Jsil:CompilerPath")),
+            Path.GetFullPath(Required(section["WorkRoot"], "Worker:WorkRoot")),
+            Path.GetFullPath(Required(section["MonoPath"], "Worker:MonoPath")),
+            Path.GetFullPath(Required(section["CompilerPath"], "Worker:CompilerPath")),
             maximumProcessOutputBytes,
-            PositiveLong(section["MaximumProcessWorkingSetBytes"], 512L * 1024 * 1024, "Jsil:MaximumProcessWorkingSetBytes"),
-            TimeSpan.FromMinutes(PositiveInt(section["ArtifactTimeToLiveMinutes"], 60, "Jsil:ArtifactTimeToLiveMinutes")),
+            PositiveLong(section["MaximumProcessWorkingSetBytes"], 512L * 1024 * 1024, "Worker:MaximumProcessWorkingSetBytes"),
+            TimeSpan.FromMinutes(PositiveInt(section["ArtifactTimeToLiveMinutes"], 60, "Worker:ArtifactTimeToLiveMinutes")),
             referenceSets);
     }
 

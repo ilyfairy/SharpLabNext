@@ -22,8 +22,8 @@ public sealed class CompilerWorkerArtifactPublishingIntegrationTests
         {
             var workerEnvironment = new Dictionary<string, string?>
             {
-                ["FSharpWorker__WorkRoot"] = workRoot,
-                ["FSharpWorker__DevelopmentArtifactEnvelope__Enabled"] = "false",
+                ["Worker__WorkRoot"] = workRoot,
+                ["Worker__DevelopmentArtifactEnvelope__Enabled"] = "false",
                 ["ArtifactStore__BaseUrl"] = artifactStore.HttpClient.BaseAddress!.AbsoluteUri
             };
             referenceSets.AddToEnvironment(workerEnvironment, "net10-ref", "net11-preview-ref");
@@ -57,7 +57,7 @@ public sealed class CompilerWorkerArtifactPublishingIntegrationTests
         {
             var workerEnvironment = new Dictionary<string, string?>
             {
-                ["PeachPie__WorkRoot"] = workRoot,
+                ["Worker__WorkRoot"] = workRoot,
                 ["ArtifactStore__BaseUrl"] = artifactStore.HttpClient.BaseAddress!.AbsoluteUri
             };
             referenceSets.AddToEnvironment(workerEnvironment, "net10-ref");
@@ -99,8 +99,8 @@ public sealed class CompilerWorkerArtifactPublishingIntegrationTests
         {
             var workerEnvironment = new Dictionary<string, string?>
             {
-                ["IlWorker__WorkRoot"] = workRoot,
-                ["IlWorker__DevelopmentArtifactEnvelope__Enabled"] = "false",
+                ["Worker__WorkRoot"] = workRoot,
+                ["Worker__DevelopmentArtifactEnvelope__Enabled"] = "false",
                 ["ArtifactStore__BaseUrl"] = artifactStore.HttpClient.BaseAddress!.AbsoluteUri
             };
             referenceSets.AddToEnvironment(workerEnvironment, "net10-ref", "net11-preview-ref");

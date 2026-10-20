@@ -2,7 +2,7 @@
 #:property RestorePackagesWithLockFile=false
 
 // Writes a deployable release directory for the images docker-bake.hcl built with PREFIX and TAG:
-//   compose.yaml               deploy/compose.prod.yaml
+//   compose.yaml               deploy/compose.yaml
 //   .env                       every image reference and its local image ID, pinned for compose and the Gateway
 //   runtime-profiles/*.json    profiles/runtimes with image references and IDs filled in (mounted by the Supervisor)
 //   sharplabnext-runtime-job-v1.apparmor   the optional host AppArmor policy (deploy/security/README.md)
@@ -24,7 +24,7 @@ if (Directory.Exists(output))
 Directory.CreateDirectory(Path.Combine(output, "runtime-profiles"));
 
 // Compose names every image as ${SHARPLABNEXT_<NAME>_IMAGE:-sharplabnext/<image>:content}; the image ID variable is <NAME>_IMAGE_ID.
-var compose = File.ReadAllText(Path.Combine(root, "deploy", "compose.prod.yaml"));
+var compose = File.ReadAllText(Path.Combine(root, "deploy", "compose.yaml"));
 // Services verify each other against the Catalog's release ID, which is independent of the image tag.
 var releaseId = (string)JsonNode.Parse(File.ReadAllText(Path.Combine(root, "profiles", "catalog", "catalog.json")))!["releaseId"]!;
 var environment = new List<string> { $"SHARPLABNEXT_RELEASE_ID={releaseId}", "SHARPLABNEXT_RUNTIME_PROFILES_PATH=./runtime-profiles" };

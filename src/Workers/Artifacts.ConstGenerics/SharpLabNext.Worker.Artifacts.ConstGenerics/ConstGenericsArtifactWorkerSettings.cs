@@ -25,7 +25,7 @@ internal sealed record ConstGenericsArtifactWorkerSettings(
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(manifest);
-        var section = configuration.GetSection("ConstGenericsArtifactWorker");
+        var section = configuration.GetSection("Worker");
         var workRoot = section["WorkRoot"];
         if (string.IsNullOrWhiteSpace(workRoot))
             workRoot = Path.Combine(Path.GetTempPath(), "SharpLabNext", "artifacts-const-generics");
@@ -41,16 +41,16 @@ internal sealed record ConstGenericsArtifactWorkerSettings(
         if (string.IsNullOrWhiteSpace(runtimeReferenceRoot))
             runtimeReferenceRoot = referenceRoot;
 
-        var maximumAssemblyBytes = PositiveLong(section["MaximumAssemblyBytes"], 32L * 1024 * 1024, "ConstGenericsArtifactWorker:MaximumAssemblyBytes");
-        var maximumPdbBytes = PositiveLong(section["MaximumPortablePdbBytes"], 16L * 1024 * 1024, "ConstGenericsArtifactWorker:MaximumPortablePdbBytes");
+        var maximumAssemblyBytes = PositiveLong(section["MaximumAssemblyBytes"], 32L * 1024 * 1024, "Worker:MaximumAssemblyBytes");
+        var maximumPdbBytes = PositiveLong(section["MaximumPortablePdbBytes"], 16L * 1024 * 1024, "Worker:MaximumPortablePdbBytes");
         if (maximumAssemblyBytes > manifest.Limits.MaximumInputArtifactBytes || maximumPdbBytes > manifest.Limits.MaximumInputArtifactBytes)
         {
             throw new InvalidOperationException("ConstGenerics artifact file limits cannot exceed the capability manifest input limit.");
         }
 
         return new ConstGenericsArtifactWorkerSettings(
-            Required(section["ReleaseId"], "ConstGenericsArtifactWorker:ReleaseId"),
-            Required(section["WorkerImageId"], "ConstGenericsArtifactWorker:WorkerImageId"),
+            Required(configuration["ReleaseId"], "ReleaseId"),
+            Required(section["WorkerImageId"], "Worker:WorkerImageId"),
             Required(configuration["ArtifactStore:BaseUrl"], "ArtifactStore:BaseUrl"),
             Path.GetFullPath(workRoot),
             section["ProcessorDotNetHostPath"] ??
@@ -59,14 +59,14 @@ internal sealed record ConstGenericsArtifactWorkerSettings(
             Path.GetFullPath(processorPath),
             Path.GetFullPath(referenceRoot),
             Path.GetFullPath(runtimeReferenceRoot),
-            Required(section["FrameworkVersion"], "ConstGenericsArtifactWorker:FrameworkVersion"),
-            Required(section["SystemModuleName"], "ConstGenericsArtifactWorker:SystemModuleName"),
-            PositiveInt(section["MaximumArtifactFiles"], 32, "ConstGenericsArtifactWorker:MaximumArtifactFiles"),
+            Required(section["FrameworkVersion"], "Worker:FrameworkVersion"),
+            Required(section["SystemModuleName"], "Worker:SystemModuleName"),
+            PositiveInt(section["MaximumArtifactFiles"], 32, "Worker:MaximumArtifactFiles"),
             maximumAssemblyBytes,
             maximumPdbBytes,
-            PositiveLong(section["MaximumProcessorWorkingSetBytes"], 512L * 1024 * 1024, "ConstGenericsArtifactWorker:MaximumProcessorWorkingSetBytes"),
-            PositiveInt(section["MaximumProcessOutputBytes"], 64 * 1024, "ConstGenericsArtifactWorker:MaximumProcessOutputBytes"),
-            TimeSpan.FromMinutes(PositiveInt(section["ArtifactTimeToLiveMinutes"], 60, "ConstGenericsArtifactWorker:ArtifactTimeToLiveMinutes")));
+            PositiveLong(section["MaximumProcessorWorkingSetBytes"], 512L * 1024 * 1024, "Worker:MaximumProcessorWorkingSetBytes"),
+            PositiveInt(section["MaximumProcessOutputBytes"], 64 * 1024, "Worker:MaximumProcessOutputBytes"),
+            TimeSpan.FromMinutes(PositiveInt(section["ArtifactTimeToLiveMinutes"], 60, "Worker:ArtifactTimeToLiveMinutes")));
     }
 
     private static string Required(string? value, string key) => !string.IsNullOrWhiteSpace(value) ? value : throw new InvalidOperationException($"Configuration value '{key}' is required.");

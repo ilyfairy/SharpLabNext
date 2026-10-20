@@ -37,7 +37,7 @@ public sealed record LispWorkerSettings(LispWorkerIdentity Identity, CompilerPro
     public static LispWorkerSettings FromConfiguration(IConfiguration configuration, string contentRoot)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        var section = configuration.GetSection("Lisp");
+        var section = configuration.GetSection("Worker");
         var defaults = CompilerProcessIsolationOptions.Default;
         var processSection = section.GetSection("BuildProcess");
         var process = new CompilerProcessIsolationOptions(
@@ -59,13 +59,13 @@ public sealed record LispWorkerSettings(LispWorkerIdentity Identity, CompilerPro
         if (references.Length == 0)
             throw new InvalidOperationException("At least one Lisp reference set must be configured.");
         var sandboxSection = section.GetSection("CompilerSandbox");
-        var sandboxId = Required(sandboxSection["Id"], "Lisp:CompilerSandbox:Id");
+        var sandboxId = Required(sandboxSection["Id"], "Worker:CompilerSandbox:Id");
         if (!string.Equals(sandboxId, LispToolchain.ToolchainId, StringComparison.Ordinal))
-            throw new InvalidOperationException($"Lisp:CompilerSandbox:Id must be '{LispToolchain.ToolchainId}'.");
-        var sandboxAddress = ParseHttpUri(Required(sandboxSection["BaseAddress"], "Lisp:CompilerSandbox:BaseAddress"));
+            throw new InvalidOperationException($"Worker:CompilerSandbox:Id must be '{LispToolchain.ToolchainId}'.");
+        var sandboxAddress = ParseHttpUri(Required(sandboxSection["BaseAddress"], "Worker:CompilerSandbox:BaseAddress"));
 
         return new LispWorkerSettings(
-            new LispWorkerIdentity(section["ReleaseId"] ?? "content", Pinned(section["CompilerVersion"], LispToolchain.CompilerVersion, "Lisp:CompilerVersion"), Pinned(section["CompilerCommit"], LispToolchain.CompilerCommit, "Lisp:CompilerCommit"), section["WorkerImageId"] ?? "sharplabnext/worker-lisp:content"),
+            new LispWorkerIdentity(configuration["ReleaseId"] ?? "content", Pinned(section["CompilerVersion"], LispToolchain.CompilerVersion, "Worker:CompilerVersion"), Pinned(section["CompilerCommit"], LispToolchain.CompilerCommit, "Worker:CompilerCommit"), section["WorkerImageId"] ?? "sharplabnext/worker-dotcl-stable:content"),
             process,
             new LispCompilerSandboxSettings(sandboxId, sandboxAddress),
             FullPath(section["WorkRoot"] ?? Path.Combine(Path.GetTempPath(), "SharpLabNext", "lisp-worker")),
@@ -88,14 +88,14 @@ public sealed record LispWorkerSettings(LispWorkerIdentity Identity, CompilerPro
 
     private static string FullPath(string value) => Path.GetFullPath(Environment.ExpandEnvironmentVariables(value));
 
-    private static Uri ParseHttpUri(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri : throw new InvalidOperationException("Lisp:CompilerSandbox:BaseAddress must be an absolute HTTP URI.");
+    private static Uri ParseHttpUri(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri : throw new InvalidOperationException("Worker:CompilerSandbox:BaseAddress must be an absolute HTTP URI.");
 
     private static int PositiveInt(string? value, int fallback, string key)
     {
         if (string.IsNullOrWhiteSpace(value))
             return fallback;
         if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var result) || result <= 0)
-            throw new InvalidOperationException($"Configuration value 'Lisp:{key}' must be a positive integer.");
+            throw new InvalidOperationException($"Configuration value 'Worker:{key}' must be a positive integer.");
         return result;
     }
 
@@ -104,7 +104,7 @@ public sealed record LispWorkerSettings(LispWorkerIdentity Identity, CompilerPro
         if (string.IsNullOrWhiteSpace(value))
             return fallback;
         if (!long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var result) || result <= 0)
-            throw new InvalidOperationException($"Configuration value 'Lisp:{key}' must be a positive integer.");
+            throw new InvalidOperationException($"Configuration value 'Worker:{key}' must be a positive integer.");
         return result;
     }
 
@@ -113,7 +113,7 @@ public sealed record LispWorkerSettings(LispWorkerIdentity Identity, CompilerPro
         if (string.IsNullOrWhiteSpace(value))
             return fallback;
         if (!bool.TryParse(value, out var result))
-            throw new InvalidOperationException($"Configuration value 'Lisp:{key}' must be a boolean.");
+            throw new InvalidOperationException($"Configuration value 'Worker:{key}' must be a boolean.");
         return result;
     }
 }

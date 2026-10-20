@@ -22,9 +22,9 @@ public sealed class GatewayBuildPipelineTests
         var workerEnvironment = new Dictionary<string, string?>
         {
             ["ASPNETCORE_ENVIRONMENT"] = "Development",
-            ["RoslynWorker__ReleaseId"] = catalog.ReleaseId,
+            ["ReleaseId"] = catalog.ReleaseId,
             ["ArtifactStore__BaseUrl"] = artifactStore.HttpClient.BaseAddress!.AbsoluteUri,
-            ["RoslynWorker__DevelopmentArtifactEnvelope__Enabled"] = "false"
+            ["Worker__DevelopmentArtifactEnvelope__Enabled"] = "false"
         };
         GatewayTestCatalog.AddRoslynStableReferenceSets(workerEnvironment, catalog);
         await using var worker = await DotNetWebServiceProcess.StartAsync("src/Workers/Roslyn.Stable/SharpLabNext.Worker.Roslyn.Stable/SharpLabNext.Worker.Roslyn.Stable.csproj", "/health/ready", workerEnvironment, TestContext.Current.CancellationToken, internalServiceToken: internalServiceToken);

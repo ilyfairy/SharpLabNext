@@ -1,8 +1,12 @@
 {
   "workerId": "peachpie-stable",
   "image": {
-    "name": "worker-peachpie",
     "project": "SharpLabNext.Worker.PeachPie/SharpLabNext.Worker.PeachPie.csproj"
+  },
+  "compose": {
+    "environment": {
+      "Worker__BuildProcess__MaximumConcurrentProcesses": "8"
+    }
   },
   "languages": [
     {

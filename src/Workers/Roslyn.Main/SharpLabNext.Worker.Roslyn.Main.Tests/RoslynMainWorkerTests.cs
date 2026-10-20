@@ -239,7 +239,7 @@ public sealed class RoslynMainWorkerFactory(string environment, int? maxCompleti
             };
             if (maxCompletionItems is not null)
             {
-                settings["RoslynWorker:LspLimits:MaxCompletionItems"] =
+                settings["Worker:LspLimits:MaxCompletionItems"] =
                     maxCompletionItems.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
             }
 

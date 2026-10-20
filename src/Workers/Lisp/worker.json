@@ -1,9 +1,13 @@
 {
   "workerId": "dotcl-stable",
   "image": {
-    "name": "worker-lisp",
     "project": "SharpLabNext.Worker.Lisp/SharpLabNext.Worker.Lisp.csproj",
     "stage": "worker-lisp"
+  },
+  "compose": {
+    "environment": {
+      "Worker__BuildProcess__MaximumConcurrentProcesses": "2"
+    }
   },
   "languages": [
     {

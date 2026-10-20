@@ -25,7 +25,7 @@ public sealed record IlAssemblerWorkerSettings(
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(manifest);
-        var section = configuration.GetSection("ArtifactAssembler");
+        var section = configuration.GetSection("Worker");
         var configuredCompilerVersion = section["CompilerVersion"];
         var compilerVersion = string.IsNullOrWhiteSpace(configuredCompilerVersion) ||
                               string.Equals(configuredCompilerVersion, "__pinned__", StringComparison.Ordinal)
@@ -45,7 +45,7 @@ public sealed record IlAssemblerWorkerSettings(
         if (string.IsNullOrWhiteSpace(dotnetHost))
             dotnetHost = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
 
-        var responseLimit = PositiveInt(section["MaxCompilerResponseBytes"], IlCompilerProtocol.MaxResponseBytes, "ArtifactAssembler:MaxCompilerResponseBytes");
+        var responseLimit = PositiveInt(section["MaxCompilerResponseBytes"], IlCompilerProtocol.MaxResponseBytes, "Worker:MaxCompilerResponseBytes");
         if (responseLimit > IlCompilerProtocol.MaxResponseBytes)
             throw new InvalidOperationException("The compiler response limit exceeds the child-process protocol limit.");
         if (manifest.Limits.MaximumOutputArtifactBytes > IlCompilerProtocol.MaxPeBytes)
@@ -57,17 +57,17 @@ public sealed record IlAssemblerWorkerSettings(
             throw new InvalidOperationException("At least one IL assembler reference set must be configured.");
 
         return new IlAssemblerWorkerSettings(
-            Required(section["ReleaseId"], "ArtifactAssembler:ReleaseId"),
-            Required(section["WorkerImageId"], "ArtifactAssembler:WorkerImageId"),
+            Required(configuration["ReleaseId"], "ReleaseId"),
+            Required(section["WorkerImageId"], "Worker:WorkerImageId"),
             compilerVersion,
             Required(configuration["ArtifactStore:BaseUrl"], "ArtifactStore:BaseUrl"),
             Path.GetFullPath(workRoot),
             dotnetHost,
             Path.GetFullPath(compilerPath),
-            PositiveInt(section["MaxProcessOutputBytes"], 64 * 1024, "ArtifactAssembler:MaxProcessOutputBytes"),
+            PositiveInt(section["MaxProcessOutputBytes"], 64 * 1024, "Worker:MaxProcessOutputBytes"),
             responseLimit,
-            PositiveLong(section["MaxProcessWorkingSetBytes"], 512L * 1024 * 1024, "ArtifactAssembler:MaxProcessWorkingSetBytes"),
-            TimeSpan.FromMinutes(PositiveInt(section["ArtifactTimeToLiveMinutes"], 60, "ArtifactAssembler:ArtifactTimeToLiveMinutes")),
+            PositiveLong(section["MaxProcessWorkingSetBytes"], 512L * 1024 * 1024, "Worker:MaxProcessWorkingSetBytes"),
+            TimeSpan.FromMinutes(PositiveInt(section["ArtifactTimeToLiveMinutes"], 60, "Worker:ArtifactTimeToLiveMinutes")),
             referenceSets);
     }
 

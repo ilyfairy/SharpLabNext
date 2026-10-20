@@ -1,7 +1,6 @@
 {
   "workerId": "gsharp-stable",
   "image": {
-    "name": "worker-gsharp",
     "project": "SharpLabNext.Worker.GSharp/SharpLabNext.Worker.GSharp.csproj",
     "stage": "worker-gsharp"
   },

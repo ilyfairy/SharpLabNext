@@ -176,11 +176,11 @@ public sealed class IlAssemblerArtifactWorkerTests
 
     private static Dictionary<string, string?> WorkerConfiguration(string workRoot) => new()
     {
-        ["ArtifactAssembler:ReleaseId"] = "test-release",
-        ["ArtifactAssembler:WorkerImageId"] = $"sha256:{new string('a', 64)}",
-        ["ArtifactAssembler:CompilerVersion"] = "0.1.0",
-        ["ArtifactAssembler:WorkRoot"] = workRoot,
-        ["ArtifactAssembler:CompilerAssemblyPath"] = Path.Combine(Path.GetDirectoryName(typeof(ArtifactAssemblerHost::Program).Assembly.Location)!, "SharpLabNext.Worker.IL.Compiler.dll"),
+        ["ReleaseId"] = "test-release",
+        ["Worker:WorkerImageId"] = $"sha256:{new string('a', 64)}",
+        ["Worker:CompilerVersion"] = "0.1.0",
+        ["Worker:WorkRoot"] = workRoot,
+        ["Worker:CompilerAssemblyPath"] = Path.Combine(Path.GetDirectoryName(typeof(ArtifactAssemblerHost::Program).Assembly.Location)!, "SharpLabNext.Worker.IL.Compiler.dll"),
         ["ArtifactStore:BaseUrl"] = "http://artifact-store.test",
         ["ReferenceSets:net10-ref:Path"] = TestReferenceSets.Net10.Path,
         ["ReferenceSets:net10-ref:TargetFramework"] = "net10.0",

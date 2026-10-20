@@ -1,18 +1,23 @@
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using SharpLabNext.Catalog;
 
 namespace SharpLabNext.Generator;
 
 /// <summary>
-/// Generates the per-worker build lists (eng/publish.proj items, the docker-bake.hcl "service" matrix rows) and checks that
-/// docker-bake.hcl and both compose files build and wire every worker, so adding or renaming one cannot be half done.
+/// Generates everything that ships the workers: the eng/publish.proj items, the docker-bake.hcl "service" matrix rows and
+/// deploy/compose.yaml (deploy/compose.template.yaml with one uniform service block per worker), and checks that docker-bake.hcl
+/// has every dedicated worker target.
 /// </summary>
 internal static partial class Deployment
 {
     public const string PublishItemsPath = "profiles/generated/workers.props";
     public const string BakeWorkersPath = "profiles/generated/workers.bake.json";
-    private static readonly string[] ComposeFiles = ["deploy/compose.prod.yaml", "deploy/compose.dev.yaml"];
+    public const string ComposeTemplatePath = "deploy/compose.template.yaml";
+    public const string ComposePath = "deploy/compose.yaml";
 
     public static void Add(OutputSet outputs, string root, IReadOnlyList<WorkerDescriptor> workers, CatalogDocument catalog, IReadOnlyDictionary<string, List<string>> groups)
     {
@@ -32,24 +37,71 @@ internal static partial class Deployment
 
         var rows = workers.Where(static worker => worker.Image.BakeTarget is null).Select(worker => new
         {
-            name = worker.Image.Name,
+            name = worker.ImageName,
             project = Path.GetFileNameWithoutExtension(worker.Image.Project ?? throw new InvalidDataException($"Worker '{worker.WorkerId}' needs image.project or image.bakeTarget.")),
             stage = worker.Image.Stage ?? "service",
             sets = string.Join(' ', ReferenceSets(worker, catalog, groups))
         });
         outputs.Add(BakeWorkersPath, JsonSerializer.Serialize(new { variable = new Dictionary<string, object> { ["W"] = new { @default = rows } } }, OutputSet.JsonOptions) + "\n");
 
-        var errors = new List<string>();
         var bake = File.ReadAllText(Path.Combine(root, "docker-bake.hcl"));
-        foreach (var worker in workers.Where(static worker => worker.Image.BakeTarget is not null))
+        var missing = workers.Where(worker => worker.Image.BakeTarget is { } target && (!bake.Contains($"target \"{target}\"", StringComparison.Ordinal) || !bake.Contains($"image(\"{worker.ImageName}\")", StringComparison.Ordinal)))
+            .Select(static worker => $"docker-bake.hcl has no target \"{worker.Image.BakeTarget}\" tagged image(\"{worker.ImageName}\") for worker '{worker.WorkerId}'.").ToList();
+        if (missing.Count > 0)
+            throw new InvalidDataException(string.Join(Environment.NewLine, missing));
+
+        outputs.Add(ComposePath, Compose(File.ReadAllText(Path.Combine(root, ComposeTemplatePath)).ReplaceLineEndings("\n"), workers));
+        CheckWorkerManifests(root, workers, catalog);
+    }
+
+    /// <summary>
+    /// The SDK-hosted workers still load their own language-worker.json / artifact-worker.json at run time; until the SDK reads
+    /// worker.json, every fact the two share must agree.
+    /// </summary>
+    private static void CheckWorkerManifests(string root, IReadOnlyList<WorkerDescriptor> workers, CatalogDocument catalog)
+    {
+        var byId = workers.ToDictionary(static worker => worker.WorkerId, StringComparer.Ordinal);
+        var errors = new List<string>();
+        var manifests = new[] { Path.Combine(root, "src", "Workers"), Path.Combine(root, "samples", "Languages") }
+            .SelectMany(static directory => Directory.EnumerateFiles(directory, "*-worker.json", SearchOption.AllDirectories))
+            .Where(static path => Path.GetFileName(path) is "language-worker.json" or "artifact-worker.json" && !path.Split(Path.DirectorySeparatorChar).Any(static segment => segment is "bin" or "obj"));
+        foreach (var path in manifests)
         {
-            if (!bake.Contains($"target \"{worker.Image.BakeTarget}\"", StringComparison.Ordinal) || !bake.Contains($"image(\"{worker.Image.Name}\")", StringComparison.Ordinal))
-                errors.Add($"docker-bake.hcl has no target \"{worker.Image.BakeTarget}\" tagged image(\"{worker.Image.Name}\") for worker '{worker.WorkerId}'.");
+            var manifest = JsonNode.Parse(File.ReadAllText(path))!;
+            var relative = Path.GetRelativePath(root, path).Replace('\\', '/');
+            IReadOnlyList<string> List(string name) => manifest[name]?.AsArray().Select(static item => item!.GetValue<string>()).ToList() ?? [];
+            void Same(string field, IEnumerable<string> expected)
+            {
+                if (!List(field).SequenceEqual(expected, StringComparer.Ordinal))
+                    errors.Add($"{relative}: {field} [{string.Join(", ", List(field))}] does not match worker.json [{string.Join(", ", expected)}].");
+            }
+
+            var workerId = manifest["workerId"]?.GetValue<string>() ?? string.Empty;
+            if (!byId.TryGetValue(workerId, out var worker))
+            {
+                errors.Add($"{relative}: no worker.json describes worker '{workerId}'.");
+                continue;
+            }
+            if (Path.GetFileName(path) == "language-worker.json")
+            {
+                var toolchains = catalog.Toolchains.Where(toolchain => toolchain.WorkerId == workerId).ToList();
+                Same("toolchainIds", toolchains.Select(static toolchain => toolchain.Id));
+                Same("supportedReferenceSetIds", toolchains.SelectMany(static toolchain => toolchain.AllowedReferenceSetIds).Distinct(StringComparer.Ordinal));
+                Same("producedArtifactFormats", toolchains.SelectMany(static toolchain => toolchain.ProducesArtifactFormats).Distinct(StringComparer.Ordinal));
+                if (worker.Languages?.Any(language => language.Id == manifest["languageId"]?.GetValue<string>()) != true)
+                    errors.Add($"{relative}: languageId '{manifest["languageId"]}' is not a language of worker.json.");
+            }
+            else
+            {
+                var processor = worker.ArtifactProcessor ?? throw new InvalidDataException($"{relative}: worker '{workerId}' has no artifactProcessor in worker.json.");
+                Same("acceptedArtifactFormats", processor.AcceptsArtifactFormats);
+                // The catalog may also list a format the processor passes through unchanged (const generics: the managed PE).
+                if (List("producedArtifactFormats").Except(processor.ProducesArtifactFormats, StringComparer.Ordinal).FirstOrDefault() is { } extra)
+                    errors.Add($"{relative}: produced format '{extra}' is missing from worker.json.");
+            }
         }
-        foreach (var file in ComposeFiles)
-            errors.AddRange(CheckCompose(file, File.ReadAllText(Path.Combine(root, file)).ReplaceLineEndings("\n"), workers));
         if (errors.Count > 0)
-            throw new InvalidDataException($"Worker registrations are inconsistent:{Environment.NewLine}  {string.Join($"{Environment.NewLine}  ", errors)}");
+            throw new InvalidDataException(string.Join(Environment.NewLine, errors));
     }
 
     private static IEnumerable<string> ReferenceSets(WorkerDescriptor worker, CatalogDocument catalog, IReadOnlyDictionary<string, List<string>> groups) =>
@@ -57,24 +109,110 @@ internal static partial class Deployment
             ? explicitSets.SelectMany(id => groups.TryGetValue(id, out var members) ? members : id.StartsWith("group:", StringComparison.Ordinal) ? throw new InvalidDataException($"Worker '{worker.WorkerId}' references unknown group '{id}'.") : [id]).Distinct(StringComparer.Ordinal)
             : catalog.Toolchains.Where(toolchain => toolchain.WorkerId == worker.WorkerId).SelectMany(static toolchain => toolchain.AllowedReferenceSetIds).Distinct(StringComparer.Ordinal);
 
-    private static IEnumerable<string> CheckCompose(string file, string compose, IReadOnlyList<WorkerDescriptor> workers)
+    private static string Compose(string template, IReadOnlyList<WorkerDescriptor> workers)
     {
-        foreach (var worker in workers)
+        var networks = workers.SelectMany(static worker => worker.Compose?["networks"]?.AsArray().Select(static network => network!.GetValue<string>()) ?? []).Distinct(StringComparer.Ordinal).ToList();
+        var sections = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            var section = worker.Toolchains is { Count: > 0 } ? "LanguageWorkers" : "ArtifactWorkers";
-            if (!compose.Contains($"\n  {worker.Image.Name}:", StringComparison.Ordinal))
-                yield return $"{file} has no service '{worker.Image.Name}' for worker '{worker.WorkerId}'.";
-            if (!compose.Contains($"Services__{section}__{worker.WorkerId}__BaseAddress: http://{worker.Image.Name}:8080", StringComparison.Ordinal))
-                yield return $"{file} does not point the Gateway's Services__{section}__{worker.WorkerId}__BaseAddress at http://{worker.Image.Name}:8080.";
-            if (!compose.Contains($"\n      {worker.Image.Name}:\n        condition:", StringComparison.Ordinal))
-                yield return $"{file}: the Gateway does not depend on '{worker.Image.Name}'.";
-        }
+            ["gateway-networks"] = Lines(networks.Select(static network => $"      - {network}")),
+            ["gateway-depends-on"] = Lines(workers.Select(static worker => $"      {worker.ImageName}:\n        condition: service_started")),
+            ["gateway-worker-environment"] = Lines(workers.Select(static worker =>
+            {
+                var section = worker.Toolchains is { Count: > 0 } ? "LanguageWorkers" : "ArtifactWorkers";
+                return $"      Services__{section}__{worker.WorkerId}__BaseAddress: http://{worker.ImageName}:8080\n" +
+                       $"      Services__{section}__{worker.WorkerId}__ExpectedWorkerImageId: ${{{worker.ImageVariable}_ID:-unverified}}";
+            })),
+            ["worker-services"] = string.Join("\n\n", workers.Select(Service)),
+            ["worker-networks"] = Lines(networks.Select(static network => $"  {network}:\n    driver: bridge\n    internal: true"))
+        };
 
-        var known = workers.Select(static worker => worker.WorkerId).ToHashSet(StringComparer.Ordinal);
-        foreach (var match in WorkerAddress().Matches(compose).Where(match => !known.Contains(match.Groups["id"].Value)))
-            yield return $"{file} configures unknown worker '{match.Groups["id"].Value}'.";
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        var body = Marker().Replace(template, match =>
+        {
+            var name = match.Groups["name"].Value;
+            if (!sections.TryGetValue(name, out var content))
+                throw new InvalidDataException($"{ComposeTemplatePath} has an unknown marker '# @generated:{name}'.");
+            used.Add(name);
+            return content;
+        });
+        var unused = sections.Keys.Where(name => !used.Contains(name)).ToList();
+        if (unused.Count > 0)
+            throw new InvalidDataException($"{ComposeTemplatePath} is missing the markers: {string.Join(", ", unused.Select(static name => $"# @generated:{name}"))}.");
+
+        // The template's own header comment is replaced by the generated-file notice.
+        body = HeaderComment().Replace(body, string.Empty);
+        return $"# Generated by src/Tools/SharpLabNext.Generator from {ComposeTemplatePath} and the worker descriptors. Do not edit.\n{body}";
     }
 
-    [GeneratedRegex(@"Services__(LanguageWorkers|ArtifactWorkers)__(?<id>[a-z0-9.-]+)__BaseAddress")]
-    private static partial Regex WorkerAddress();
+    /// <summary>One worker service: the shared defaults, the image, the shared environment, then the worker's own compose keys.</summary>
+    private static string Service(WorkerDescriptor worker)
+    {
+        var builder = new StringBuilder();
+        builder.Append(CultureInfo.InvariantCulture, $"  {worker.ImageName}:\n");
+        builder.Append("    <<: *service-defaults\n");
+        builder.Append(CultureInfo.InvariantCulture, $"    image: ${{{worker.ImageVariable}:-sharplabnext/{worker.ImageName}:content}}\n");
+        foreach (var (key, value) in worker.Compose ?? [])
+        {
+            if (key != "environment")
+                Yaml.Property(builder, 4, key, value);
+        }
+        builder.Append("    environment:\n");
+        builder.Append("      <<: *service-environment\n");
+        builder.Append(CultureInfo.InvariantCulture, $"      Worker__WorkerImageId: ${{{worker.ImageVariable}_ID:-unverified}}\n");
+        builder.Append("      ArtifactStore__BaseUrl: http://artifact-store:8080\n");
+        foreach (var (key, value) in worker.Compose?["environment"]?.AsObject() ?? [])
+            Yaml.Property(builder, 6, key, value);
+        return builder.ToString().TrimEnd('\n');
+    }
+
+    private static string Lines(IEnumerable<string> lines) => string.Join("\n", lines);
+
+    [GeneratedRegex(@"^[ \t]*# @generated:(?<name>[a-z-]+)[ \t]*$", RegexOptions.Multiline)]
+    private static partial Regex Marker();
+
+    [GeneratedRegex(@"\A(#[^\n]*\n)+")]
+    private static partial Regex HeaderComment();
+}
+
+/// <summary>A minimal YAML block writer for the JSON values in worker descriptors.</summary>
+internal static partial class Yaml
+{
+    public static void Property(StringBuilder builder, int indent, string key, JsonNode? value)
+    {
+        var padding = new string(' ', indent);
+        switch (value)
+        {
+            case JsonObject obj:
+                builder.Append(CultureInfo.InvariantCulture, $"{padding}{Scalar(key)}:\n");
+                foreach (var (childKey, child) in obj)
+                    Property(builder, indent + 2, childKey, child);
+                break;
+            case JsonArray array:
+                builder.Append(CultureInfo.InvariantCulture, $"{padding}{Scalar(key)}:\n");
+                foreach (var item in array)
+                {
+                    if (item is JsonObject or JsonArray)
+                        throw new InvalidDataException($"Compose list '{key}' may only contain scalars.");
+                    builder.Append(CultureInfo.InvariantCulture, $"{padding}  - {Scalar(item)}\n");
+                }
+                break;
+            default:
+                builder.Append(CultureInfo.InvariantCulture, $"{padding}{Scalar(key)}: {Scalar(value)}\n");
+                break;
+        }
+    }
+
+    private static string Scalar(JsonNode? value) => value switch
+    {
+        null => "null",
+        JsonValue number when number.GetValueKind() is JsonValueKind.Number => number.ToJsonString(),
+        JsonValue boolean when boolean.GetValueKind() is JsonValueKind.True or JsonValueKind.False => boolean.ToJsonString(),
+        _ => Scalar(value.GetValue<string>())
+    };
+
+    // Plain when unambiguous; otherwise a JSON-style double-quoted string, which YAML reads identically.
+    private static string Scalar(string text) => NeedsQuotes().IsMatch(text) || text.Contains(": ", StringComparison.Ordinal) || text.Contains(" #", StringComparison.Ordinal) ? JsonSerializer.Serialize(text) : text;
+
+    [GeneratedRegex(@"^$|^[\s\-?:,\[\]{}#&*!|>'""%@`]|\s$|:$|^(true|false|yes|no|on|off|null|~)$|^[-+]?(\d|\.\d)", RegexOptions.IgnoreCase)]
+    private static partial Regex NeedsQuotes();
 }

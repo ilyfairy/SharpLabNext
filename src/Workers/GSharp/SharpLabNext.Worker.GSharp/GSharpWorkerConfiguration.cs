@@ -34,13 +34,13 @@ public sealed record GSharpWorkerSettings(
 {
     public static GSharpWorkerSettings FromConfiguration(IConfiguration configuration, string contentRoot)
     {
-        var section = configuration.GetSection("GSharp");
+        var section = configuration.GetSection("Worker");
         var toolchains = section.GetSection("Toolchains").GetChildren().Select(static item => new GSharpToolchainProfile(
                 item.Key,
-                GSharpCompilerIdentity.RequireVersion(item["CompilerVersion"], $"GSharp:Toolchains:{item.Key}:CompilerVersion"),
-                GSharpCompilerIdentity.RequireCommit(item["CompilerCommit"], $"GSharp:Toolchains:{item.Key}:CompilerCommit"),
-                ConfiguredPath(item["CompilerAssemblyPath"], $"GSharp:Toolchains:{item.Key}:CompilerAssemblyPath"),
-                ConfiguredPath(item["LanguageServerAssemblyPath"], $"GSharp:Toolchains:{item.Key}:LanguageServerAssemblyPath"))).ToDictionary(static item => item.ToolchainId, StringComparer.Ordinal);
+                GSharpCompilerIdentity.RequireVersion(item["CompilerVersion"], $"Worker:Toolchains:{item.Key}:CompilerVersion"),
+                GSharpCompilerIdentity.RequireCommit(item["CompilerCommit"], $"Worker:Toolchains:{item.Key}:CompilerCommit"),
+                ConfiguredPath(item["CompilerAssemblyPath"], $"Worker:Toolchains:{item.Key}:CompilerAssemblyPath"),
+                ConfiguredPath(item["LanguageServerAssemblyPath"], $"Worker:Toolchains:{item.Key}:LanguageServerAssemblyPath"))).ToDictionary(static item => item.ToolchainId, StringComparer.Ordinal);
         if (toolchains.Count == 0)
             throw new InvalidOperationException("At least one G# toolchain profile must be configured.");
 
@@ -55,7 +55,7 @@ public sealed record GSharpWorkerSettings(
             throw new InvalidOperationException("G# process limits must be positive.");
 
         return new GSharpWorkerSettings(
-            new GSharpWorkerIdentity(section["ReleaseId"] ?? "content", section["WorkerImageId"] ?? $"sha256:{new string('0', 64)}"),
+            new GSharpWorkerIdentity(configuration["ReleaseId"] ?? "content", section["WorkerImageId"] ?? $"sha256:{new string('0', 64)}"),
             new GSharpProcessLimits(maximumProcessOutputBytes, maximumProcessWorkingSetBytes, TimeSpan.FromMinutes(sessionTtlMinutes)),
             Path.GetFullPath(Environment.ExpandEnvironmentVariables(section["WorkRoot"] ?? Path.Combine(Path.GetTempPath(), "sharplabnext-gsharp"))),
             section["DotNetHostPath"] ?? Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
@@ -77,7 +77,7 @@ public sealed record GSharpWorkerSettings(
 
 internal static partial class GSharpCompilerIdentity
 {
-    public static string RequireVersion(string? value, string configurationKey = "GSharp:CompilerVersion")
+    public static string RequireVersion(string? value, string configurationKey = "Worker:CompilerVersion")
     {
         if (string.IsNullOrWhiteSpace(value) || !SemanticVersionPattern().IsMatch(value))
         {
@@ -86,7 +86,7 @@ internal static partial class GSharpCompilerIdentity
         return value;
     }
 
-    public static string RequireCommit(string? value, string configurationKey = "GSharp:CompilerCommit")
+    public static string RequireCommit(string? value, string configurationKey = "Worker:CompilerCommit")
     {
         if (string.IsNullOrWhiteSpace(value) || value.Length != 40 || value.Any(static character => !char.IsAsciiHexDigit(character)))
         {

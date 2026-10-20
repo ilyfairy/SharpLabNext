@@ -11,8 +11,8 @@ public sealed class JSharpWorkerConfigurationTests
         using var stream = File.OpenRead(settingsPath);
         var configuration = new ConfigurationBuilder().AddJsonStream(stream).Build();
 
-        Assert.Equal("/usr/lib/wine/wine64", configuration["JSharp:CompilerHostPath"]);
-        Assert.Equal("/opt/sharplabnext/jsharp20/vjc.exe", configuration["JSharp:CompilerPath"]);
+        Assert.Equal("/usr/lib/wine/wine64", configuration["Worker:CompilerHostPath"]);
+        Assert.Equal("/opt/sharplabnext/jsharp20/vjc.exe", configuration["Worker:CompilerPath"]);
     }
 
     [Fact]
@@ -37,8 +37,8 @@ public sealed class JSharpWorkerConfigurationTests
     }
 
     [Theory]
-    [InlineData("JSharp:CompilerHostPath")]
-    [InlineData("JSharp:CompilerPath")]
+    [InlineData("Worker:CompilerHostPath")]
+    [InlineData("Worker:CompilerPath")]
     public void RelativeCompilerPathsAreRejected(string key)
     {
         var root = JSharpTestSettings.CreateRoot();
@@ -59,10 +59,10 @@ public sealed class JSharpWorkerConfigurationTests
     }
 
     [Theory]
-    [InlineData("JSharp:MaximumProcessOutputBytes", "16777217")]
-    [InlineData("JSharp:MaximumProcessWorkingSetBytes", "8589934593")]
-    [InlineData("JSharp:MaximumDiagnostics", "1001")]
-    [InlineData("JSharp:MemoryPollIntervalMilliseconds", "9")]
+    [InlineData("Worker:MaximumProcessOutputBytes", "16777217")]
+    [InlineData("Worker:MaximumProcessWorkingSetBytes", "8589934593")]
+    [InlineData("Worker:MaximumDiagnostics", "1001")]
+    [InlineData("Worker:MemoryPollIntervalMilliseconds", "9")]
     public void ProcessLimitsRejectUnboundedValues(string key, string value)
     {
         var root = JSharpTestSettings.CreateRoot();
@@ -100,12 +100,12 @@ public sealed class JSharpWorkerConfigurationTests
         var settings = JSharpTestSettings.CreateSettings(root);
         return new Dictionary<string, string?>
         {
-            ["JSharp:ReleaseId"] = "test-release",
-            ["JSharp:CompilerVersion"] = JSharpTestSettings.CompilerVersion,
-            ["JSharp:WorkerImageId"] = $"sha256:{new string('a', 64)}",
-            ["JSharp:CompilerHostPath"] = settings.CompilerHostPath,
-            ["JSharp:CompilerPath"] = settings.CompilerPath,
-            ["JSharp:WorkRoot"] = Path.Combine(root, "configured-work")
+            ["ReleaseId"] = "test-release",
+            ["Worker:CompilerVersion"] = JSharpTestSettings.CompilerVersion,
+            ["Worker:WorkerImageId"] = $"sha256:{new string('a', 64)}",
+            ["Worker:CompilerHostPath"] = settings.CompilerHostPath,
+            ["Worker:CompilerPath"] = settings.CompilerPath,
+            ["Worker:WorkRoot"] = Path.Combine(root, "configured-work")
         };
     }
 }

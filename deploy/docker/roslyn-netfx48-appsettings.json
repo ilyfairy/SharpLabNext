@@ -1,6 +1,6 @@
 {
-  "RoslynWorker": {
-    "ReleaseId": "content",
+  "ReleaseId": "content",
+  "Worker": {
     "ToolchainId": "roslyn-stable-netfx48",
     "WorkerImageId": "unverified",
     "CompilerVersion": "__pinned__",

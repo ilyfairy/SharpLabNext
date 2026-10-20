@@ -56,16 +56,16 @@ public sealed class ConstGenericsArtifactWorkerEndpointTests
             builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
                 new Dictionary<string, string?>
                 {
-                    ["ConstGenericsArtifactWorker:ReleaseId"] = "test-release",
-                    ["ConstGenericsArtifactWorker:WorkerImageId"] = $"sha256:{new string('a', 64)}",
-                    ["ConstGenericsArtifactWorker:ProcessorDotNetHostPath"] =
+                    ["ReleaseId"] = "test-release",
+                    ["Worker:WorkerImageId"] = $"sha256:{new string('a', 64)}",
+                    ["Worker:ProcessorDotNetHostPath"] =
                         Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
-                    ["ConstGenericsArtifactWorker:ProcessorAssemblyPath"] = processorPath,
-                    ["ConstGenericsArtifactWorker:ReferenceRoot"] =
+                    ["Worker:ProcessorAssemblyPath"] = processorPath,
+                    ["Worker:ReferenceRoot"] =
                         System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(),
-                    ["ConstGenericsArtifactWorker:RuntimeReferenceRoot"] =
+                    ["Worker:RuntimeReferenceRoot"] =
                         System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(),
-                    ["ConstGenericsArtifactWorker:SystemModuleName"] = "System.Private.CoreLib",
+                    ["Worker:SystemModuleName"] = "System.Private.CoreLib",
                     ["ArtifactStore:BaseUrl"] = "http://artifact-store.test"
                 }));
         });

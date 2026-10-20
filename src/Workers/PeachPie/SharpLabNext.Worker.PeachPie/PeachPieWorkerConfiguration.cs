@@ -39,9 +39,9 @@ public sealed record PeachPieWorkerSettings(
 {
     public static PeachPieWorkerSettings FromConfiguration(IConfiguration configuration, string contentRoot)
     {
-        var worker = configuration.GetSection("PeachPie");
-        var compilerVersion = Pinned(worker["CompilerVersion"], PeachPieToolchain.CompilerVersion, "PeachPie:CompilerVersion");
-        var compilerCommit = Pinned(worker["CompilerCommit"], PeachPieToolchain.CompilerCommit, "PeachPie:CompilerCommit");
+        var worker = configuration.GetSection("Worker");
+        var compilerVersion = Pinned(worker["CompilerVersion"], PeachPieToolchain.CompilerVersion, "Worker:CompilerVersion");
+        var compilerCommit = Pinned(worker["CompilerCommit"], PeachPieToolchain.CompilerCommit, "Worker:CompilerCommit");
         var processDefaults = CompilerProcessIsolationOptions.Default;
         var process = worker.GetSection("BuildProcess");
         var buildProcess = new CompilerProcessIsolationOptions(
@@ -62,7 +62,7 @@ public sealed record PeachPieWorkerSettings(
         var runtimeAssemblyPath = Path.GetFullPath(Path.Combine(baseDirectory, PeachPieToolchain.RuntimeAssemblyName));
         var libraryAssemblyPath = Path.GetFullPath(Path.Combine(baseDirectory, PeachPieToolchain.LibraryAssemblyName));
         var monoUnixNativeLibraryPath = Path.GetFullPath(Path.Combine(baseDirectory, "runtimes", PeachPieToolchain.NativeRuntimeIdentifier, "native", PeachPieToolchain.MonoUnixNativeLibraryName));
-        return new PeachPieWorkerSettings(new PeachPieWorkerIdentity(worker["ReleaseId"] ?? "content", compilerVersion, compilerCommit, worker["WorkerImageId"] ?? $"sha256:{new string('0', 64)}"), buildProcess, Path.GetFullPath(Environment.ExpandEnvironmentVariables(worker["WorkRoot"] ?? Path.Combine(Path.GetTempPath(), "SharpLabNext", "peachpie-worker"))), runtimeAssemblyPath, libraryAssemblyPath, monoUnixNativeLibraryPath, referenceSets);
+        return new PeachPieWorkerSettings(new PeachPieWorkerIdentity(configuration["ReleaseId"] ?? "content", compilerVersion, compilerCommit, worker["WorkerImageId"] ?? $"sha256:{new string('0', 64)}"), buildProcess, Path.GetFullPath(Environment.ExpandEnvironmentVariables(worker["WorkRoot"] ?? Path.Combine(Path.GetTempPath(), "SharpLabNext", "peachpie-worker"))), runtimeAssemblyPath, libraryAssemblyPath, monoUnixNativeLibraryPath, referenceSets);
     }
 
     private static string Pinned(string? configured, string expected, string key)
@@ -83,7 +83,7 @@ public sealed record PeachPieWorkerSettings(
         if (string.IsNullOrWhiteSpace(value))
             return fallback;
         if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) || parsed <= 0)
-            throw new InvalidOperationException($"Configuration value 'PeachPie:{key}' must be a positive integer.");
+            throw new InvalidOperationException($"Configuration value 'Worker:{key}' must be a positive integer.");
         return parsed;
     }
 
@@ -92,7 +92,7 @@ public sealed record PeachPieWorkerSettings(
         if (string.IsNullOrWhiteSpace(value))
             return fallback;
         if (!long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) || parsed <= 0)
-            throw new InvalidOperationException($"Configuration value 'PeachPie:{key}' must be a positive integer.");
+            throw new InvalidOperationException($"Configuration value 'Worker:{key}' must be a positive integer.");
         return parsed;
     }
 
@@ -101,7 +101,7 @@ public sealed record PeachPieWorkerSettings(
         if (string.IsNullOrWhiteSpace(value))
             return fallback;
         if (!bool.TryParse(value, out var parsed))
-            throw new InvalidOperationException($"Configuration value 'PeachPie:{key}' must be a boolean.");
+            throw new InvalidOperationException($"Configuration value 'Worker:{key}' must be a boolean.");
         return parsed;
     }
 }

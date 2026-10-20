@@ -98,9 +98,9 @@ public sealed class ArtifactWorkerEndpointTests
             builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
                 new Dictionary<string, string?>
                 {
-                    ["ArtifactWorker:WorkRoot"] = root,
-                    ["ArtifactWorker:ReleaseId"] = "test-release",
-                    ["ArtifactWorker:WorkerImageId"] = $"sha256:{new string('a', 64)}",
+                    ["Worker:WorkRoot"] = root,
+                    ["ReleaseId"] = "test-release",
+                    ["Worker:WorkerImageId"] = $"sha256:{new string('a', 64)}",
                     ["ArtifactStore:BaseUrl"] = "http://artifact-store.test"
                 }));
             builder.ConfigureTestServices(services =>

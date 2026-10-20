@@ -118,7 +118,7 @@ public sealed class RuntimeSupervisorTests
         Assert.True(options.SessionReuseEnabled);
         var compilerSandbox = Assert.Single(options.CompilerSandboxes);
         Assert.Equal("dotcl-stable", compilerSandbox.Id);
-        Assert.Equal("sharplabnext/worker-lisp:content", compilerSandbox.Image);
+        Assert.Equal("sharplabnext/worker-dotcl-stable:content", compilerSandbox.Image);
         Assert.Equal(compilerSandbox.Image, compilerSandbox.ExpectedImageId);
         Assert.Equal(["--sharplabnext-lisp-compiler-child", "/workspace/request.json"], compilerSandbox.Command);
         Assert.Equal(2, compilerSandbox.MaximumConcurrentJobs);
@@ -138,14 +138,14 @@ public sealed class RuntimeSupervisorTests
         var response = Encoding.UTF8.GetBytes("{\"SchemaVersion\":1,\"Result\":{\"Value\":42},\"Failure\":null}");
         var docker = new SessionDockerClient { ContainerLogBytes = response };
         var options = ValidOptions();
-        options.CompilerSandboxes = [new CompilerSandboxOptions { Id = "dotcl-stable", Image = "sharplabnext/worker-lisp:content", ExpectedImageId = "sharplabnext/worker-lisp:content", Command = ["--sharplabnext-lisp-compiler-child", "/workspace/request.json"] }];
+        options.CompilerSandboxes = [new CompilerSandboxOptions { Id = "dotcl-stable", Image = "sharplabnext/worker-dotcl-stable:content", ExpectedImageId = "sharplabnext/worker-dotcl-stable:content", Command = ["--sharplabnext-lisp-compiler-child", "/workspace/request.json"] }];
         var identity = new ServiceIdentity("runtime-supervisor", ServiceKind.RuntimeSupervisor, "content", ProtocolVersion.WorkerV1, [], "ready");
         using var executor = new CompilerSandboxExecutor(docker, Options.Create(options), identity);
         var request = Encoding.UTF8.GetBytes("{\"SchemaVersion\":1,\"Request\":{}}");
         var actual = await executor.ExecuteAsync("dotcl-stable", new MemoryStream(request, writable: false), request.Length, TestContext.Current.CancellationToken);
         Assert.Equal(response, actual);
         var spec = Assert.Single(docker.CreatedSpecs);
-        Assert.Equal("sharplabnext/worker-lisp:content", spec.Image);
+        Assert.Equal("sharplabnext/worker-dotcl-stable:content", spec.Image);
         Assert.Equal(options.CompilerSandboxes[0].Command, spec.Command);
         Assert.Equal(RuntimeContainerIsolationKind.Standard, spec.IsolationKind);
         Assert.Equal(512L * 1024 * 1024, spec.SecurityPolicy.MemoryBytes);
@@ -160,7 +160,7 @@ public sealed class RuntimeSupervisorTests
     {
         var docker = new SessionDockerClient { ContainerLogBytes = "failure"u8.ToArray(), NextWaitContainerExit = new RuntimeContainerExit(1, false, "compiler failed") };
         var options = ValidOptions();
-        options.CompilerSandboxes = [new CompilerSandboxOptions { Id = "dotcl-stable", Image = "sharplabnext/worker-lisp:content", ExpectedImageId = "sharplabnext/worker-lisp:content", Command = ["--sharplabnext-lisp-compiler-child", "/workspace/request.json"] }];
+        options.CompilerSandboxes = [new CompilerSandboxOptions { Id = "dotcl-stable", Image = "sharplabnext/worker-dotcl-stable:content", ExpectedImageId = "sharplabnext/worker-dotcl-stable:content", Command = ["--sharplabnext-lisp-compiler-child", "/workspace/request.json"] }];
         var identity = new ServiceIdentity("runtime-supervisor", ServiceKind.RuntimeSupervisor, "content", ProtocolVersion.WorkerV1, [], "ready");
         using var executor = new CompilerSandboxExecutor(docker, Options.Create(options), identity);
         var exception = await Assert.ThrowsAsync<CompilerSandboxException>(() => executor.ExecuteAsync("dotcl-stable", new MemoryStream("request"u8.ToArray(), writable: false), 7, TestContext.Current.CancellationToken));

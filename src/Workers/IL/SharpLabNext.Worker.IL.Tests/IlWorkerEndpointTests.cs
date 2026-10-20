@@ -444,13 +444,13 @@ public sealed class IlWorkerEndpointTests
             builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
                 new Dictionary<string, string?>
                 {
-                    ["IlWorker:ReleaseId"] = "test-release",
-                    ["IlWorker:WorkerImageId"] = $"sha256:{new string('a', 64)}",
-                    ["IlWorker:CompilerVersion"] = IlCompilerProtocol.PackageVersion,
-                    ["IlWorker:WorkRoot"] = Path.Combine(root, "work"),
-                    ["IlWorker:DevelopmentArtifactEnvelope:Enabled"] = "true",
-                    ["IlWorker:DevelopmentArtifactEnvelope:MaxBytes"] = (16 * 1024 * 1024).ToString(CultureInfo.InvariantCulture),
-                    ["IlWorker:LspLimits:DiagnosticsDebounceMilliseconds"] =
+                    ["ReleaseId"] = "test-release",
+                    ["Worker:WorkerImageId"] = $"sha256:{new string('a', 64)}",
+                    ["Worker:CompilerVersion"] = IlCompilerProtocol.PackageVersion,
+                    ["Worker:WorkRoot"] = Path.Combine(root, "work"),
+                    ["Worker:DevelopmentArtifactEnvelope:Enabled"] = "true",
+                    ["Worker:DevelopmentArtifactEnvelope:MaxBytes"] = (16 * 1024 * 1024).ToString(CultureInfo.InvariantCulture),
+                    ["Worker:LspLimits:DiagnosticsDebounceMilliseconds"] =
                         (diagnosticsDebounceMilliseconds ?? 1).ToString(CultureInfo.InvariantCulture),
                     ["ReferenceSets:net10-ref:Path"] = Path.Combine(root, "reference-sets", "net10-ref"),
                     ["ReferenceSets:net10-ref:TargetFramework"] = "net10.0",

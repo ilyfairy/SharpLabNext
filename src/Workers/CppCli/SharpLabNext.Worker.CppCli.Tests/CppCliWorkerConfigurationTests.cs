@@ -29,8 +29,8 @@ public sealed class CppCliWorkerConfigurationTests
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?>
             {
-                ["CppCli:CompilerVersion"] = CppCliTestSettings.CompilerVersion,
-                ["CppCli:CompilerPath"] = "cl"
+                ["Worker:CompilerVersion"] = CppCliTestSettings.CompilerVersion,
+                ["Worker:CompilerPath"] = "cl"
             }).Build();
 
         var exception = Assert.Throws<InvalidOperationException>(() => CppCliWorkerSettings.FromConfiguration(configuration));
@@ -55,10 +55,10 @@ public sealed class CppCliWorkerConfigurationTests
         new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?>
             {
-                ["CppCli:ReleaseId"] = "test-release",
-                ["CppCli:CompilerVersion"] = CppCliTestSettings.CompilerVersion,
-                ["CppCli:WorkerImageId"] = $"sha256:{new string('a', 64)}",
-                ["CppCli:CompilerPath"] = Path.Combine(root, "cl"),
-                ["CppCli:WorkRoot"] = Path.Combine(root, "work")
+                ["ReleaseId"] = "test-release",
+                ["Worker:CompilerVersion"] = CppCliTestSettings.CompilerVersion,
+                ["Worker:WorkerImageId"] = $"sha256:{new string('a', 64)}",
+                ["Worker:CompilerPath"] = Path.Combine(root, "cl"),
+                ["Worker:WorkRoot"] = Path.Combine(root, "work")
             }).Build();
 }

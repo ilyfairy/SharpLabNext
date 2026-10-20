@@ -61,11 +61,11 @@ internal sealed class CppCliWebApplicationFactory : WebApplicationFactory<Progra
     {
         var configuration = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
-            ["CppCli:ReleaseId"] = "content",
-            ["CppCli:CompilerVersion"] = CppCliTestSettings.CompilerVersion,
-            ["CppCli:WorkerImageId"] = $"sha256:{new string('0', 64)}",
-            ["CppCli:CompilerPath"] = Path.Combine(root, "cl"),
-            ["CppCli:WorkRoot"] = Path.Combine(root, "web-work")
+            ["ReleaseId"] = "content",
+            ["Worker:CompilerVersion"] = CppCliTestSettings.CompilerVersion,
+            ["Worker:WorkerImageId"] = $"sha256:{new string('0', 64)}",
+            ["Worker:CompilerPath"] = Path.Combine(root, "cl"),
+            ["Worker:WorkRoot"] = Path.Combine(root, "web-work")
         };
         var previous = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var (key, value) in configuration)

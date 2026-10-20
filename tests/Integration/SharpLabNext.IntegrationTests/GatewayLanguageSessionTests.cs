@@ -59,7 +59,7 @@ public sealed class GatewayLanguageSessionTests
         var workerEnvironment = new Dictionary<string, string?>
         {
             ["ASPNETCORE_ENVIRONMENT"] = "Development",
-            ["RoslynWorker__ReleaseId"] = catalog.ReleaseId
+            ["ReleaseId"] = catalog.ReleaseId
         };
         GatewayTestCatalog.AddRoslynStableReferenceSets(workerEnvironment, catalog);
         await using var worker = await DotNetWebServiceProcess.StartAsync("src/Workers/Roslyn.Stable/SharpLabNext.Worker.Roslyn.Stable/SharpLabNext.Worker.Roslyn.Stable.csproj", "/health/ready", workerEnvironment, TestContext.Current.CancellationToken, configuration: "Release", noBuild: true, internalServiceToken: internalServiceToken);

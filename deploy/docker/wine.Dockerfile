@@ -197,7 +197,7 @@ COPY --from=publish SharpLabNext.WineRunner/net10.0/ /opt/sharplabnext/
 # The J# compiler runs under Wine as root inside the worker, like the runtime jobs.
 FROM jsharp-base AS worker-jsharp
 ARG JSHARP_VERSION
-ENV ASPNETCORE_URLS=http://+:8080 SHARPLABNEXT_ASSEMBLY=SharpLabNext.Worker.JSharp.dll JSharp__CompilerVersion=${JSHARP_VERSION}
+ENV ASPNETCORE_URLS=http://+:8080 SHARPLABNEXT_ASSEMBLY=SharpLabNext.Worker.JSharp.dll Worker__CompilerVersion=${JSHARP_VERSION}
 COPY --chmod=0555 deploy/docker/service-entrypoint.sh /usr/local/bin/sharplabnext-service
 COPY --from=publish SharpLabNext.Worker.JSharp/ /app/
 COPY --from=jsharp-reference-set / /reference-sets/jsharp20-ref/
@@ -250,7 +250,7 @@ EOF2
 # cl.exe runs under Wine as root inside the worker, against the .NET Framework 4.8 prefix.
 FROM wine-build AS worker-cppcli
 ARG CPPCLI_COMPILER_VERSION
-ENV WINEPREFIX=/opt/wine-dotnet ASPNETCORE_URLS=http://+:8080 SHARPLABNEXT_ASSEMBLY=SharpLabNext.Worker.CppCli.dll CppCli__CompilerVersion=${CPPCLI_COMPILER_VERSION}
+ENV WINEPREFIX=/opt/wine-dotnet ASPNETCORE_URLS=http://+:8080 SHARPLABNEXT_ASSEMBLY=SharpLabNext.Worker.CppCli.dll Worker__CompilerVersion=${CPPCLI_COMPILER_VERSION}
 COPY --from=aspnet /usr/share/dotnet/ /usr/share/dotnet/
 COPY --from=netfx48 /opt/prefix/ /opt/wine-dotnet/
 COPY --from=cppcli-toolchain /opt/msvc/ /opt/msvc/

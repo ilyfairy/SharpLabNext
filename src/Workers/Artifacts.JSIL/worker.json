@@ -1,11 +1,20 @@
 {
   "workerId": "artifacts-jsil",
   "image": {
-    "name": "worker-artifacts-jsil",
     "project": "SharpLabNext.Worker.Artifacts.JSIL/SharpLabNext.Worker.Artifacts.JSIL.csproj",
     "stage": "worker-artifacts-jsil",
     "referenceSets": [
       "group:coreclr-current"
+    ]
+  },
+  "compose": {
+    "depends_on": {
+      "artifact-store": {
+        "condition": "service_started"
+      }
+    },
+    "tmpfs": [
+      "/tmp:rw,nosuid,size=768m"
     ]
   },
   "artifactProcessor": {

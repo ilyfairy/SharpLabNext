@@ -64,12 +64,12 @@ internal sealed class JSharpWebApplicationFactory : WebApplicationFactory<Progra
         var settings = JSharpTestSettings.CreateSettings(root);
         var configuration = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
-            ["JSharp:ReleaseId"] = "content",
-            ["JSharp:CompilerVersion"] = JSharpTestSettings.CompilerVersion,
-            ["JSharp:WorkerImageId"] = $"sha256:{new string('0', 64)}",
-            ["JSharp:CompilerHostPath"] = settings.CompilerHostPath,
-            ["JSharp:CompilerPath"] = settings.CompilerPath,
-            ["JSharp:WorkRoot"] = Path.Combine(root, "web-work")
+            ["ReleaseId"] = "content",
+            ["Worker:CompilerVersion"] = JSharpTestSettings.CompilerVersion,
+            ["Worker:WorkerImageId"] = $"sha256:{new string('0', 64)}",
+            ["Worker:CompilerHostPath"] = settings.CompilerHostPath,
+            ["Worker:CompilerPath"] = settings.CompilerPath,
+            ["Worker:WorkRoot"] = Path.Combine(root, "web-work")
         };
         var previous = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var (key, value) in configuration)

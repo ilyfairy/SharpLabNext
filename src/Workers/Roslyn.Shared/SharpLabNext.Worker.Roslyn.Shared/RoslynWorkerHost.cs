@@ -24,7 +24,7 @@ public static class RoslynWorkerHost
         var settings = RoslynWorkerSettings.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
         if (!settings.BuildProcess.Enabled && !builder.Environment.IsDevelopment())
         {
-            throw new InvalidOperationException("RoslynWorker:BuildProcess:Enabled can only be false in Development.");
+            throw new InvalidOperationException("Worker:BuildProcess:Enabled can only be false in Development.");
         }
         if (configureObservability)
         {

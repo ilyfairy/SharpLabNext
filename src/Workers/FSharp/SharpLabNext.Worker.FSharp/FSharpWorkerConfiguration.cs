@@ -59,8 +59,8 @@ public sealed record FSharpWorkerSettings(
     public static FSharpWorkerSettings FromConfiguration(IConfiguration configuration, string contentRoot)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        var worker = configuration.GetSection("FSharpWorker");
-        var identity = new FSharpWorkerIdentity(Required(worker["ReleaseId"], "FSharpWorker:ReleaseId"), "fsharp-stable", PinnedOrConfigured(worker["CompilerVersion"], FSharpCompilerFacade.CompilerVersion), PinnedOrConfigured(worker["FSharpCorePackageVersion"], FSharpCompilerFacade.FSharpCorePackageVersion), worker["CompilerCommit"], Required(worker["WorkerImageId"], "FSharpWorker:WorkerImageId"));
+        var worker = configuration.GetSection("Worker");
+        var identity = new FSharpWorkerIdentity(Required(configuration["ReleaseId"], "ReleaseId"), "fsharp-stable", PinnedOrConfigured(worker["CompilerVersion"], FSharpCompilerFacade.CompilerVersion), PinnedOrConfigured(worker["FSharpCorePackageVersion"], FSharpCompilerFacade.FSharpCorePackageVersion), worker["CompilerCommit"], Required(worker["WorkerImageId"], "Worker:WorkerImageId"));
         if (!StringComparer.Ordinal.Equals(identity.CompilerVersion, FSharpCompilerFacade.CompilerVersion) || !StringComparer.Ordinal.Equals(identity.FSharpCorePackageVersion, FSharpCompilerFacade.FSharpCorePackageVersion))
         {
             throw new InvalidOperationException("Configured F# compiler identity does not match the pinned adapter packages.");

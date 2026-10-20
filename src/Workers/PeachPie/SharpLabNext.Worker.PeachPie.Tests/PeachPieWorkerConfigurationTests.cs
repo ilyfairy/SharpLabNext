@@ -35,8 +35,8 @@ public sealed class PeachPieWorkerConfigurationTests
         try
         {
             var values = PeachPieTestSettings.WebHostConfiguration(root).ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal);
-            values["PeachPie:CompilerVersion"] = version;
-            values["PeachPie:CompilerCommit"] = commit;
+            values["Worker:CompilerVersion"] = version;
+            values["Worker:CompilerCommit"] = commit;
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 
             Assert.Throws<InvalidOperationException>(() => PeachPieWorkerSettings.FromConfiguration(configuration, AppContext.BaseDirectory));

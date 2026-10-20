@@ -6,7 +6,7 @@ internal static class ConstGenericsTestSettings
 {
     public static string CompilerVersion => CSharpBuildService.GetLoadedCompilerVersion();
 
-    public static string ExpectedCompilerCommit => RequiredSourceBuildEnvironment("RoslynWorker__CompilerCommit");
+    public static string ExpectedCompilerCommit => RequiredSourceBuildEnvironment("Worker__CompilerCommit");
 
     public static string ReferenceVersion => IsSourceBuild
         ? RequiredSourceBuildEnvironment("ReferenceSets__const-generics-ref__FrameworkVersion") : "0.0.0-test";

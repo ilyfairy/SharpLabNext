@@ -35,17 +35,17 @@ public sealed record JSharpWorkerSettings(JSharpWorkerIdentity Identity, JSharpP
     public static JSharpWorkerSettings FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        var section = configuration.GetSection("JSharp");
-        var compilerHostPath = RequiredAbsolutePath(section["CompilerHostPath"] ?? "/usr/bin/wine-stable", "JSharp:CompilerHostPath");
-        var compilerPath = RequiredAbsolutePath(section["CompilerPath"] ?? "/opt/sharplabnext/jsharp20/vjc.exe", "JSharp:CompilerPath");
+        var section = configuration.GetSection("Worker");
+        var compilerHostPath = RequiredAbsolutePath(section["CompilerHostPath"] ?? "/usr/bin/wine-stable", "Worker:CompilerHostPath");
+        var compilerPath = RequiredAbsolutePath(section["CompilerPath"] ?? "/opt/sharplabnext/jsharp20/vjc.exe", "Worker:CompilerPath");
 
-        var maximumProcessOutputBytes = BoundedInt(section["MaximumProcessOutputBytes"], 1024 * 1024, 4 * 1024, 16 * 1024 * 1024, "JSharp:MaximumProcessOutputBytes");
-        var maximumProcessWorkingSetBytes = BoundedLong(section["MaximumProcessWorkingSetBytes"], 512L * 1024 * 1024, 64L * 1024 * 1024, 8L * 1024 * 1024 * 1024, "JSharp:MaximumProcessWorkingSetBytes");
-        var maximumDiagnostics = BoundedInt(section["MaximumDiagnostics"], 100, 1, 1_000, "JSharp:MaximumDiagnostics");
-        var memoryPollIntervalMilliseconds = BoundedInt(section["MemoryPollIntervalMilliseconds"], 25, 10, 1_000, "JSharp:MemoryPollIntervalMilliseconds");
+        var maximumProcessOutputBytes = BoundedInt(section["MaximumProcessOutputBytes"], 1024 * 1024, 4 * 1024, 16 * 1024 * 1024, "Worker:MaximumProcessOutputBytes");
+        var maximumProcessWorkingSetBytes = BoundedLong(section["MaximumProcessWorkingSetBytes"], 512L * 1024 * 1024, 64L * 1024 * 1024, 8L * 1024 * 1024 * 1024, "Worker:MaximumProcessWorkingSetBytes");
+        var maximumDiagnostics = BoundedInt(section["MaximumDiagnostics"], 100, 1, 1_000, "Worker:MaximumDiagnostics");
+        var memoryPollIntervalMilliseconds = BoundedInt(section["MemoryPollIntervalMilliseconds"], 25, 10, 1_000, "Worker:MemoryPollIntervalMilliseconds");
 
         return new JSharpWorkerSettings(
-            new JSharpWorkerIdentity(RequiredIdentity(section["ReleaseId"] ?? "content", "JSharp:ReleaseId"), RequiredIdentity(section["CompilerVersion"], "JSharp:CompilerVersion"), OptionalCommit(section["CompilerCommit"]), RequiredSha256(section["WorkerImageId"] ?? $"sha256:{new string('0', 64)}", "JSharp:WorkerImageId")),
+            new JSharpWorkerIdentity(RequiredIdentity(configuration["ReleaseId"] ?? "content", "ReleaseId"), RequiredIdentity(section["CompilerVersion"], "Worker:CompilerVersion"), OptionalCommit(section["CompilerCommit"]), RequiredSha256(section["WorkerImageId"] ?? $"sha256:{new string('0', 64)}", "Worker:WorkerImageId")),
             new JSharpProcessLimits(maximumProcessOutputBytes, maximumProcessWorkingSetBytes, maximumDiagnostics, memoryPollIntervalMilliseconds),
             Path.GetFullPath(Environment.ExpandEnvironmentVariables(section["WorkRoot"] ?? Path.Combine(Path.GetTempPath(), "sharplabnext-jsharp"))),
             compilerHostPath,
@@ -75,7 +75,7 @@ public sealed record JSharpWorkerSettings(JSharpWorkerIdentity Identity, JSharpP
             return null;
         if (value.Length != 40 || value.Any(static character => !char.IsAsciiHexDigit(character)))
         {
-            throw new InvalidOperationException("Configuration value 'JSharp:CompilerCommit' must be empty or a 40-character Git commit.");
+            throw new InvalidOperationException("Configuration value 'Worker:CompilerCommit' must be empty or a 40-character Git commit.");
         }
         return value;
     }

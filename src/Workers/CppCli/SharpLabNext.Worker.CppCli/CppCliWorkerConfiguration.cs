@@ -31,17 +31,17 @@ public sealed record CppCliWorkerSettings(CppCliWorkerIdentity Identity, CppCliP
     public static CppCliWorkerSettings FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        var section = configuration.GetSection("CppCli");
+        var section = configuration.GetSection("Worker");
         var compilerPath = Environment.ExpandEnvironmentVariables(section["CompilerPath"] ?? "/opt/msvc/bin/x64/cl");
-        if (!Path.IsPathRooted(compilerPath)) throw new InvalidOperationException("Configuration value 'CppCli:CompilerPath' must be an absolute path.");
+        if (!Path.IsPathRooted(compilerPath)) throw new InvalidOperationException("Configuration value 'Worker:CompilerPath' must be an absolute path.");
 
-        var maximumProcessOutputBytes = PositiveInt(section["MaximumProcessOutputBytes"], 1024 * 1024, "CppCli:MaximumProcessOutputBytes");
-        var maximumProcessWorkingSetBytes = PositiveLong(section["MaximumProcessWorkingSetBytes"], 1024L * 1024 * 1024, "CppCli:MaximumProcessWorkingSetBytes");
-        var maximumDiagnostics = PositiveInt(section["MaximumDiagnostics"], 100, "CppCli:MaximumDiagnostics");
-        if (maximumDiagnostics > 1_000) throw new InvalidOperationException("Configuration value 'CppCli:MaximumDiagnostics' cannot exceed 1000.");
+        var maximumProcessOutputBytes = PositiveInt(section["MaximumProcessOutputBytes"], 1024 * 1024, "Worker:MaximumProcessOutputBytes");
+        var maximumProcessWorkingSetBytes = PositiveLong(section["MaximumProcessWorkingSetBytes"], 1024L * 1024 * 1024, "Worker:MaximumProcessWorkingSetBytes");
+        var maximumDiagnostics = PositiveInt(section["MaximumDiagnostics"], 100, "Worker:MaximumDiagnostics");
+        if (maximumDiagnostics > 1_000) throw new InvalidOperationException("Configuration value 'Worker:MaximumDiagnostics' cannot exceed 1000.");
 
         return new CppCliWorkerSettings(
-            new CppCliWorkerIdentity(section["ReleaseId"] ?? "content", RequiredIdentity(section["CompilerVersion"], "CppCli:CompilerVersion"), OptionalCommit(section["CompilerCommit"]), section["WorkerImageId"] ?? $"sha256:{new string('0', 64)}"),
+            new CppCliWorkerIdentity(configuration["ReleaseId"] ?? "content", RequiredIdentity(section["CompilerVersion"], "Worker:CompilerVersion"), OptionalCommit(section["CompilerCommit"]), section["WorkerImageId"] ?? $"sha256:{new string('0', 64)}"),
             new CppCliProcessLimits(maximumProcessOutputBytes, maximumProcessWorkingSetBytes, maximumDiagnostics),
             Path.GetFullPath(Environment.ExpandEnvironmentVariables(section["WorkRoot"] ?? Path.Combine(Path.GetTempPath(), "sharplabnext-cppcli"))),
             Path.GetFullPath(compilerPath));
@@ -61,7 +61,7 @@ public sealed record CppCliWorkerSettings(CppCliWorkerIdentity Identity, CppCliP
         if (string.IsNullOrWhiteSpace(value))
             return null;
         if (value.Length != 40 || value.Any(static character => !char.IsAsciiHexDigit(character)))
-            throw new InvalidOperationException("Configuration value 'CppCli:CompilerCommit' must be empty or a 40-character Git commit.");
+            throw new InvalidOperationException("Configuration value 'Worker:CompilerCommit' must be empty or a 40-character Git commit.");
         return value;
     }
 

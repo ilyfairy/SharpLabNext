@@ -1,0 +1,115 @@
+# Template for deploy/compose.yaml. src/Tools/SharpLabNext.Generator replaces each "# @generated:" line with the
+# workers from src/Workers/*/worker*.json (see profiles/README.md); edit this file, never deploy/compose.yaml.
+name: sharplabnext
+
+x-service-environment: &service-environment
+  ASPNETCORE_URLS: http://+:8080
+  ReleaseId: ${SHARPLABNEXT_RELEASE_ID:-content}
+  InternalServiceAuth__Required: "true"
+  InternalServiceAuth__TokenFile: /run/secrets/sharplabnext-internal-service-token
+
+x-service-defaults: &service-defaults
+  restart: unless-stopped
+  pull_policy: never
+  init: true
+  read_only: true
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,size=64m
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  networks:
+    - control
+  environment: *service-environment
+  secrets:
+    - source: internal-service-token
+      target: sharplabnext-internal-service-token
+
+services:
+  gateway:
+    <<: *service-defaults
+    image: ${SHARPLABNEXT_GATEWAY_IMAGE:-sharplabnext/gateway:content}
+    ports:
+      - "${SHARPLABNEXT_BIND_ADDRESS:-127.0.0.1}:${SHARPLABNEXT_HTTP_PORT:-8080}:8080"
+    networks:
+      - public
+      - control
+      # @generated:gateway-networks
+    depends_on:
+      artifact-store:
+        condition: service_started
+      runtime-supervisor:
+        condition: service_started
+      # @generated:gateway-depends-on
+    environment:
+      <<: *service-environment
+      OperationExecution__WorkerConcurrency: "8"
+      GitHub__OAuth__Enabled: "${SHARPLABNEXT_GITHUB_OAUTH_ENABLED:-false}"
+      GitHub__OAuth__ClientId: "${SHARPLABNEXT_GITHUB_OAUTH_CLIENT_ID:-}"
+      GitHub__OAuth__CallbackUri: "${SHARPLABNEXT_GITHUB_OAUTH_CALLBACK_URI:-}"
+      GitHub__OAuth__ClientSecretFile: /run/secrets/sharplabnext-github-oauth-client-secret
+      # @generated:gateway-worker-environment
+      Services__ArtifactStore__BaseAddress: http://artifact-store:8080
+      Services__RuntimeSupervisor__BaseAddress: http://runtime-supervisor:8080
+    secrets:
+      - source: internal-service-token
+        target: sharplabnext-internal-service-token
+      - source: github-oauth-client-secret
+        target: sharplabnext-github-oauth-client-secret
+
+  artifact-store:
+    <<: *service-defaults
+    image: ${SHARPLABNEXT_ARTIFACT_STORE_IMAGE:-sharplabnext/artifact-store:content}
+    volumes:
+      - artifact-data:/var/lib/sharplabnext
+    environment:
+      <<: *service-environment
+      ArtifactStore__RootPath: /var/lib/sharplabnext
+
+  runtime-supervisor:
+    <<: *service-defaults
+    image: ${SHARPLABNEXT_RUNTIME_SUPERVISOR_IMAGE:-sharplabnext/runtime-supervisor:content}
+    group_add:
+      - "${DOCKER_GID:-0}"
+    volumes:
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+      - type: bind
+        source: ${SHARPLABNEXT_RUNTIME_PROFILES_PATH:-../profiles/runtimes}
+        target: /runtime-profiles
+        read_only: true
+    environment:
+      <<: *service-environment
+      RuntimeSupervisor__ResourceScope: ${SHARPLABNEXT_RUNTIME_RESOURCE_SCOPE:-default}
+      RuntimeSupervisor__ProfilesDirectory: /runtime-profiles
+      RuntimeSupervisor__CompilerSandboxes__0__Image: ${SHARPLABNEXT_WORKER_DOTCL_STABLE_IMAGE_ID:-sharplabnext/worker-dotcl-stable:content}
+      RuntimeSupervisor__CompilerSandboxes__0__ExpectedImageId: ${SHARPLABNEXT_WORKER_DOTCL_STABLE_IMAGE_ID:-sharplabnext/worker-dotcl-stable:content}
+      RuntimeSupervisor__Sandbox__AppArmorProfile: "${SHARPLABNEXT_RUNTIME_APPARMOR_PROFILE:-}"
+      RuntimeSupervisor__SessionReuseEnabled: "${SHARPLABNEXT_RUNTIME_SESSION_REUSE_ENABLED:-true}"
+      RuntimeSupervisor__SessionMaximumAgeSeconds: "${SHARPLABNEXT_RUNTIME_SESSION_MAXIMUM_AGE_SECONDS:-600}"
+
+  # @generated:worker-services
+
+networks:
+  public:
+    driver: bridge
+  control:
+    driver: bridge
+    internal: true
+  # @generated:worker-networks
+
+volumes:
+  artifact-data:
+
+secrets:
+  internal-service-token:
+    file: ${SHARPLABNEXT_INTERNAL_SERVICE_TOKEN_FILE:-./secrets/internal-service-token}
+  github-oauth-client-secret:
+    file: ${SHARPLABNEXT_GITHUB_OAUTH_CLIENT_SECRET_FILE:-./github-oauth-client-secret.disabled}

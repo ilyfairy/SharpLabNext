@@ -18,7 +18,7 @@ var internalServiceAuthentication = InternalServiceAuthenticationOptions.FromCon
 var settings = FSharpWorkerSettings.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
 if (!settings.BuildProcess.Enabled && !builder.Environment.IsDevelopment())
 {
-    throw new InvalidOperationException("FSharpWorker:BuildProcess:Enabled can only be false in Development.");
+    throw new InvalidOperationException("Worker:BuildProcess:Enabled can only be false in Development.");
 }
 builder.AddSharpLabNextObservability(settings.Identity.ToolchainId, settings.Identity.ReleaseId);
 builder.Services.AddSingleton(settings);

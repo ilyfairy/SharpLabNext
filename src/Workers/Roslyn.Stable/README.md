@@ -121,13 +121,13 @@ methods, not private Roslyn LanguageServer extensions.
 
 ## Limits
 
-`RoslynWorker:LspLimits` controls session TTL/count, JSON message size,
+`Worker:LspLimits` controls session TTL/count, JSON message size,
 connection concurrency, completions and resolve cache, diagnostics, hover text,
 semantic tokens, document symbols, code actions, and diagnostics debounce.
 Source file count and byte limits are shared with Build through
-`RoslynWorker:CompilationLimits`.
+`Worker:CompilationLimits`.
 
-`RoslynWorker:BuildProcess` controls whether the one-shot child is enabled, its
+`Worker:BuildProcess` controls whether the one-shot child is enabled, its
 maximum concurrent process count, working-set watermark, request/response and
 stderr byte limits, and memory polling interval. These controls are process
 containment; a future toolchain that executes untrusted compile-time code still

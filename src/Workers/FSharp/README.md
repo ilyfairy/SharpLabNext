@@ -31,7 +31,7 @@ Every Production Build target runs in a fresh compiler child process while the
 parent retains LSP sessions. Child admission is bounded without waiting, and a
 hard deadline, request/response/stderr limits, GC heap/RSS limits and
 whole-process-tree termination contain timeout, memory, protocol and compiler
-crash failures to the current request. `FSharpWorker:BuildProcess:Enabled` may
+crash failures to the current request. `Worker:BuildProcess:Enabled` may
 be false only in Development.
 
 FSharp.Core is linked with the F# compiler's `--standalone` mode. This keeps the
@@ -91,7 +91,7 @@ dotnet test src/Workers/FSharp/SharpLabNext.Worker.FSharp.Tests
 Production must mount the approved reference bundles at
 `/reference-sets/net10-ref` and `/reference-sets/net11-preview-ref`; no fallback
 to implementation assemblies exists. Each mounted directory must carry its
-verified attestation in Production. `FSharpWorker:BuildProcess` configures the
+verified attestation in Production. `Worker:BuildProcess` configures the
 one-shot compiler concurrency, working-set watermark, request/response/stderr
 limits and memory polling interval.
 

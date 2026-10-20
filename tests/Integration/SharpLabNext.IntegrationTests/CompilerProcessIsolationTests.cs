@@ -30,8 +30,7 @@ public sealed class CompilerProcessIsolationTests
                 ["ReferenceSets__net10-ref__Path"] = TestReferenceSets.Net10.Path,
                 ["ReferenceSets__net10-ref__TargetFramework"] = "net10.0",
                 ["ReferenceSets__net10-ref__FrameworkVersion"] = TestReferenceSets.Net10.Version,
-                ["FSharpWorker__WorkRoot"] = workRoot,
-                ["PeachPie__WorkRoot"] = workRoot
+                ["Worker__WorkRoot"] = workRoot
             };
             using var runner = new CompilerProcessRunner(
                 CompilerProcessIsolationOptions.Default with { MaximumConcurrentProcesses = 1 },
@@ -100,7 +99,7 @@ public sealed class CompilerProcessIsolationTests
                 ["ReferenceSets__net10-ref__Path"] = TestReferenceSets.Net10.Path,
                 ["ReferenceSets__net10-ref__TargetFramework"] = "net10.0",
                 ["ReferenceSets__net10-ref__FrameworkVersion"] = TestReferenceSets.Net10.Version,
-                ["PeachPie__WorkRoot"] = workRoot
+                ["Worker__WorkRoot"] = workRoot
             };
             using var runner = new CompilerProcessRunner(
                 CompilerProcessIsolationOptions.Default with { MaximumConcurrentProcesses = 1 },

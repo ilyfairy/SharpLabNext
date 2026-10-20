@@ -148,7 +148,7 @@ public sealed class WorkerEndpointTests : IClassFixture<RoslynStableWorkerFactor
     {
         await using var factory = _factory.WithWebHostBuilder(builder =>
         {
-            builder.UseSetting("RoslynWorker:BuildProcess:Enabled", "true");
+            builder.UseSetting("Worker:BuildProcess:Enabled", "true");
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<ICompilerProcessRunner>();
