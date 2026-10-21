@@ -10,6 +10,9 @@ namespace SharpLabNext.Worker.CppCli.Tests;
 internal static class CppCliTestSettings
 {
     public const string CompilerVersion = "19.51.36248";
+    public const string LanguageId = "cppcli";
+    public const string ToolchainId = "msvc-cppcli-netfx48";
+    public const string OutputPath = "output/" + CppCliToolchain.OutputFileName;
 
     public static string RepositoryRoot { get; } = FindRepositoryRoot();
 
@@ -21,11 +24,10 @@ internal static class CppCliTestSettings
         return root;
     }
 
-    public static CppCliWorkerSettings CreateSettings(string root) => new(
-        new CppCliWorkerIdentity("test-release", CompilerVersion, null, $"sha256:{new string('a', 64)}"),
-        new CppCliProcessLimits(1024 * 1024, 1024L * 1024 * 1024, 100),
-        Path.Combine(root, "work"),
-        Path.Combine(root, "cl"));
+    public static CppCliSettings CreateSettings(string root) => new(Path.Combine(root, "cl"));
+
+    public static CompilerBuildService CreateService(string root, IExternalCompiler compiler) =>
+        new(new CppCliToolchain(compiler, CreateSettings(root)), new CompilerWorkerIdentity("test-release", CompilerVersion, null, $"sha256:{new string('a', 64)}"), LoadManifest(), NoLanguageWorkerBuildTelemetry.Instance);
 
     public static LanguageWorkerCapabilityManifest LoadManifest() =>
         LanguageWorkerCapabilityManifestSerializer.Load(Path.Combine(RepositoryRoot, "src", "Workers", "CppCli", "SharpLabNext.Worker.CppCli", "language-worker.json"));
@@ -33,8 +35,8 @@ internal static class CppCliTestSettings
     public static BuildRequest CreateRequest(BuildTarget target, string source = "using namespace System; int main() { Console::WriteLine(42); return 0; }")
     {
         var options = new BuildOptions(BuildConfiguration.Release, Optimize: true, BuildOutputKind.Console, AllowUnsafe: false, EmitPortablePdb: false, NullableContextMode.Disable, LanguageVersion: CompilerVersion);
-        var workspace = new WorkspaceSnapshot(ContractSchemaVersions.WorkspaceSnapshot, 7, 3, CppCliToolchain.LanguageId, [new WorkspaceFile("Program.cpp", 1, source)], "Program.cpp", ["Program.cpp"], CppCliToolchain.ReferenceSetId, options);
-        return new BuildRequest($"request-{Guid.NewGuid():N}", $"idempotency-{Guid.NewGuid():N}", "pipeline-cppcli-test", CppCliToolchain.ToolchainId, CppCliToolchain.ReferenceSetId, workspace, DateTimeOffset.UtcNow.AddSeconds(30), options, target);
+        var workspace = new WorkspaceSnapshot(ContractSchemaVersions.WorkspaceSnapshot, 7, 3, LanguageId, [new WorkspaceFile("Program.cpp", 1, source)], "Program.cpp", ["Program.cpp"], CppCliToolchain.ReferenceSetId, options);
+        return new BuildRequest($"request-{Guid.NewGuid():N}", $"idempotency-{Guid.NewGuid():N}", "pipeline-cppcli-test", ToolchainId, CppCliToolchain.ReferenceSetId, workspace, DateTimeOffset.UtcNow.AddSeconds(30), options, target);
     }
 
     public static byte[] CreateMixedModePe()
@@ -80,14 +82,18 @@ internal static class CppCliTestSettings
     }
 }
 
-internal sealed class FakeCppCliCompilerProcess(CppCliCompilerInvocation invocation) : ICppCliCompilerProcess
+internal sealed class FakeExternalCompiler(ExternalCompilerResult result) : IExternalCompiler
 {
     public int CallCount { get; private set; }
 
-    public Task<CppCliCompilerInvocation> CompileAsync(ValidatedCppCliWorkspace workspace, CancellationToken cancellationToken)
+    public static ExternalCompilerResult Succeeded(byte[] image) => new(true, [], new Dictionary<string, byte[]>(StringComparer.Ordinal) { [CppCliTestSettings.OutputPath] = image });
+
+    public static ExternalCompilerResult Failed(params Diagnostic[] diagnostics) => new(false, diagnostics, new Dictionary<string, byte[]>());
+
+    public Task<ExternalCompilerResult> CompileAsync(ExternalCompilerJob job, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         CallCount++;
-        return Task.FromResult(invocation);
+        return Task.FromResult(result);
     }
 }

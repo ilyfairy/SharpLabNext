@@ -3,6 +3,7 @@ using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
+using Microsoft.Extensions.Logging.Abstractions;
 using SharpLabNext.Contracts;
 using SharpLabNext.LanguageWorker.Sdk;
 using SharpLabNext.Worker.JSharp.TestCompiler;
@@ -12,6 +13,9 @@ namespace SharpLabNext.Worker.JSharp.Tests;
 internal static class JSharpTestSettings
 {
     public const string CompilerVersion = "2.0.50727.937";
+    public const string LanguageId = "jsharp";
+    public const string ToolchainId = "vjc-jsharp20";
+    public const string OutputPath = "output/" + JSharpToolchain.OutputFileName;
 
     public static string RepositoryRoot { get; } = FindRepositoryRoot();
 
@@ -22,25 +26,28 @@ internal static class JSharpTestSettings
         return root;
     }
 
-    public static JSharpWorkerSettings CreateSettings(string root, JSharpProcessLimits? limits = null) => new(
-        new JSharpWorkerIdentity("test-release", CompilerVersion, null, $"sha256:{new string('a', 64)}"),
-        limits ?? new JSharpProcessLimits(1024 * 1024, 512L * 1024 * 1024, 100, 25),
-        Path.Combine(root, "work"),
-        DotNetHostPath(),
-        typeof(JSharpTestCompilerMarker).Assembly.Location);
+    public static JSharpSettings CreateSettings() => new(DotNetHostPath(), typeof(JSharpTestCompilerMarker).Assembly.Location);
+
+    public static CompilerWorkerIdentity Identity { get; } = new("test-release", CompilerVersion, null, $"sha256:{new string('a', 64)}");
 
     public static LanguageWorkerCapabilityManifest LoadManifest() =>
         LanguageWorkerCapabilityManifestSerializer.Load(Path.Combine(RepositoryRoot, "src", "Workers", "JSharp", "SharpLabNext.Worker.JSharp", "language-worker.json"));
 
+    public static ExternalCompilerProcess CreateCompiler(string root, CompilerProcessLimits? limits = null) =>
+        new(JSharpToolchain.CompilerOptions(CreateSettings()), new ExternalCompilerSettings(Path.Combine(root, "work"), limits ?? new CompilerProcessLimits(1024 * 1024, 512L * 1024 * 1024, 100, 25)), LoadManifest(), NullLogger<ExternalCompilerProcess>.Instance);
+
+    public static CompilerBuildService CreateService(IExternalCompiler compiler) => new(new JSharpToolchain(compiler, CreateSettings()), Identity, LoadManifest(), NoLanguageWorkerBuildTelemetry.Instance);
+
     public static BuildRequest CreateRequest(BuildTarget target, string source = "public class Program { public static void main(String[] args) { System.Console.WriteLine(42); } }", DateTimeOffset? deadlineUtc = null)
     {
         var options = new BuildOptions(BuildConfiguration.Release, Optimize: true, BuildOutputKind.Console, AllowUnsafe: false, EmitPortablePdb: false, NullableContextMode.Disable, LanguageVersion: CompilerVersion);
-        var workspace = new WorkspaceSnapshot(ContractSchemaVersions.WorkspaceSnapshot, 7, 3, JSharpToolchain.LanguageId, [new WorkspaceFile("Program.jsl", 1, source)], "Program.jsl", ["Program.jsl"], JSharpToolchain.ReferenceSetId, options);
-        return new BuildRequest($"request-{Guid.NewGuid():N}", $"idempotency-{Guid.NewGuid():N}", "pipeline-jsharp-test", JSharpToolchain.ToolchainId, JSharpToolchain.ReferenceSetId, workspace, deadlineUtc ?? DateTimeOffset.UtcNow.AddSeconds(30), options, target);
+        var workspace = new WorkspaceSnapshot(ContractSchemaVersions.WorkspaceSnapshot, 7, 3, LanguageId, [new WorkspaceFile("Program.jsl", 1, source)], "Program.jsl", ["Program.jsl"], JSharpToolchain.ReferenceSetId, options);
+        return new BuildRequest($"request-{Guid.NewGuid():N}", $"idempotency-{Guid.NewGuid():N}", "pipeline-jsharp-test", ToolchainId, JSharpToolchain.ReferenceSetId, workspace, deadlineUtc ?? DateTimeOffset.UtcNow.AddSeconds(30), options, target);
     }
 
-    public static ValidatedJSharpWorkspace Validate(string source) =>
-        JSharpWorkspaceValidator.Validate(CreateRequest(BuildTarget.Artifact, source), LoadManifest(), CompilerVersion);
+    /// <summary>A compiler job for one source file, run by the J# test compiler.</summary>
+    public static ExternalCompilerJob Job(string source) =>
+        new(WorkspaceValidator.Validate(CreateRequest(BuildTarget.Artifact, source), JSharpToolchain.Policy, CompilerVersion), [OutputPath], jobRoot => JSharpToolchain.CreateCommand(CreateSettings(), jobRoot, "Program.jsl", OutputPath, optimize: false));
 
     public static byte[] CreateClr2ManagedPe(Machine machine = Machine.Amd64, CorFlags flags = CorFlags.ILOnly)
     {
@@ -107,26 +114,28 @@ internal static class JSharpTestSettings
     }
 }
 
-internal sealed class FakeJSharpCompilerProcess : IJSharpCompilerProcess
+internal sealed class FakeExternalCompiler : IExternalCompiler
 {
-    private readonly Func<ValidatedJSharpWorkspace, CancellationToken, Task<JSharpCompilerInvocation>> _compile;
+    private readonly Func<ExternalCompilerJob, CancellationToken, Task<ExternalCompilerResult>> _compile;
 
-    public FakeJSharpCompilerProcess(JSharpCompilerInvocation invocation) : this((_, cancellationToken) =>
+    public FakeExternalCompiler(ExternalCompilerResult result) : this((_, cancellationToken) =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(invocation);
+            return Task.FromResult(result);
         }) { }
 
-    public FakeJSharpCompilerProcess(Func<ValidatedJSharpWorkspace, CancellationToken, Task<JSharpCompilerInvocation>> compile)
+    public FakeExternalCompiler(Func<ExternalCompilerJob, CancellationToken, Task<ExternalCompilerResult>> compile)
     {
         _compile = compile;
     }
 
     public int CallCount { get; private set; }
 
-    public Task<JSharpCompilerInvocation> CompileAsync(ValidatedJSharpWorkspace workspace, CancellationToken cancellationToken)
+    public static ExternalCompilerResult Succeeded(byte[] image) => new(true, [], new Dictionary<string, byte[]>(StringComparer.Ordinal) { [JSharpTestSettings.OutputPath] = image });
+
+    public Task<ExternalCompilerResult> CompileAsync(ExternalCompilerJob job, CancellationToken cancellationToken)
     {
         CallCount++;
-        return _compile(workspace, cancellationToken);
+        return _compile(job, cancellationToken);
     }
 }

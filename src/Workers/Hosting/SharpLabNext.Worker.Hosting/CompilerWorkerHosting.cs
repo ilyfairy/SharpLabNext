@@ -1,0 +1,42 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using SharpLabNext.Contracts;
+using SharpLabNext.LanguageWorker.Sdk;
+using SharpLabNext.Observability;
+
+namespace SharpLabNext.Worker.Hosting;
+
+/// <summary>Hosting shared by the in-repository language workers: their manifest, identity, observability and build telemetry.</summary>
+public static class CompilerWorkerHosting
+{
+    /// <summary>
+    /// Registers a compiler worker from its <c>language-worker.json</c> (next to the worker) and the standard configuration
+    /// (<c>ReleaseId</c>, <c>Worker:*</c>), with SharpLabNext observability and build metrics.
+    /// </summary>
+    public static LanguageWorkerCapabilityManifest AddSharpLabNextCompilerWorker<TToolchain>(this WebApplicationBuilder builder, IReadOnlyList<ReferenceSetInfo> referenceSets)
+        where TToolchain : class, ICompilerToolchain
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        var manifest = LanguageWorkerCapabilityManifestSerializer.Load(Path.Combine(AppContext.BaseDirectory, "language-worker.json"));
+        var identity = CompilerWorkerIdentity.FromConfiguration(builder.Configuration);
+        var service = new ServiceIdentity(manifest.WorkerId, ServiceKind.ToolchainWorker, identity.ReleaseId, ProtocolVersion.WorkerV1, manifest.Capabilities, "ready");
+        builder.AddSharpLabNextObservability(service.Id, service.ReleaseId);
+        builder.Services.AddSingleton<ILanguageWorkerBuildTelemetry, SharpLabNextBuildTelemetry>();
+        builder.Services.AddSharpLabNextCompilerWorker<TToolchain>(service, manifest, LanguageWorkerHostMetadata.Create(service.Id, identity.WorkerImageId, referenceSets), identity);
+        return manifest;
+    }
+}
+
+internal sealed class SharpLabNextBuildTelemetry : ILanguageWorkerBuildTelemetry
+{
+    public void RecordBuild(string languageId, string toolchainId, TimeSpan duration, LanguageWorkerBuildOutcome outcome) =>
+        SharpLabNextTelemetry.Metrics.RecordBuild(languageId, toolchainId, duration, outcome switch
+        {
+            LanguageWorkerBuildOutcome.Succeeded => SharpLabNextTelemetryOutcome.Succeeded,
+            LanguageWorkerBuildOutcome.Cancelled => SharpLabNextTelemetryOutcome.Cancelled,
+            LanguageWorkerBuildOutcome.TimedOut => SharpLabNextTelemetryOutcome.TimedOut,
+            LanguageWorkerBuildOutcome.Overloaded => SharpLabNextTelemetryOutcome.Overloaded,
+            LanguageWorkerBuildOutcome.Crashed => SharpLabNextTelemetryOutcome.Crashed,
+            _ => SharpLabNextTelemetryOutcome.Failed
+        }, cacheHit: false);
+}

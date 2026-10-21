@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using SharpLabNext.LanguageWorker.Sdk;
 
 namespace SharpLabNext.Worker.CppCli.Tests;
 
@@ -10,12 +11,14 @@ public sealed class CppCliWorkerConfigurationTests
         var root = CppCliTestSettings.CreateRoot();
         try
         {
-            var settings = CppCliWorkerSettings.FromConfiguration(Configuration(root));
+            var configuration = Configuration(root);
+            var settings = CppCliSettings.FromConfiguration(configuration);
+            var identity = CompilerWorkerIdentity.FromConfiguration(configuration);
 
-            Assert.Equal(CppCliTestSettings.CompilerVersion, settings.Identity.CompilerVersion);
-            Assert.Null(settings.Identity.CompilerCommit);
+            Assert.Equal(CppCliTestSettings.CompilerVersion, identity.CompilerVersion);
+            Assert.Null(identity.CompilerCommit);
             Assert.Equal(Path.Combine(root, "cl"), settings.CompilerPath);
-            Assert.Equal(100, settings.ProcessLimits.MaximumDiagnostics);
+            Assert.Equal(100, CompilerProcessLimits.FromConfiguration(configuration, CppCliToolchain.DefaultLimits).MaximumDiagnostics);
         }
         finally
         {
@@ -33,9 +36,9 @@ public sealed class CppCliWorkerConfigurationTests
                 ["Worker:CompilerPath"] = "cl"
             }).Build();
 
-        var exception = Assert.Throws<InvalidOperationException>(() => CppCliWorkerSettings.FromConfiguration(configuration));
+        var exception = Assert.Throws<InvalidOperationException>(() => CppCliSettings.FromConfiguration(configuration));
 
-        Assert.Contains("absolute path", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("absolute host path", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -43,8 +46,8 @@ public sealed class CppCliWorkerConfigurationTests
     {
         var manifest = CppCliTestSettings.LoadManifest();
 
-        Assert.Equal(CppCliToolchain.ToolchainId, manifest.WorkerId);
-        Assert.Equal(CppCliToolchain.LanguageId, manifest.LanguageId);
+        Assert.Equal(CppCliTestSettings.ToolchainId, manifest.WorkerId);
+        Assert.Equal(CppCliTestSettings.LanguageId, manifest.LanguageId);
         Assert.Equal(["artifact", "compile-check"], manifest.Capabilities);
         Assert.Equal([CppCliToolchain.ArtifactFormat], manifest.ProducedArtifactFormats);
         Assert.Equal([CppCliToolchain.ReferenceSetId], manifest.SupportedReferenceSetIds);

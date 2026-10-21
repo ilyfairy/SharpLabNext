@@ -63,6 +63,13 @@
           "OpenTelemetry.Instrumentation.Runtime": "[1.16.0, )"
         }
       },
+      "sharplabnext.worker.hosting": {
+        "type": "Project",
+        "dependencies": {
+          "SharpLabNext.LanguageWorker.Sdk": "[0.1.0, )",
+          "SharpLabNext.Observability": "[1.0.0, )"
+        }
+      },
       "sharplabnext.workerhost": {
         "type": "Project",
         "dependencies": {

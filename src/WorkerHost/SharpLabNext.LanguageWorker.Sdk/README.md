@@ -13,6 +13,16 @@ The SDK provides:
   `ReferenceSetAttestationReader` from the WorkerHost package;
 - `LanguageArtifactBuilder` for canonical generic artifact envelopes such as `cil-text-v1`.
 
+A worker that wraps a compiler can implement only `ICompilerToolchain` and register it with
+`AddSharpLabNextCompilerWorker<TToolchain>()`. The SDK's `CompilerBuildService` then owns the Build
+deadline, workspace validation (`WorkspacePolicy`: source extensions, single or multiple files, output kinds,
+options and an optional source check), the build identity (`CompilerWorkerIdentity` from `ReleaseId` and the
+`Worker` configuration section), the Artifact and Compile Check results, the artifact envelope and build
+telemetry (`ILanguageWorkerBuildTelemetry`). A command-line compiler runs through `ExternalCompilerProcess`
+(`AddSharpLabNextExternalCompiler()`): a private job directory, bounded concurrency, a combined output budget, a
+working-set limit, process-tree kill on cancellation, diagnostic parsing from two regular expressions, and
+outputs read within the artifact limit.
+
 Pass the verified attestations to `LanguageWorkerHostMetadata.Create`. Existing
 source integrations remain compatible, but a Gateway configured with release-lock
 reference identities rejects Build and LSP requests to workers that omit or

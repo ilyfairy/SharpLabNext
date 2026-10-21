@@ -1,4 +1,5 @@
 using SharpLabNext.Contracts;
+using SharpLabNext.LanguageWorker.Sdk;
 
 namespace SharpLabNext.Worker.CppCli.Tests;
 
@@ -12,7 +13,7 @@ public sealed class CppCliCompilerProcessTests
         {
             var settings = CppCliTestSettings.CreateSettings(root);
             var jobRoot = Path.Combine(root, "work", "build-test");
-            var command = CppCliCompilerCommand.Create(settings, jobRoot, "Program.cpp", "output/SharpLabNext.User.obj", "output/SharpLabNext.User.exe", optimize: true);
+            var command = CppCliToolchain.CreateCommand(settings, jobRoot, "Program.cpp", "output/SharpLabNext.User.obj", "output/SharpLabNext.User.exe", optimize: true);
             var arguments = command.ArgumentList.ToArray();
 
             Assert.Equal(settings.CompilerPath, command.FileName);
@@ -48,7 +49,7 @@ public sealed class CppCliCompilerProcessTests
         var root = CppCliTestSettings.CreateRoot();
         try
         {
-            var diagnostics = CppCliCompilerProcess.ParseDiagnostics("Program.cpp(4,7): error C2065: 'missing': undeclared identifier\n" + "Program.cpp(6,1): fatal error C1121: call to CryptoAPI failed\n", "LINK : fatal error LNK1104: cannot open file 'missing.lib'\n", root, ["Program.cpp"], 7, 3, 100);
+            var diagnostics = ExternalCompilerProcess.ParseDiagnostics("Program.cpp(4,7): error C2065: 'missing': undeclared identifier\n" + "Program.cpp(6,1): fatal error C1121: call to CryptoAPI failed\n", "LINK : fatal error LNK1104: cannot open file 'missing.lib'\n", root, ["Program.cpp"], 7, 3, 100, CppCliToolchain.CompilerOptions(CppCliTestSettings.CreateSettings(root)));
 
             Assert.Equal(2, diagnostics.Count);
             var compiler = Assert.Single(diagnostics, static diagnostic => diagnostic.Code == "C2065");
@@ -74,7 +75,7 @@ public sealed class CppCliCompilerProcessTests
         try
         {
             var settings = CppCliTestSettings.CreateSettings(root);
-            Assert.Throws<ArgumentException>(() => CppCliCompilerCommand.Create(settings, root, "../Program.cpp", "output/User.obj", "output/User.exe", optimize: false));
+            Assert.Throws<ArgumentException>(() => CppCliToolchain.CreateCommand(settings, root, "../Program.cpp", "output/User.obj", "output/User.exe", optimize: false));
         }
         finally
         {

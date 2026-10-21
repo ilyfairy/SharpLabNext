@@ -84,6 +84,9 @@
     <Project Path="src/Workers/GSharp/SharpLabNext.Worker.GSharp.Tests/SharpLabNext.Worker.GSharp.Tests.csproj" />
     <Project Path="src/Workers/GSharp/SharpLabNext.Worker.GSharp/SharpLabNext.Worker.GSharp.csproj" />
   </Folder>
+  <Folder Name="/src/Workers/Hosting/">
+    <Project Path="src/Workers/Hosting/SharpLabNext.Worker.Hosting/SharpLabNext.Worker.Hosting.csproj" />
+  </Folder>
   <Folder Name="/src/Workers/IL/">
     <Project Path="src/Workers/IL/SharpLabNext.Worker.IL.Compiler/SharpLabNext.Worker.IL.Compiler.csproj" />
     <Project Path="src/Workers/IL/SharpLabNext.Worker.IL.Tests/SharpLabNext.Worker.IL.Tests.csproj" />

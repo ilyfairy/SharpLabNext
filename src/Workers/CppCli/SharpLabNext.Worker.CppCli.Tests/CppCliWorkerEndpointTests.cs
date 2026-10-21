@@ -38,7 +38,7 @@ public sealed class CppCliWorkerEndpointTests
             Assert.NotNull(build);
             Assert.Equal(BuildOutcome.Succeeded, Assert.IsType<BuildResult>(build.Result).Outcome);
             Assert.Equal(CppCliToolchain.ArtifactFormat, build.DevelopmentArtifact!.ArtifactFormat);
-            Assert.Equal(CppCliToolchain.RuntimeFamily, build.DevelopmentArtifact.Manifest.RuntimeRequirement.Family);
+            Assert.Equal("netfx-clr-wine", build.DevelopmentArtifact.Manifest.RuntimeRequirement.Family);
 
             using var noLsp = await client.PostAsJsonAsync(
                 "/api/v1/language-sessions",
@@ -82,8 +82,8 @@ internal sealed class CppCliWebApplicationFactory : WebApplicationFactory<Progra
         builder.UseEnvironment("Development");
         builder.ConfigureServices(services =>
         {
-            services.RemoveAll<ILanguageWorkerBuildService>();
-            services.AddSingleton<ILanguageWorkerBuildService>(provider => new CppCliBuildService(new FakeCppCliCompilerProcess(new CppCliCompilerInvocation(true, CppCliTestSettings.CreateMixedModePe(), [])), provider.GetRequiredService<CppCliWorkerSettings>(), provider.GetRequiredService<LanguageWorkerCapabilityManifest>()));
+            services.RemoveAll<IExternalCompiler>();
+            services.AddSingleton<IExternalCompiler>(new FakeExternalCompiler(FakeExternalCompiler.Succeeded(CppCliTestSettings.CreateMixedModePe())));
         });
     }
 

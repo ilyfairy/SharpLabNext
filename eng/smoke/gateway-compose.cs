@@ -1023,7 +1023,7 @@ if (security)
         var execution = await ExecutePipelineDetailedAsync(securityLanguage, "run", "dotnet-10-linux-x64", async _ => inspection = await InspectRuntimeContainerAsync());
         var result = execution.Result;
         Require(ResultType(result) == "run", "Security probe returned the wrong result type.");
-        Require(result.GetProperty("Status").GetString() == "completed", "Security probe did not complete.");
+        Require(result.GetProperty("Status").GetString() == "completed", $"Security probe did not complete: {result.GetRawText()}");
         Require(result.GetProperty("ExitCode").GetInt32() == 0, "Security probe returned a non-zero exit code.");
         var observed = inspection ?? throw new InvalidOperationException("The one-shot runtime container was not inspected.");
         var output = DecodeOutput(execution.Events, "stdout");

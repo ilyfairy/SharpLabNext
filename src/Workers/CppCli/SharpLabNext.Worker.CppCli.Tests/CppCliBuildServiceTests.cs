@@ -13,8 +13,8 @@ public sealed class CppCliBuildServiceTests
         var root = CppCliTestSettings.CreateRoot();
         try
         {
-            var compiler = new FakeCppCliCompilerProcess(new CppCliCompilerInvocation(true, CppCliTestSettings.CreateMixedModePe(), []));
-            var service = new CppCliBuildService(compiler, CppCliTestSettings.CreateSettings(root), CppCliTestSettings.LoadManifest());
+            var compiler = new FakeExternalCompiler(FakeExternalCompiler.Succeeded(CppCliTestSettings.CreateMixedModePe()));
+            var service = CppCliTestSettings.CreateService(root, compiler);
 
             var execution = await service.BuildAsync(CppCliTestSettings.CreateRequest(BuildTarget.Artifact), TestContext.Current.CancellationToken);
 
@@ -24,9 +24,9 @@ public sealed class CppCliBuildServiceTests
             var envelope = Assert.IsType<LanguageWorkerArtifactEnvelope>(execution.Artifact);
             Assert.Equal(CppCliToolchain.ArtifactFormat, envelope.ArtifactFormat);
             Assert.Equal(CppCliToolchain.TargetFramework, envelope.TargetFramework);
-            Assert.Equal(CppCliToolchain.RuntimeFamily, envelope.Manifest.RuntimeRequirement.Family);
+            Assert.Equal("netfx-clr-wine", envelope.Manifest.RuntimeRequirement.Family);
             Assert.Equal("x64", envelope.Manifest.RuntimeRequirement.Architecture);
-            Assert.Equal(new FrameworkRequirement(CppCliToolchain.FrameworkName, CppCliToolchain.FrameworkVersion), Assert.Single(envelope.Manifest.RuntimeRequirement.Frameworks));
+            Assert.Equal(new FrameworkRequirement(".NETFramework", CppCliToolchain.FrameworkVersion), Assert.Single(envelope.Manifest.RuntimeRequirement.Frameworks));
             Assert.Null(envelope.Manifest.EntryPoint);
             Assert.Equal(CppCliToolchain.OutputFileName, envelope.Manifest.EntryAssembly);
             Assert.Equal("primary-assembly", Assert.Single(envelope.Files).Role);
@@ -48,8 +48,8 @@ public sealed class CppCliBuildServiceTests
         var root = CppCliTestSettings.CreateRoot();
         try
         {
-            var compiler = new FakeCppCliCompilerProcess(new CppCliCompilerInvocation(true, CppCliTestSettings.CreateMixedModePe(), []));
-            var service = new CppCliBuildService(compiler, CppCliTestSettings.CreateSettings(root), CppCliTestSettings.LoadManifest());
+            var compiler = new FakeExternalCompiler(FakeExternalCompiler.Succeeded(CppCliTestSettings.CreateMixedModePe()));
+            var service = CppCliTestSettings.CreateService(root, compiler);
 
             var execution = await service.BuildAsync(CppCliTestSettings.CreateRequest(BuildTarget.CompileCheck), TestContext.Current.CancellationToken);
 
@@ -71,8 +71,8 @@ public sealed class CppCliBuildServiceTests
         try
         {
             var diagnostic = new Diagnostic("msvc-cl", "C2065", DiagnosticSeverity.Error, "undeclared identifier", "Program.cpp", new TextRange(0, 0, 0, 1), [], [], 7, 3);
-            var compiler = new FakeCppCliCompilerProcess(new CppCliCompilerInvocation(false, [], [diagnostic]));
-            var service = new CppCliBuildService(compiler, CppCliTestSettings.CreateSettings(root), CppCliTestSettings.LoadManifest());
+            var compiler = new FakeExternalCompiler(FakeExternalCompiler.Failed(diagnostic));
+            var service = CppCliTestSettings.CreateService(root, compiler);
 
             var execution = await service.BuildAsync(CppCliTestSettings.CreateRequest(BuildTarget.Artifact, "int main() { return missing; }"), TestContext.Current.CancellationToken);
 
@@ -93,8 +93,8 @@ public sealed class CppCliBuildServiceTests
         var root = CppCliTestSettings.CreateRoot();
         try
         {
-            var compiler = new FakeCppCliCompilerProcess(new CppCliCompilerInvocation(true, CppCliTestSettings.CreateMixedModePe(), []));
-            var service = new CppCliBuildService(compiler, CppCliTestSettings.CreateSettings(root), CppCliTestSettings.LoadManifest());
+            var compiler = new FakeExternalCompiler(FakeExternalCompiler.Succeeded(CppCliTestSettings.CreateMixedModePe()));
+            var service = CppCliTestSettings.CreateService(root, compiler);
             var request = CppCliTestSettings.CreateRequest(BuildTarget.CompileCheck);
             request = request with { Workspace = request.Workspace with { Files = [new WorkspaceFile("../Program.cpp", 1, request.Workspace.Files[0].Text)], ActiveFile = "../Program.cpp", SourceOrder = ["../Program.cpp"] } };
 
@@ -123,8 +123,8 @@ public sealed class CppCliBuildServiceTests
         var root = CppCliTestSettings.CreateRoot();
         try
         {
-            var compiler = new FakeCppCliCompilerProcess(new CppCliCompilerInvocation(true, CppCliTestSettings.CreateMixedModePe(), []));
-            var service = new CppCliBuildService(compiler, CppCliTestSettings.CreateSettings(root), CppCliTestSettings.LoadManifest());
+            var compiler = new FakeExternalCompiler(FakeExternalCompiler.Succeeded(CppCliTestSettings.CreateMixedModePe()));
+            var service = CppCliTestSettings.CreateService(root, compiler);
 
             var exception = await Assert.ThrowsAsync<LanguageWorkerRequestException>(() => service.BuildAsync(CppCliTestSettings.CreateRequest(BuildTarget.CompileCheck, source), TestContext.Current.CancellationToken));
 
@@ -143,8 +143,8 @@ public sealed class CppCliBuildServiceTests
         var root = CppCliTestSettings.CreateRoot();
         try
         {
-            var compiler = new FakeCppCliCompilerProcess(new CppCliCompilerInvocation(true, CppCliTestSettings.CreateMixedModePe(), []));
-            var service = new CppCliBuildService(compiler, CppCliTestSettings.CreateSettings(root), CppCliTestSettings.LoadManifest());
+            var compiler = new FakeExternalCompiler(FakeExternalCompiler.Succeeded(CppCliTestSettings.CreateMixedModePe()));
+            var service = CppCliTestSettings.CreateService(root, compiler);
 
             var execution = await service.BuildAsync(CppCliTestSettings.CreateRequest(BuildTarget.CompileCheck, "#include <vector>\n#using <System.dll>\nint main() { return 0; }"), TestContext.Current.CancellationToken);
 
@@ -162,7 +162,7 @@ public sealed class CppCliBuildServiceTests
     {
         var image = File.ReadAllBytes(typeof(CppCliBuildServiceTests).Assembly.Location);
 
-        var exception = Assert.Throws<LanguageWorkerRequestException>(() => CppCliBuildService.ValidateMixedModePe(image));
+        var exception = Assert.Throws<LanguageWorkerRequestException>(() => CppCliToolchain.ValidateMixedModePe(image));
 
         Assert.Equal("compiler-invalid-output", exception.Code);
     }

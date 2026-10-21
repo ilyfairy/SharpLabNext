@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using SharpLabNext.LanguageWorker.Sdk;
 
 namespace SharpLabNext.Worker.JSharp.Tests;
 
@@ -21,14 +22,17 @@ public sealed class JSharpWorkerConfigurationTests
         var root = JSharpTestSettings.CreateRoot();
         try
         {
-            var settings = JSharpWorkerSettings.FromConfiguration(Configuration(root));
+            var configuration = Configuration(root);
+            var settings = JSharpSettings.FromConfiguration(configuration);
+            var identity = CompilerWorkerIdentity.FromConfiguration(configuration);
+            var limits = CompilerProcessLimits.FromConfiguration(configuration);
 
-            Assert.Equal(JSharpTestSettings.CompilerVersion, settings.Identity.CompilerVersion);
-            Assert.Null(settings.Identity.CompilerCommit);
-            Assert.Equal(JSharpTestSettings.CreateSettings(root).CompilerHostPath, settings.CompilerHostPath);
-            Assert.Equal(JSharpTestSettings.CreateSettings(root).CompilerPath, settings.CompilerPath);
-            Assert.Equal(100, settings.ProcessLimits.MaximumDiagnostics);
-            Assert.Equal(25, settings.ProcessLimits.MemoryPollIntervalMilliseconds);
+            Assert.Equal(JSharpTestSettings.CompilerVersion, identity.CompilerVersion);
+            Assert.Null(identity.CompilerCommit);
+            Assert.Equal(JSharpTestSettings.CreateSettings().CompilerHostPath, settings.CompilerHostPath);
+            Assert.Equal(JSharpTestSettings.CreateSettings().CompilerPath, settings.CompilerPath);
+            Assert.Equal(100, limits.MaximumDiagnostics);
+            Assert.Equal(25, limits.MemoryPollIntervalMilliseconds);
         }
         finally
         {
@@ -48,7 +52,7 @@ public sealed class JSharpWorkerConfigurationTests
             values[key] = "relative/path";
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 
-            var exception = Assert.Throws<InvalidOperationException>(() => JSharpWorkerSettings.FromConfiguration(configuration));
+            var exception = Assert.Throws<InvalidOperationException>(() => JSharpSettings.FromConfiguration(configuration));
 
             Assert.Contains("absolute host path", exception.Message, StringComparison.Ordinal);
         }
@@ -72,7 +76,7 @@ public sealed class JSharpWorkerConfigurationTests
             values[key] = value;
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 
-            Assert.Throws<InvalidOperationException>(() => JSharpWorkerSettings.FromConfiguration(configuration));
+            Assert.Throws<InvalidOperationException>(() => CompilerProcessLimits.FromConfiguration(configuration));
         }
         finally
         {
@@ -85,8 +89,8 @@ public sealed class JSharpWorkerConfigurationTests
     {
         var manifest = JSharpTestSettings.LoadManifest();
 
-        Assert.Equal(JSharpToolchain.ToolchainId, manifest.WorkerId);
-        Assert.Equal(JSharpToolchain.LanguageId, manifest.LanguageId);
+        Assert.Equal(JSharpTestSettings.ToolchainId, manifest.WorkerId);
+        Assert.Equal(JSharpTestSettings.LanguageId, manifest.LanguageId);
         Assert.Equal(["artifact", "compile-check"], manifest.Capabilities);
         Assert.Equal([JSharpToolchain.ArtifactFormat], manifest.ProducedArtifactFormats);
         Assert.Equal([JSharpToolchain.ReferenceSetId], manifest.SupportedReferenceSetIds);
@@ -97,7 +101,7 @@ public sealed class JSharpWorkerConfigurationTests
 
     private static Dictionary<string, string?> Values(string root)
     {
-        var settings = JSharpTestSettings.CreateSettings(root);
+        var settings = JSharpTestSettings.CreateSettings();
         return new Dictionary<string, string?>
         {
             ["ReleaseId"] = "test-release",

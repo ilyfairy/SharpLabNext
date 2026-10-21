@@ -61,7 +61,7 @@ internal sealed class JSharpWebApplicationFactory : WebApplicationFactory<Progra
 
     public JSharpWebApplicationFactory(string root)
     {
-        var settings = JSharpTestSettings.CreateSettings(root);
+        var settings = JSharpTestSettings.CreateSettings();
         var configuration = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             ["ReleaseId"] = "content",
@@ -86,8 +86,8 @@ internal sealed class JSharpWebApplicationFactory : WebApplicationFactory<Progra
         builder.UseEnvironment("Development");
         builder.ConfigureServices(services =>
         {
-            services.RemoveAll<ILanguageWorkerBuildService>();
-            services.AddSingleton<ILanguageWorkerBuildService>(provider => new JSharpBuildService(new FakeJSharpCompilerProcess(new JSharpCompilerInvocation(true, JSharpTestSettings.CreateClr2ManagedPe(), [])), provider.GetRequiredService<JSharpWorkerSettings>(), provider.GetRequiredService<LanguageWorkerCapabilityManifest>()));
+            services.RemoveAll<IExternalCompiler>();
+            services.AddSingleton<IExternalCompiler>(new FakeExternalCompiler(FakeExternalCompiler.Succeeded(JSharpTestSettings.CreateClr2ManagedPe())));
         });
     }
 

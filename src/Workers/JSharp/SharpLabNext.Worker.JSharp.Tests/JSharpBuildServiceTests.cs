@@ -14,8 +14,8 @@ public sealed class JSharpBuildServiceTests
         var root = JSharpTestSettings.CreateRoot();
         try
         {
-            var compiler = new FakeJSharpCompilerProcess(new JSharpCompilerInvocation(true, JSharpTestSettings.CreateClr2ManagedPe(), []));
-            var service = new JSharpBuildService(compiler, JSharpTestSettings.CreateSettings(root), JSharpTestSettings.LoadManifest());
+            var compiler = new FakeExternalCompiler(FakeExternalCompiler.Succeeded(JSharpTestSettings.CreateClr2ManagedPe()));
+            var service = JSharpTestSettings.CreateService(compiler);
 
             var execution = await service.BuildAsync(JSharpTestSettings.CreateRequest(BuildTarget.Artifact), TestContext.Current.CancellationToken);
 
@@ -24,10 +24,10 @@ public sealed class JSharpBuildServiceTests
             var envelope = Assert.IsType<LanguageWorkerArtifactEnvelope>(execution.Artifact);
             Assert.Equal(JSharpToolchain.ArtifactFormat, envelope.ArtifactFormat);
             Assert.Equal(JSharpToolchain.TargetFramework, envelope.TargetFramework);
-            Assert.Equal(JSharpToolchain.RuntimeFamily, envelope.Manifest.RuntimeRequirement.Family);
-            Assert.Equal(JSharpToolchain.Architecture, envelope.Manifest.RuntimeRequirement.Architecture);
+            Assert.Equal("netfx-clr-wine", envelope.Manifest.RuntimeRequirement.Family);
+            Assert.Equal("x64", envelope.Manifest.RuntimeRequirement.Architecture);
             Assert.Equal([JSharpToolchain.RuntimeFeatureTag], envelope.Manifest.RuntimeRequirement.RequiredRuntimeFeatureTags);
-            Assert.Equal(new FrameworkRequirement(JSharpToolchain.FrameworkName, JSharpToolchain.FrameworkVersion), Assert.Single(envelope.Manifest.RuntimeRequirement.Frameworks));
+            Assert.Equal(new FrameworkRequirement(".NETFramework", JSharpToolchain.FrameworkVersion), Assert.Single(envelope.Manifest.RuntimeRequirement.Frameworks));
             Assert.Equal("Program::main", envelope.Manifest.EntryPoint);
             Assert.Equal(JSharpToolchain.OutputFileName, envelope.Manifest.EntryAssembly);
             Assert.Equal("primary-assembly", Assert.Single(envelope.Files).Role);
@@ -49,8 +49,8 @@ public sealed class JSharpBuildServiceTests
         var root = JSharpTestSettings.CreateRoot();
         try
         {
-            var compiler = new FakeJSharpCompilerProcess(new JSharpCompilerInvocation(true, JSharpTestSettings.CreateClr2ManagedPe(), []));
-            var service = new JSharpBuildService(compiler, JSharpTestSettings.CreateSettings(root), JSharpTestSettings.LoadManifest());
+            var compiler = new FakeExternalCompiler(FakeExternalCompiler.Succeeded(JSharpTestSettings.CreateClr2ManagedPe()));
+            var service = JSharpTestSettings.CreateService(compiler);
 
             var execution = await service.BuildAsync(JSharpTestSettings.CreateRequest(BuildTarget.CompileCheck), TestContext.Current.CancellationToken);
 
@@ -71,8 +71,8 @@ public sealed class JSharpBuildServiceTests
         try
         {
             var diagnostic = new Diagnostic("vjc", "VJS1234", DiagnosticSeverity.Error, "synthetic failure", "Program.jsl", new TextRange(1, 2, 1, 3), [], [], 7, 3);
-            var compiler = new FakeJSharpCompilerProcess(new JSharpCompilerInvocation(false, [], [diagnostic]));
-            var service = new JSharpBuildService(compiler, JSharpTestSettings.CreateSettings(root), JSharpTestSettings.LoadManifest());
+            var compiler = new FakeExternalCompiler(new ExternalCompilerResult(false, [diagnostic], new Dictionary<string, byte[]>()));
+            var service = JSharpTestSettings.CreateService(compiler);
 
             var execution = await service.BuildAsync(JSharpTestSettings.CreateRequest(BuildTarget.Artifact, "DIAGNOSTIC"), TestContext.Current.CancellationToken);
 
@@ -93,12 +93,12 @@ public sealed class JSharpBuildServiceTests
         var root = JSharpTestSettings.CreateRoot();
         try
         {
-            var compiler = new FakeJSharpCompilerProcess(async (_, cancellationToken) =>
+            var compiler = new FakeExternalCompiler(async (_, cancellationToken) =>
             {
                 await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
                 throw new InvalidOperationException("unreachable");
             });
-            var service = new JSharpBuildService(compiler, JSharpTestSettings.CreateSettings(root), JSharpTestSettings.LoadManifest());
+            var service = JSharpTestSettings.CreateService(compiler);
 
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.BuildAsync(JSharpTestSettings.CreateRequest(BuildTarget.Artifact, deadlineUtc: DateTimeOffset.UtcNow.AddMilliseconds(100)), CancellationToken.None));
         }
@@ -114,8 +114,8 @@ public sealed class JSharpBuildServiceTests
         var root = JSharpTestSettings.CreateRoot();
         try
         {
-            var compiler = new FakeJSharpCompilerProcess(new JSharpCompilerInvocation(true, JSharpTestSettings.CreateClr2ManagedPe(), []));
-            var service = new JSharpBuildService(compiler, JSharpTestSettings.CreateSettings(root), JSharpTestSettings.LoadManifest());
+            var compiler = new FakeExternalCompiler(FakeExternalCompiler.Succeeded(JSharpTestSettings.CreateClr2ManagedPe()));
+            var service = JSharpTestSettings.CreateService(compiler);
             var request = JSharpTestSettings.CreateRequest(BuildTarget.CompileCheck);
             request = request with { Workspace = request.Workspace with { Files = [new WorkspaceFile("../Program.jsl", 1, request.Workspace.Files[0].Text)], ActiveFile = "../Program.jsl", SourceOrder = ["../Program.jsl"] } };
 
@@ -133,8 +133,8 @@ public sealed class JSharpBuildServiceTests
     [Fact]
     public void AnyCpuAndModernClrAssembliesAreRejected()
     {
-        var anyCpu = Assert.Throws<LanguageWorkerRequestException>(() => JSharpBuildService.InspectManagedClr2Pe(JSharpTestSettings.CreateClr2ManagedPe(Machine.I386)));
-        var modernClr = Assert.Throws<LanguageWorkerRequestException>(() => JSharpBuildService.InspectManagedClr2Pe(File.ReadAllBytes(typeof(JSharpBuildServiceTests).Assembly.Location)));
+        var anyCpu = Assert.Throws<LanguageWorkerRequestException>(() => JSharpToolchain.InspectManagedClr2Pe(JSharpTestSettings.CreateClr2ManagedPe(Machine.I386)));
+        var modernClr = Assert.Throws<LanguageWorkerRequestException>(() => JSharpToolchain.InspectManagedClr2Pe(File.ReadAllBytes(typeof(JSharpBuildServiceTests).Assembly.Location)));
 
         Assert.Equal("compiler-invalid-output", anyCpu.Code);
         Assert.Equal("compiler-invalid-output", modernClr.Code);
@@ -143,7 +143,7 @@ public sealed class JSharpBuildServiceTests
     [Fact]
     public void Preferred32BitClrFlagIsRejected()
     {
-        var exception = Assert.Throws<LanguageWorkerRequestException>(() => JSharpBuildService.InspectManagedClr2Pe(JSharpTestSettings.CreateClr2ManagedPe(flags: CorFlags.ILOnly | CorFlags.Prefers32Bit)));
+        var exception = Assert.Throws<LanguageWorkerRequestException>(() => JSharpToolchain.InspectManagedClr2Pe(JSharpTestSettings.CreateClr2ManagedPe(flags: CorFlags.ILOnly | CorFlags.Prefers32Bit)));
 
         Assert.Equal("compiler-invalid-output", exception.Code);
     }
