@@ -118,6 +118,14 @@ public sealed class CppCliBuildServiceTests
     [InlineData("#embed \"secret.bin\"\nint main() { return 0; }")]
     [InlineData("#pragma comment(linker, \"/manifestinput:/etc/passwd\")\nint main() { return 0; }")]
     [InlineData("%:include \"/etc/passwd\"\nint main() { return 0; }")]
+    [InlineData("#inc\\\nlude \"../secret.h\"\nint main() { return 0; }")]
+    [InlineData("#include \\ \n\"../secret.h\"\nint main() { return 0; }")]
+    [InlineData("/* note */ #include \"../secret.h\"\nint main() { return 0; }")]
+    [InlineData("__pragma(comment(lib, \"secret.lib\"))\nint main() { return 0; }")]
+    [InlineData("_Pragma(\"comment(lib, \\\"secret.lib\\\")\")\nint main() { return 0; }")]
+    [InlineData("#define JOIN(a, b) a##b\nint main() { return 0; }")]
+    [InlineData("#if __has_include(\"secret.h\")\n#endif\nint main() { return 0; }")]
+    [InlineData("??=include \"../secret.h\"\nint main() { return 0; }")]
     public async Task CompilerFileAccessDirectivesAreRejectedBeforeInvocation(string source)
     {
         var root = CppCliTestSettings.CreateRoot();
@@ -146,7 +154,8 @@ public sealed class CppCliBuildServiceTests
             var compiler = new FakeExternalCompiler(FakeExternalCompiler.Succeeded(CppCliTestSettings.CreateMixedModePe()));
             var service = CppCliTestSettings.CreateService(root, compiler);
 
-            var execution = await service.BuildAsync(CppCliTestSettings.CreateRequest(BuildTarget.CompileCheck, "#include <vector>\n#using <System.dll>\nint main() { return 0; }"), TestContext.Current.CancellationToken);
+            var source = "/* headers */ #include <vector>\n#using <System.dll>\n#define SQUARE(x) \\\n    ((x) * (x))\nint main() { return SQUARE(0); }";
+            var execution = await service.BuildAsync(CppCliTestSettings.CreateRequest(BuildTarget.CompileCheck, source), TestContext.Current.CancellationToken);
 
             Assert.True(Assert.IsType<CompilationCheckResult>(execution.Result).CompilationSucceeded);
             Assert.Equal(1, compiler.CallCount);
