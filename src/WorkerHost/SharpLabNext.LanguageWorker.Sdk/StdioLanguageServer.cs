@@ -61,7 +61,7 @@ public static class StdioLanguageServerServiceCollectionExtensions
 public sealed class StdioLanguageServerSessionService(IStdioLanguageServer server, LanguageServerSettings settings, LanguageWorkerCapabilityManifest manifest, ILoggerFactory loggerFactory) : ILanguageWorkerSessionService
 {
     private readonly ConcurrentDictionary<string, StdioLanguageSession> _sessions = new(StringComparer.Ordinal);
-    private readonly Lock _openGate = new();
+    private readonly object _openGate = new();
 
     public Task<LanguageSession> OpenAsync(OpenLanguageSessionRequest request, CancellationToken cancellationToken)
     {
