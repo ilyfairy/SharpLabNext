@@ -192,9 +192,23 @@ public static class LanguageWorkerEndpointExtensions
         {
             if (socket.State == WebSocketState.Open)
             {
-                await socket.CloseAsync(WebSocketCloseStatus.PolicyViolation, exception.PublicMessage, CancellationToken.None).ConfigureAwait(false);
+                await socket.CloseAsync(WebSocketCloseStatus.PolicyViolation, CloseReason(exception.PublicMessage), CancellationToken.None).ConfigureAwait(false);
             }
         }
+    }
+
+    // A WebSocket close reason holds at most 123 UTF-8 bytes; a longer one makes the close itself throw.
+    private static string CloseReason(string message)
+    {
+        const int MaximumBytes = 123;
+        var (bytes, length) = (0, 0);
+        foreach (var rune in message.EnumerateRunes())
+        {
+            if (bytes + rune.Utf8SequenceLength > MaximumBytes)
+                break;
+            (bytes, length) = (bytes + rune.Utf8SequenceLength, length + rune.Utf16SequenceLength);
+        }
+        return message[..length];
     }
 
     private static void ValidateBuildRequest(BuildRequest request, ServiceIdentity identity, LanguageWorkerCapabilityManifest manifest)

@@ -193,8 +193,9 @@ internal sealed partial class StdioLanguageServerBridge(IStdioLanguageServer ser
                 await completed.ConfigureAwait(false);
                 if (completed == processTask && process.ExitCode != 0 && !cancellationToken.IsCancellationRequested)
                 {
-                    var stderr = await stderrTask.ConfigureAwait(false);
-                    throw new LanguageWorkerRequestException("language-server-crashed", $"The {name} language server exited unexpectedly. {PublicText(stderr)}", StatusCodes.Status503ServiceUnavailable);
+                    // stderr can hold host paths and stack traces: it goes to the log, not to the client.
+                    LanguageServerCrashed(logger, name, process.ExitCode, PublicText(await stderrTask.ConfigureAwait(false)));
+                    throw new LanguageWorkerRequestException("language-server-crashed", $"The {name} language server exited unexpectedly.", StatusCodes.Status503ServiceUnavailable);
                 }
             }
             finally
@@ -401,6 +402,9 @@ internal sealed partial class StdioLanguageServerBridge(IStdioLanguageServer ser
 
     [LoggerMessage(EventId = 6102, Level = LogLevel.Warning, Message = "Failed to remove the LSP session directory {SessionRoot}.")]
     private static partial void LspSessionCleanupFailed(ILogger logger, Exception exception, string sessionRoot);
+
+    [LoggerMessage(EventId = 6104, Level = LogLevel.Warning, Message = "{Language} language server exited with code {ExitCode}: {StandardError}")]
+    private static partial void LanguageServerCrashed(ILogger logger, string language, int exitCode, string standardError);
 
     [LoggerMessage(EventId = 6103, Level = LogLevel.Information, Message = "{Language} language server started in {SessionRoot} (pid {Pid}).")]
     private static partial void LspProcessStarted(ILogger logger, string language, string sessionRoot, int pid);
