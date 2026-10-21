@@ -24,6 +24,7 @@ fi
 
 runtime_api="src/RuntimeApi/SharpLabNext.Runtime/bin/$configuration/netstandard2.1/SharpLab.Runtime.dll"
 dotnet run eng/tools/reference-sets.cs -- profiles/versions.json "$runtime_api" artifacts/reference-sets artifacts/downloads
+dotnet run eng/tools/gsharp-tools.cs -- profiles/versions.json artifacts/downloads artifacts/source-cache
 dotnet test SharpLabNext.slnx --configuration "$configuration" --no-build
 if [[ "$skip_frontend" == false ]]; then npm --prefix frontend run test --if-present; fi
 
