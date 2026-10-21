@@ -47,13 +47,12 @@ public static class GatewayTrafficProtectionExtensions
         return PartitionedRateLimiter.CreateChained(runtimeClientLimiter, runtimeGlobalLimiter, publicClientLimiter, publicGlobalLimiter);
     }
 
+    // Routing matches paths case-insensitively and accepts a trailing slash, so the limiter classifies them the same way.
     internal static bool IsRuntimeSubmission(HttpRequest request) =>
-        HttpMethods.IsPost(request.Method) &&
-        (request.Path.Equals("/api/v1/runs", StringComparison.Ordinal) || request.Path.Equals("/api/v1/jit", StringComparison.Ordinal));
+        HttpMethods.IsPost(request.Method) && request.Path.Value?.TrimEnd('/') is { } path &&
+        (path.Equals("/api/v1/runs", StringComparison.OrdinalIgnoreCase) || path.Equals("/api/v1/jit", StringComparison.OrdinalIgnoreCase));
 
-    private static bool IsPublicRequest(HttpRequest request) =>
-        request.Path.StartsWithSegments("/api", StringComparison.Ordinal) ||
-        request.Path.StartsWithSegments("/ws", StringComparison.Ordinal);
+    private static bool IsPublicRequest(HttpRequest request) => request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase);
 
     private static string ClientKey(HttpContext context)
     {

@@ -325,7 +325,7 @@ public sealed class GatewayRuntimePipelineTests
         var wrongOutput = CreateJitRequest(resolution.PipelineResolutionId, "wrong-output", "wrong-output-key");
 
         using var runtimeResponse = await client.PostAsJsonAsync("/api/v1/runs", wrongRuntime, ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
-        using var outputResponse = await client.PostAsJsonAsync("/api/v1/jits", wrongOutput, ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
+        using var outputResponse = await client.PostAsJsonAsync("/api/v1/jit", wrongOutput, ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, runtimeResponse.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, outputResponse.StatusCode);

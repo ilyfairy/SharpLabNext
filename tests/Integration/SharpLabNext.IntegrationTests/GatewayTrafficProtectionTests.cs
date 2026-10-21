@@ -54,12 +54,12 @@ public sealed class GatewayTrafficProtectionTests
         options.RuntimeGlobalPermitLimit = 3;
         options.RuntimeClientPermitLimit = 2;
         await using var limiter = GatewayTrafficProtectionExtensions.CreateLimiter(options);
-        var clientOne = Context("/api/v1/runs", "192.0.2.10");
         var clientTwo = Context("/api/v1/jit", "192.0.2.11");
 
-        using var first = await limiter.AcquireAsync(clientOne, cancellationToken: TestContext.Current.CancellationToken);
-        using var second = await limiter.AcquireAsync(clientOne, cancellationToken: TestContext.Current.CancellationToken);
-        using var perClientRejected = await limiter.AcquireAsync(clientOne, cancellationToken: TestContext.Current.CancellationToken);
+        // Routing reaches the same endpoint for each spelling, so each one counts against the same client.
+        using var first = await limiter.AcquireAsync(Context("/api/v1/runs", "192.0.2.10"), cancellationToken: TestContext.Current.CancellationToken);
+        using var second = await limiter.AcquireAsync(Context("/API/v1/Runs", "192.0.2.10"), cancellationToken: TestContext.Current.CancellationToken);
+        using var perClientRejected = await limiter.AcquireAsync(Context("/api/v1/runs/", "192.0.2.10"), cancellationToken: TestContext.Current.CancellationToken);
         using var thirdGlobal = await limiter.AcquireAsync(clientTwo, cancellationToken: TestContext.Current.CancellationToken);
         using var globalRejected = await limiter.AcquireAsync(clientTwo, cancellationToken: TestContext.Current.CancellationToken);
 

@@ -207,7 +207,6 @@ app.MapPost("/api/v1/artifact-renders", async (RenderArtifactRequest request, Ht
 app.MapPost("/api/v1/verifications", async (VerifyArtifactRequest request, HttpContext context, OperationControlService control) => (await control.StartVerificationAsync(request, context.TraceIdentifier, context.RequestAborted)).ToHttpResult());
 app.MapPost("/api/v1/runs", async (RunRequest request, HttpContext context, OperationControlService control) => (await control.StartRunAsync(request, context.TraceIdentifier, context.RequestAborted)).ToHttpResult());
 app.MapPost("/api/v1/jit", StartJit);
-app.MapPost("/api/v1/jits", StartJit);
 app.MapGet("/api/v1/operations/ws", (HttpContext context, OperationCommandWebSocket commands) => commands.RunAsync(context));
 
 app.MapGet("/api/v1/operations/{operationId}", (string operationId, OperationControlService control) => control.GetState(operationId).ToHttpResult());
