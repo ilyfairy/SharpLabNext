@@ -30,10 +30,14 @@ public sealed class CompilerSandboxExecutor : IDisposable
             throw new CompilerSandboxException("compiler-sandbox-not-found", StatusCodes.Status404NotFound, "The requested compiler sandbox is not installed.");
         if (contentLength is < 0 || contentLength > sandbox.Options.MaximumRequestBytes)
             throw new CompilerSandboxException("compiler-sandbox-request-limit", StatusCodes.Status413PayloadTooLarge, "The compiler sandbox request exceeds its byte limit.");
-        var requestBytes = await ReadBoundedAsync(request, sandbox.Options.MaximumRequestBytes, cancellationToken).ConfigureAwait(false);
+        // Take the slot before buffering the body, so requests refused for capacity hold no request memory.
         if (!await sandbox.Slots.WaitAsync(0, cancellationToken).ConfigureAwait(false))
             throw new CompilerSandboxException("compiler-sandbox-capacity", StatusCodes.Status429TooManyRequests, "Compiler sandbox capacity is exhausted.");
-        try { return await ExecuteCoreAsync(sandbox.Options, requestBytes, cancellationToken).ConfigureAwait(false); }
+        try
+        {
+            var requestBytes = await ReadBoundedAsync(request, sandbox.Options.MaximumRequestBytes, cancellationToken).ConfigureAwait(false);
+            return await ExecuteCoreAsync(sandbox.Options, requestBytes, cancellationToken).ConfigureAwait(false);
+        }
         finally { sandbox.Slots.Release(); }
     }
 
