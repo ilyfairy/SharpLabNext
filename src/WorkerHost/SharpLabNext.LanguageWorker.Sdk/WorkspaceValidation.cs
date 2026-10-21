@@ -12,6 +12,12 @@ public sealed record WorkspacePolicy(string DisplayName, IReadOnlyList<string> S
 
     /// <summary>A language-specific check of each source file (for example forbidden preprocessor directives).</summary>
     public Action<ValidatedSourceFile>? ValidateSource { get; init; }
+
+    /// <summary>
+    /// Whether a requested language version (never null) is accepted for the compiler version. The default accepts
+    /// <c>default</c>, <c>latest</c> and the exact compiler version.
+    /// </summary>
+    public Func<string, string, bool>? AcceptsLanguageVersion { get; init; }
 }
 
 public sealed record ValidatedSourceFile(string Path, long Version, string Text);
@@ -88,13 +94,16 @@ public static class WorkspaceValidator
             throw Invalid("unsupported-option", $"Portable PDB output is not available from the {name} compiler.");
         if (options.NullableContext is not (NullableContextMode.ProjectDefault or NullableContextMode.Disable))
             throw Invalid("unsupported-option", $"C# nullable context options do not apply to {name}.");
-        if (options.LanguageVersion is not null && options.LanguageVersion is not ("default" or "latest") && !StringComparer.Ordinal.Equals(options.LanguageVersion, compilerVersion))
-            throw Invalid("unsupported-option", $"{name} compiler version '{options.LanguageVersion}' is not supported.");
+        if (options.LanguageVersion is { } languageVersion && !(policy.AcceptsLanguageVersion ?? AcceptsCompilerVersion)(languageVersion, compilerVersion))
+            throw Invalid("unsupported-option", $"{name} language version '{languageVersion}' is not supported.");
         if (options.PreprocessorSymbols is { Count: > 0 } && !policy.AllowsPreprocessorSymbols)
             throw Invalid("unsupported-option", $"{name} preprocessor symbols are not exposed.");
         if (options.CheckOverflow)
             throw Invalid("unsupported-option", $"The C# overflow option does not apply to {name}.");
     }
+
+    private static bool AcceptsCompilerVersion(string languageVersion, string compilerVersion) =>
+        languageVersion is "default" or "latest" || StringComparer.Ordinal.Equals(languageVersion, compilerVersion);
 
     private static LanguageWorkerRequestException Invalid(string code, string message) => new(code, message, StatusCodes.Status400BadRequest);
 }

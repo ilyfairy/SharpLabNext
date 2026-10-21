@@ -102,7 +102,7 @@ public sealed class CompilerBuildService(ICompilerToolchain toolchain, CompilerW
     {
         if (request.Target is not (BuildTarget.Artifact or BuildTarget.CompileCheck))
             throw new LanguageWorkerRequestException("unsupported-target", $"{toolchain.WorkspacePolicy.DisplayName} supports Artifact and Compile Check builds.");
-        var workspace = WorkspaceValidator.Validate(request, toolchain.WorkspacePolicy, identity.CompilerVersion);
+        var workspace = WorkspaceValidator.Validate(request, toolchain.WorkspacePolicy, identity.CompilerFor(request.ToolchainId).Version);
         var buildIdentity = identity.CreateBuildIdentity(request);
         var compiled = await toolchain.CompileAsync(new CompileContext(request, workspace, buildIdentity), cancellationToken).ConfigureAwait(false);
         var (revision, selectionRevision) = (workspace.Snapshot.Revision, workspace.Snapshot.SelectionRevision);

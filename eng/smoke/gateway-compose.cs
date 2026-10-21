@@ -1013,7 +1013,8 @@ if (security)
                 Console.WriteLine("network-blocked");
             }
 
-            await Task.Delay(TimeSpan.FromSeconds(8));
+            // Stay alive long enough for the container inspection, well inside the 10 s runtime policy.
+            await Task.Delay(TimeSpan.FromSeconds(5));
             """,
             "security-probe",
             SupportsAst: true);

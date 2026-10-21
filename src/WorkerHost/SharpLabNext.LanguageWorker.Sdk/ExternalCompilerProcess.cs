@@ -11,8 +11,8 @@ namespace SharpLabNext.LanguageWorker.Sdk;
 
 /// <summary>
 /// How to read an external command-line compiler: its name in messages, its diagnostic source and formats, and the files that
-/// must exist before it can start. <see cref="LocatedDiagnostic"/> has the groups path, line, column (optional), severity, code
-/// and message; <see cref="LocationlessDiagnostic"/> has severity, code and message.
+/// must exist before it can start. <see cref="LocatedDiagnostic"/> has the groups path, line, column (optional), endLine and
+/// endColumn (optional), severity, code and message; <see cref="LocationlessDiagnostic"/> has severity, code and message.
 /// </summary>
 public sealed record ExternalCompilerOptions(string DisplayName, string DiagnosticSource, string FallbackDiagnosticCode, Regex LocatedDiagnostic, Regex LocationlessDiagnostic)
 {
@@ -173,7 +173,10 @@ public sealed partial class ExternalCompilerProcess : IExternalCompiler, IDispos
             {
                 var startLine = Math.Max(0, ParseCoordinate(match, "line") - 1);
                 var startCharacter = Math.Max(0, ParseCoordinate(match, "column") - 1);
-                diagnostics.Add(CreateDiagnostic(options, match.Groups["code"].Value, Severity(match.Groups["severity"].Value), PublicText(match.Groups["message"].Value, jobRoot, 4096), MapPath(match.Groups["path"].Value, sourcePaths), new TextRange(startLine, startCharacter, startLine, startCharacter + 1), workspaceRevision, selectionRevision));
+                var range = match.Groups["endLine"].Success
+                    ? new TextRange(startLine, startCharacter, Math.Max(startLine, ParseCoordinate(match, "endLine") - 1), Math.Max(startCharacter, ParseCoordinate(match, "endColumn") - 1))
+                    : new TextRange(startLine, startCharacter, startLine, startCharacter + 1);
+                diagnostics.Add(CreateDiagnostic(options, match.Groups["code"].Value, Severity(match.Groups["severity"].Value), PublicText(match.Groups["message"].Value, jobRoot, 4096), MapPath(match.Groups["path"].Value, sourcePaths), range, workspaceRevision, selectionRevision));
                 continue;
             }
             match = options.LocationlessDiagnostic.Match(line);

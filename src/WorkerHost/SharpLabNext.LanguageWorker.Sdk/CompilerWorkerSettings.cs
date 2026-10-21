@@ -56,22 +56,44 @@ public static class WorkerConfiguration
     }
 }
 
-/// <summary>Who built an artifact: the release, the pinned compiler and the worker image (<c>ReleaseId</c>, <c>Worker:CompilerVersion</c>, <c>Worker:CompilerCommit</c>, <c>Worker:WorkerImageId</c>).</summary>
-public sealed record CompilerWorkerIdentity(string ReleaseId, string CompilerVersion, string? CompilerCommit, string WorkerImageId)
+/// <summary>The pinned compiler of a toolchain.</summary>
+public sealed record ToolchainCompiler(string Version, string? Commit);
+
+/// <summary>
+/// Who built an artifact: the release, the pinned compiler and the worker image (<c>ReleaseId</c>, <c>Worker:CompilerVersion</c>,
+/// <c>Worker:CompilerCommit</c>, <c>Worker:WorkerImageId</c>). A worker that serves several compiler releases pins each one under
+/// <c>Worker:Toolchains:&lt;toolchainId&gt;:CompilerVersion</c> and <c>CompilerCommit</c> instead.
+/// </summary>
+public sealed record CompilerWorkerIdentity(string ReleaseId, string? CompilerVersion, string? CompilerCommit, string WorkerImageId)
 {
+    public IReadOnlyDictionary<string, ToolchainCompiler> Toolchains { get; init; } = new Dictionary<string, ToolchainCompiler>(StringComparer.Ordinal);
+
     public static CompilerWorkerIdentity FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var section = WorkerConfiguration.Section(configuration);
+        var toolchains = section.GetSection("Toolchains").GetChildren().ToDictionary(
+            static item => item.Key,
+            static item => new ToolchainCompiler(WorkerConfiguration.RequiredIdentity(item["CompilerVersion"], $"Worker:Toolchains:{item.Key}:CompilerVersion"), WorkerConfiguration.OptionalCommit(item["CompilerCommit"], $"Worker:Toolchains:{item.Key}:CompilerCommit")),
+            StringComparer.Ordinal);
         return new CompilerWorkerIdentity(
             WorkerConfiguration.RequiredIdentity(configuration["ReleaseId"] ?? "content", "ReleaseId"),
-            WorkerConfiguration.RequiredIdentity(section["CompilerVersion"], "Worker:CompilerVersion"),
+            toolchains.Count == 0 ? WorkerConfiguration.RequiredIdentity(section["CompilerVersion"], "Worker:CompilerVersion") : null,
             WorkerConfiguration.OptionalCommit(section["CompilerCommit"], "Worker:CompilerCommit"),
-            WorkerConfiguration.RequiredIdentity(section["WorkerImageId"] ?? $"sha256:{new string('0', 64)}", "Worker:WorkerImageId"));
+            WorkerConfiguration.RequiredIdentity(section["WorkerImageId"] ?? $"sha256:{new string('0', 64)}", "Worker:WorkerImageId")) { Toolchains = toolchains };
     }
 
+    public ToolchainCompiler CompilerFor(string toolchainId) =>
+        Toolchains.TryGetValue(toolchainId, out var compiler) ? compiler
+            : CompilerVersion is { } version ? new ToolchainCompiler(version, CompilerCommit)
+            : throw new InvalidOperationException($"No compiler is pinned for toolchain '{toolchainId}'.");
+
     /// <summary>The identity of one build; the endpoint has already checked that the request targets this worker.</summary>
-    public BuildIdentity CreateBuildIdentity(BuildRequest request) => new(ReleaseId, request.Workspace.LanguageId, request.ToolchainId, CompilerVersion, CompilerCommit, request.ReferenceSetId, WorkerImageId);
+    public BuildIdentity CreateBuildIdentity(BuildRequest request)
+    {
+        var compiler = CompilerFor(request.ToolchainId);
+        return new BuildIdentity(ReleaseId, request.Workspace.LanguageId, request.ToolchainId, compiler.Version, compiler.Commit, request.ReferenceSetId, WorkerImageId);
+    }
 }
 
 /// <summary>Bounds for one external compiler process (<c>Worker:MaximumProcessOutputBytes</c> and friends).</summary>

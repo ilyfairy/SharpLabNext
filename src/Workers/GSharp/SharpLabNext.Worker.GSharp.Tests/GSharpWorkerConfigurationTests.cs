@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using SharpLabNext.LanguageWorker.Sdk;
 
 namespace SharpLabNext.Worker.GSharp.Tests;
 
@@ -23,12 +24,13 @@ public sealed class GSharpWorkerConfigurationTests
         };
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 
-        var settings = GSharpWorkerSettings.FromConfiguration(configuration, AppContext.BaseDirectory);
+        var settings = GSharpSettings.FromConfiguration(configuration);
+        var identity = CompilerWorkerIdentity.FromConfiguration(configuration);
 
         Assert.Equal(2, settings.Toolchains.Count);
-        Assert.Equal("0.3.33", settings.GetToolchain(GSharpToolchain.ToolchainId).CompilerVersion);
-        Assert.Equal("0.3.8", settings.GetToolchain(GSharpToolchain.LegacyToolchainId).CompilerVersion);
-        Assert.NotEqual(settings.GetToolchain(GSharpToolchain.ToolchainId).CompilerAssemblyPath, settings.GetToolchain(GSharpToolchain.LegacyToolchainId).CompilerAssemblyPath);
+        Assert.Equal("0.3.33", identity.CompilerFor(GSharpToolchain.ToolchainId).Version);
+        Assert.Equal("0.3.8", identity.CompilerFor(GSharpToolchain.LegacyToolchainId).Version);
+        Assert.NotEqual(settings.Paths(GSharpToolchain.ToolchainId).CompilerAssemblyPath, settings.Paths(GSharpToolchain.LegacyToolchainId).CompilerAssemblyPath);
     }
 
     [Theory]
@@ -36,7 +38,7 @@ public sealed class GSharpWorkerConfigurationTests
     [InlineData("0.4.0-preview.1", "0.4")]
     public void FeatureVersionUsesSemanticVersionMajorAndMinor(string compilerVersion, string expected)
     {
-        Assert.Equal(expected, GSharpCompilerIdentity.GetFeatureVersion(compilerVersion));
+        Assert.Equal(expected, GSharpToolchain.FeatureVersion(compilerVersion));
     }
 
     [Theory]
@@ -47,7 +49,7 @@ public sealed class GSharpWorkerConfigurationTests
     {
         var configuration = CreateConfiguration(compilerVersion, GSharpTestSettings.CompilerCommit);
 
-        var exception = Assert.Throws<InvalidOperationException>(() => GSharpWorkerSettings.FromConfiguration(configuration, AppContext.BaseDirectory));
+        var exception = Assert.Throws<InvalidOperationException>(() => ValidatePins(configuration));
 
         Assert.Contains($"Worker:Toolchains:{GSharpToolchain.ToolchainId}:CompilerVersion", exception.Message, StringComparison.Ordinal);
     }
@@ -59,10 +61,12 @@ public sealed class GSharpWorkerConfigurationTests
     {
         var configuration = CreateConfiguration(GSharpTestSettings.CompilerVersion, compilerCommit);
 
-        var exception = Assert.Throws<InvalidOperationException>(() => GSharpWorkerSettings.FromConfiguration(configuration, AppContext.BaseDirectory));
+        var exception = Assert.Throws<InvalidOperationException>(() => ValidatePins(configuration));
 
         Assert.Contains($"Worker:Toolchains:{GSharpToolchain.ToolchainId}:CompilerCommit", exception.Message, StringComparison.Ordinal);
     }
+
+    private static void ValidatePins(IConfiguration configuration) => GSharpToolchain.ValidatePins(CompilerWorkerIdentity.FromConfiguration(configuration), [GSharpToolchain.ToolchainId]);
 
     private static IConfiguration CreateConfiguration(string compilerVersion, string compilerCommit) =>
         new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>

@@ -1,8 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\Infrastructure\SharpLabNext.Observability\SharpLabNext.Observability.csproj" />
-    <ProjectReference Include="..\..\..\WorkerHost\SharpLabNext.LanguageWorker.Sdk\SharpLabNext.LanguageWorker.Sdk.csproj" />
+    <ProjectReference Include="..\..\Hosting\SharpLabNext.Worker.Hosting\SharpLabNext.Worker.Hosting.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

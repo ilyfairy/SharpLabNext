@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using SharpLabNext.Contracts;
 using SharpLabNext.LanguageWorker.Sdk;
 using SharpLabNext.Testing;
+using SharpLabNext.WorkerHost;
 using System.Text.Json;
 
 namespace SharpLabNext.Worker.GSharp.Tests;
@@ -18,9 +19,18 @@ internal static class GSharpTestSettings
 
     public static string LanguageServerPath => StableToolchain.LanguageServerAssemblyPath;
 
-    public static GSharpToolchainProfile StableToolchain { get; } = CreateToolchain(GSharpToolchain.ToolchainId);
+    public static GSharpTestToolchain StableToolchain { get; } = CreateToolchain(GSharpToolchain.ToolchainId);
 
-    public static GSharpToolchainProfile LegacyToolchain { get; } = CreateToolchain(GSharpToolchain.LegacyToolchainId);
+    public static GSharpTestToolchain LegacyToolchain { get; } = CreateToolchain(GSharpToolchain.LegacyToolchainId);
+
+    public static CompilerWorkerIdentity Identity { get; } = new("test-release", null, null, $"sha256:{new string('a', 64)}")
+    {
+        Toolchains = new Dictionary<string, ToolchainCompiler>(StringComparer.Ordinal)
+        {
+            [StableToolchain.ToolchainId] = new(StableToolchain.CompilerVersion, StableToolchain.CompilerCommit),
+            [LegacyToolchain.ToolchainId] = new(LegacyToolchain.CompilerVersion, LegacyToolchain.CompilerCommit)
+        }
+    };
 
     public static string CreateRoot()
     {
@@ -30,25 +40,20 @@ internal static class GSharpTestSettings
         return root;
     }
 
-    public static GSharpWorkerSettings CreateSettings(string root) => new(
-        new GSharpWorkerIdentity("test-release", $"sha256:{new string('a', 64)}"),
-        new GSharpProcessLimits(1024 * 1024, 512L * 1024 * 1024, TimeSpan.FromMinutes(5)),
-        Path.Combine(root, "work"),
+    public static GSharpSettings CreateSettings() => new(
         Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
-        new Dictionary<string, GSharpToolchainProfile>(StringComparer.Ordinal)
+        new Dictionary<string, GSharpToolchainPaths>(StringComparer.Ordinal)
         {
-            [StableToolchain.ToolchainId] = StableToolchain,
-            [LegacyToolchain.ToolchainId] = LegacyToolchain
-        },
-        ReferenceSets());
+            [StableToolchain.ToolchainId] = new(StableToolchain.CompilerAssemblyPath, StableToolchain.LanguageServerAssemblyPath),
+            [LegacyToolchain.ToolchainId] = new(LegacyToolchain.CompilerAssemblyPath, LegacyToolchain.LanguageServerAssemblyPath)
+        });
 
-    public static GSharpBuildService CreateBuildService(string root, out GSharpCompilerProcess compiler)
+    public static CompilerBuildService CreateBuildService(string root, out ExternalCompilerProcess compiler)
     {
-        var settings = CreateSettings(root);
         var manifest = LoadManifest();
-        var referenceSets = new GSharpReferenceSetProvider(settings.ReferenceSets.Where(static item => item.Id == "net10-ref").ToArray());
-        compiler = new GSharpCompilerProcess(settings, manifest, NullLogger<GSharpCompilerProcess>.Instance);
-        return new GSharpBuildService(referenceSets, compiler, settings, manifest);
+        compiler = new ExternalCompilerProcess(GSharpToolchain.CompilerOptions, new ExternalCompilerSettings(Path.Combine(root, "work"), GSharpToolchain.DefaultLimits), manifest, NullLogger<ExternalCompilerProcess>.Instance);
+        var referenceSets = new ReferenceSetCatalog([new ReferenceSet("net10-ref", "net10.0", TestReferenceSets.Net10.Version, TestReferenceSets.Net10.Path)]);
+        return new CompilerBuildService(new GSharpToolchain(compiler, CreateSettings(), referenceSets), Identity, manifest, NoLanguageWorkerBuildTelemetry.Instance);
     }
 
     public static LanguageWorkerCapabilityManifest LoadManifest() =>
@@ -110,11 +115,6 @@ internal static class GSharpTestSettings
         }
     }
 
-    private static IReadOnlyList<GSharpReferenceSetDefinition> ReferenceSets() =>
-    [
-        new("net10-ref", TestReferenceSets.Net10.Path, "net10.0", TestReferenceSets.Net10.Version)
-    ];
-
     private static void EnsureToolsExist()
     {
         foreach (var toolchain in new[] { StableToolchain, LegacyToolchain })
@@ -126,11 +126,11 @@ internal static class GSharpTestSettings
         }
     }
 
-    private static GSharpToolchainProfile CreateToolchain(string toolchainId)
+    private static GSharpTestToolchain CreateToolchain(string toolchainId)
     {
         var version = PinnedToolchainProperty(toolchainId, "version");
         var sourceRoot = Path.Combine(RepositoryRoot, "artifacts", "source-cache", $"gsharp-v{version}", "out", "bin", "Release");
-        return new GSharpToolchainProfile(toolchainId, version, PinnedToolchainProperty(toolchainId, "commit"), Path.Combine(sourceRoot, "Compiler", "gsc.dll"), Path.Combine(sourceRoot, "LanguageServer", "GSharp.LanguageServer.dll"));
+        return new GSharpTestToolchain(toolchainId, version, PinnedToolchainProperty(toolchainId, "commit"), Path.Combine(sourceRoot, "Compiler", "gsc.dll"), Path.Combine(sourceRoot, "LanguageServer", "GSharp.LanguageServer.dll"));
     }
 
     private static string FindRepositoryRoot()
@@ -152,3 +152,6 @@ internal static class GSharpTestSettings
         return toolchain.GetProperty(propertyName).GetString() ?? throw new InvalidDataException($"profiles/versions.json toolchains.gsharp {toolchainId}.{propertyName} is missing.");
     }
 }
+
+/// <summary>A pinned G# release built under artifacts/source-cache by eng/test.ps1.</summary>
+internal sealed record GSharpTestToolchain(string ToolchainId, string CompilerVersion, string CompilerCommit, string CompilerAssemblyPath, string LanguageServerAssemblyPath);

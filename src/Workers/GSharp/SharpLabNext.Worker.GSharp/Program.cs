@@ -1,30 +1,26 @@
-using SharpLabNext.Contracts;
 using SharpLabNext.LanguageWorker.Sdk;
-using SharpLabNext.Observability;
 using SharpLabNext.Worker.GSharp;
+using SharpLabNext.Worker.Hosting;
 
 var builder = WebApplication.CreateBuilder(args);
-var manifest = LanguageWorkerCapabilityManifestSerializer.Load(Path.Combine(AppContext.BaseDirectory, "language-worker.json"));
-var settings = GSharpWorkerSettings.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
-if (!manifest.ToolchainIds.Order(StringComparer.Ordinal).SequenceEqual(settings.Toolchains.Keys.Order(StringComparer.Ordinal), StringComparer.Ordinal))
+var settings = GSharpSettings.FromConfiguration(builder.Configuration);
+foreach (var (toolchainId, paths) in settings.Toolchains)
 {
-    throw new InvalidOperationException("The configured G# toolchain profiles do not match the capability manifest.");
+    if (!File.Exists(paths.CompilerAssemblyPath))
+        throw new InvalidOperationException($"The fixed G# compiler assembly for '{toolchainId}' is missing.");
+    if (!File.Exists(paths.LanguageServerAssemblyPath))
+        throw new InvalidOperationException($"The fixed G# language server assembly for '{toolchainId}' is missing.");
 }
-foreach (var toolchain in settings.Toolchains.Values)
-{
-    if (!File.Exists(toolchain.CompilerAssemblyPath))
-        throw new InvalidOperationException($"The fixed G# compiler assembly for '{toolchain.ToolchainId}' is missing.");
-    if (!File.Exists(toolchain.LanguageServerAssemblyPath))
-        throw new InvalidOperationException($"The fixed G# language server assembly for '{toolchain.ToolchainId}' is missing.");
-}
-var referenceSets = new GSharpReferenceSetProvider(settings.ReferenceSets);
-var identity = new ServiceIdentity(manifest.WorkerId, ServiceKind.ToolchainWorker, settings.Identity.ReleaseId, ProtocolVersion.WorkerV1, manifest.Capabilities, "ready");
+var referenceSets = ReferenceSetCatalog.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
 
-builder.AddSharpLabNextObservability(identity.Id, identity.ReleaseId);
 builder.Services.AddSingleton(settings);
 builder.Services.AddSingleton(referenceSets);
-builder.Services.AddSingleton<GSharpCompilerProcess>();
-builder.Services.AddSharpLabNextLanguageWorker<GSharpBuildService, GSharpLanguageSessionService>(identity, manifest, LanguageWorkerHostMetadata.Create(identity.Id, settings.Identity.WorkerImageId, referenceSets.Installed));
+builder.Services.AddSharpLabNextExternalCompiler(GSharpToolchain.CompilerOptions, ExternalCompilerSettings.FromConfiguration(builder.Configuration, "sharplabnext-gsharp", GSharpToolchain.DefaultLimits));
+builder.Services.AddSharpLabNextStdioLanguageServer<GSharpLanguageServer>(LanguageServerSettings.FromConfiguration(builder.Configuration, "sharplabnext-gsharp", GSharpToolchain.DefaultLimits));
+var manifest = builder.AddSharpLabNextCompilerWorker<GSharpToolchain>(referenceSets.Installed);
+if (!manifest.ToolchainIds.Order(StringComparer.Ordinal).SequenceEqual(settings.Toolchains.Keys.Order(StringComparer.Ordinal), StringComparer.Ordinal))
+    throw new InvalidOperationException("The configured G# toolchain profiles do not match the capability manifest.");
+GSharpToolchain.ValidatePins(CompilerWorkerIdentity.FromConfiguration(builder.Configuration), manifest.ToolchainIds);
 
 var app = builder.Build();
 app.MapSharpLabNextLanguageWorker();
