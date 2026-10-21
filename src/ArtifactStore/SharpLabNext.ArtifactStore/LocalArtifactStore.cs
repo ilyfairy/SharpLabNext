@@ -114,6 +114,10 @@ internal sealed class LocalArtifactStore : IDisposable
     {
         await InitializeAsync(cancellationToken).ConfigureAwait(false);
         ValidateManifest(expectedArtifactRef, manifest);
+        // The identity ignores metadata key order, so the stored descriptor does too: the same artifact sent again with its
+        // metadata in another order is a repeat upload, not conflicting data.
+        if (manifest.Metadata is { } metadata)
+            manifest = manifest with { Metadata = new SortedDictionary<string, string>(metadata.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal), StringComparer.Ordinal) };
         if (uploads.Count > _options.MaxArtifactFiles || manifest.Files.Count > _options.MaxArtifactFiles)
         {
             throw new ArtifactLimitExceededException("Artifact contains too many files.");

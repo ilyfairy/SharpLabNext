@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using SharpLabNext.ArtifactStore.Client;
+using SharpLabNext.Artifacts.Contracts;
 
 namespace SharpLabNext.IntegrationTests;
 
@@ -82,6 +83,27 @@ public sealed class ArtifactStoreIntegrationTests
 
         Assert.True(File.Exists(Path.Combine(server.RootPath, "metadata", "artifacts.db")));
         Assert.DoesNotContain(server.RootPath, System.Text.Json.JsonSerializer.Serialize(descriptor), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ArtifactSentAgainWithReorderedMetadataIsARepeatUpload()
+    {
+        await using var server = await ArtifactStoreProcess.StartAsync(TestContext.Current.CancellationToken);
+        var assembly = Encoding.UTF8.GetBytes("metadata order assembly");
+        var plain = ArtifactStoreTestData.CreateManifest(("app.dll", assembly, "primary-assembly"));
+        ArtifactManifest WithMetadata(params (string Key, string Value)[] pairs)
+        {
+            var manifest = plain with { Metadata = pairs.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal) };
+            return manifest with { ArtifactId = ArtifactIdentity.Compute(manifest) };
+        }
+        var first = WithMetadata(("zeta", "1"), ("alpha", "2"));
+        var second = WithMetadata(("alpha", "2"), ("zeta", "1"));
+
+        _ = await server.Client.PutArtifactAsync(first, [new ArtifactFileUpload("app.dll", new MemoryStream(assembly, writable: false), assembly.LongLength)], cancellationToken: TestContext.Current.CancellationToken);
+        _ = await server.Client.PutArtifactAsync(second, [new ArtifactFileUpload("app.dll", new MemoryStream(assembly, writable: false), assembly.LongLength)], cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(first.ArtifactId, second.ArtifactId);
+        Assert.NotNull(await server.Client.GetArtifactAsync(first.ArtifactId, TestContext.Current.CancellationToken));
     }
 
     // Above Kestrel's 30 MB default request size, below the store's 64 MiB content and 256 MiB artifact limits.
