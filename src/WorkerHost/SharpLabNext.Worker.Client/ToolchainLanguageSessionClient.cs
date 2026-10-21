@@ -128,19 +128,8 @@ public sealed class ToolchainLanguageSessionClient
         catch (JsonException) { }
 
         var statusCode = (int)response.StatusCode;
-        var category = statusCode switch
-        {
-            400 => WorkerErrorCategory.InvalidArgument,
-            404 => WorkerErrorCategory.NotFound,
-            408 => WorkerErrorCategory.DeadlineExceeded,
-            413 or 429 => WorkerErrorCategory.ResourceExhausted,
-            499 => WorkerErrorCategory.Cancelled,
-            503 => WorkerErrorCategory.Unavailable,
-            _ => WorkerErrorCategory.Internal
-        };
-        var retryable = category is WorkerErrorCategory.DeadlineExceeded
-            or WorkerErrorCategory.Unavailable
-            or WorkerErrorCategory.Internal;
+        var category = WorkerErrorCategories.FromHttpStatus(statusCode);
+        var retryable = WorkerErrorCategories.IsRetryable(category);
         return Failure(code ?? $"worker-http-{statusCode}", category, detail ?? "The language worker could not open the session.", retryable, retryable, statusCode, innerException: null, traceId);
     }
 

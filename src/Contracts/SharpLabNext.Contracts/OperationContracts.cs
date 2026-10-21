@@ -167,3 +167,23 @@ public enum WorkerErrorCategory
     Unavailable,
     Internal
 }
+
+/// <summary>How the services' clients read a failed HTTP response from another service.</summary>
+public static class WorkerErrorCategories
+{
+    public static WorkerErrorCategory FromHttpStatus(int statusCode) => statusCode switch
+    {
+        400 => WorkerErrorCategory.InvalidArgument,
+        404 => WorkerErrorCategory.NotFound,
+        408 => WorkerErrorCategory.DeadlineExceeded,
+        422 => WorkerErrorCategory.IncompatibleArtifact,
+        413 or 429 => WorkerErrorCategory.ResourceExhausted,
+        499 => WorkerErrorCategory.Cancelled,
+        501 => WorkerErrorCategory.UnsupportedCapability,
+        502 or 503 or 504 => WorkerErrorCategory.Unavailable,
+        _ => WorkerErrorCategory.Internal
+    };
+
+    /// <summary>An overloaded service (resource exhausted) is not retried at once, which would only add to its load.</summary>
+    public static bool IsRetryable(WorkerErrorCategory category) => category is WorkerErrorCategory.DeadlineExceeded or WorkerErrorCategory.Unavailable or WorkerErrorCategory.Internal;
+}

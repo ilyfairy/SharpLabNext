@@ -37,6 +37,10 @@ public static class CompilerChildClient
         {
             throw new OperationCanceledException($"The {name} compiler {isolation} deadline elapsed.", exception, cancellationToken);
         }
+        catch (CompilerChildReportedException exception) when (ReportedWorkerError(exception) is { } reported)
+        {
+            throw reported;
+        }
         catch (CompilerChildReportedException exception)
         {
             throw exception.Kind switch
@@ -58,15 +62,22 @@ public static class CompilerChildClient
             throw new LanguageWorkerRequestException($"compiler-{isolation}-unavailable", $"The isolated {name} compiler {isolation} failed.", StatusCodes.Status503ServiceUnavailable, exception);
         }
     }
+
+    // The child reports the worker error it raised, so a build fails the same way isolated or in process. A sandboxed child may
+    // run user code (Lisp macros), so only a well-formed error code and an HTTP error status are taken over.
+    private static LanguageWorkerRequestException? ReportedWorkerError(CompilerChildReportedException exception) =>
+        exception is { Code: { Length: > 0 and <= 64 } code, StatusCode: >= 400 and <= 599 and var status } && code.All(static character => char.IsAsciiLetterLower(character) || char.IsAsciiDigit(character) || character == '-')
+            ? new LanguageWorkerRequestException(code, exception.PublicMessage, status, exception) : null;
 }
 
 /// <summary>The child side of an isolated compilation: one request in, one typed response or failure out.</summary>
 public static class CompilerChildHost
 {
     /// <summary>
-    /// Reads the request, compiles it and writes the response. Worker errors become typed failures the parent maps back:
-    /// 400 is an invalid request, 413 an output limit, <c>unsupported-reference-set</c> an unavailable reference set and any
-    /// other error a compiler failure; cancellation is a deadline and anything else an internal failure.
+    /// Reads the request, compiles it and writes the response. A worker error is reported with its code and status, which the
+    /// parent raises again, and a kind for parents that fall back to it: 400 is an invalid request, 413 an output limit,
+    /// <c>unsupported-reference-set</c> an unavailable reference set and any other error a compiler failure; cancellation is a
+    /// deadline and anything else an internal failure.
     /// </summary>
     public static async Task RunAsync<TRequest, TResponse>(Stream input, Stream output, CompilerProcessIsolationOptions limits, string displayName, Func<TRequest, CancellationToken, Task<TResponse>> compile)
         where TRequest : class
@@ -91,7 +102,7 @@ public static class CompilerChildHost
                 { Code: "unsupported-reference-set" } => CompilerChildFailureKind.ReferenceSetUnavailable,
                 _ => CompilerChildFailureKind.CompilerFailure
             };
-            await WriteFailureAsync(kind, exception.PublicMessage).ConfigureAwait(false);
+            await CompilerChildProtocol.WriteFailureAsync<TResponse>(output, kind, exception.PublicMessage, limits.MaximumResponseBytes, CancellationToken.None, exception.Code, exception.StatusCode).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

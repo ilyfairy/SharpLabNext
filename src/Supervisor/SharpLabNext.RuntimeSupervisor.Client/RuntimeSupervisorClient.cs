@@ -252,21 +252,8 @@ public sealed class RuntimeSupervisorClient : IRuntimeSupervisorClient
         catch (Exception exception) when (exception is JsonException or InvalidOperationException) { }
 
         var statusCode = (int)response.StatusCode;
-        var category = statusCode switch
-        {
-            400 => WorkerErrorCategory.InvalidArgument,
-            404 => WorkerErrorCategory.NotFound,
-            408 => WorkerErrorCategory.DeadlineExceeded,
-            422 => WorkerErrorCategory.IncompatibleArtifact,
-            413 or 429 => WorkerErrorCategory.ResourceExhausted,
-            499 => WorkerErrorCategory.Cancelled,
-            501 => WorkerErrorCategory.UnsupportedCapability,
-            502 or 503 or 504 => WorkerErrorCategory.Unavailable,
-            _ => WorkerErrorCategory.Internal
-        };
-        var retryable = category is WorkerErrorCategory.DeadlineExceeded
-            or WorkerErrorCategory.Unavailable
-            or WorkerErrorCategory.Internal;
+        var category = WorkerErrorCategories.FromHttpStatus(statusCode);
+        var retryable = WorkerErrorCategories.IsRetryable(category);
         throw Failure(code ?? $"runtime-supervisor-http-{statusCode}", category, publicMessage ?? PublicMessage(category), retryable, statusCode, innerException: null, traceId);
     }
 

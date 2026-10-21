@@ -205,7 +205,7 @@ public sealed class CompilerProcessRunner : ICompilerProcessRunner, IDisposable
         }
 
         if (response.Failure is { } failure)
-            throw new CompilerChildReportedException(failure.Kind, failure.PublicMessage);
+            throw new CompilerChildReportedException(failure.Kind, failure.PublicMessage, failure.Code, failure.StatusCode);
         return response.Result ?? throw new CompilerProcessProtocolException($"The compiler process returned an empty response. stderr bytes: {Encoding.UTF8.GetByteCount(standardError)}.");
     }
 
@@ -379,9 +379,9 @@ public static class CompilerChildProtocol
         where TResponse : class =>
         await WriteResponseAsync(output, new CompilerChildResponse<TResponse>(SchemaVersion, response, null), maximumBytes, cancellationToken).ConfigureAwait(false);
 
-    public static async Task WriteFailureAsync<TResponse>(Stream output, CompilerChildFailureKind kind, string publicMessage, int maximumBytes, CancellationToken cancellationToken)
+    public static async Task WriteFailureAsync<TResponse>(Stream output, CompilerChildFailureKind kind, string publicMessage, int maximumBytes, CancellationToken cancellationToken, string? code = null, int? statusCode = null)
         where TResponse : class =>
-        await WriteResponseAsync(output, new CompilerChildResponse<TResponse>(SchemaVersion, null, new CompilerChildFailure(kind, publicMessage)), maximumBytes, cancellationToken).ConfigureAwait(false);
+        await WriteResponseAsync(output, new CompilerChildResponse<TResponse>(SchemaVersion, null, new CompilerChildFailure(kind, publicMessage, code, statusCode)), maximumBytes, cancellationToken).ConfigureAwait(false);
 
     public static CompilerChildResponse<TResponse> DeserializeResponse<TResponse>(byte[] bytes)
         where TResponse : class
@@ -426,7 +426,8 @@ public sealed record CompilerChildRequest<TRequest>(int SchemaVersion, TRequest 
 public sealed record CompilerChildResponse<TResponse>(int SchemaVersion, TResponse? Result, CompilerChildFailure? Failure)
     where TResponse : class;
 
-public sealed record CompilerChildFailure(CompilerChildFailureKind Kind, string PublicMessage);
+/// <param name="Code">The worker error the child raised, with <paramref name="StatusCode"/>, so the parent reports the same error.</param>
+public sealed record CompilerChildFailure(CompilerChildFailureKind Kind, string PublicMessage, string? Code = null, int? StatusCode = null);
 
 public enum CompilerChildFailureKind
 {
@@ -461,8 +462,10 @@ public sealed class CompilerProcessMemoryLimitExceededException(long limitBytes,
 
 public sealed class CompilerProcessProtocolException(string message, Exception? innerException = null) : CompilerProcessException(message, innerException);
 
-public sealed class CompilerChildReportedException(CompilerChildFailureKind kind, string publicMessage) : CompilerProcessException(publicMessage)
+public sealed class CompilerChildReportedException(CompilerChildFailureKind kind, string publicMessage, string? code = null, int? statusCode = null) : CompilerProcessException(publicMessage)
 {
     public CompilerChildFailureKind Kind { get; } = kind;
     public string PublicMessage { get; } = publicMessage;
+    public string? Code { get; } = code;
+    public int? StatusCode { get; } = statusCode;
 }

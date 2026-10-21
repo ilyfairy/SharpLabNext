@@ -123,19 +123,8 @@ public sealed class ToolchainWorkerClient(HttpClient httpClient, ToolchainWorker
         catch (JsonException) { }
 
         var statusCode = (int)response.StatusCode;
-        var category = statusCode switch
-        {
-            StatusCodes.BadRequest => WorkerErrorCategory.InvalidArgument,
-            StatusCodes.NotFound => WorkerErrorCategory.NotFound,
-            StatusCodes.RequestTimeout => WorkerErrorCategory.DeadlineExceeded,
-            StatusCodes.PayloadTooLarge => WorkerErrorCategory.ResourceExhausted,
-            499 => WorkerErrorCategory.Cancelled,
-            StatusCodes.ServiceUnavailable => WorkerErrorCategory.Unavailable,
-            _ => WorkerErrorCategory.Internal
-        };
-        var retryable = category is WorkerErrorCategory.DeadlineExceeded
-            or WorkerErrorCategory.Unavailable
-            or WorkerErrorCategory.Internal;
+        var category = WorkerErrorCategories.FromHttpStatus(statusCode);
+        var retryable = WorkerErrorCategories.IsRetryable(category);
         return Failure(code ?? $"worker-http-{statusCode}", category, detail ?? PublicMessage(category), retryable, safeToRetry: retryable, traceId ?? "worker-client", settings.ExpectedWorkerImageId ?? "unknown", statusCode, innerException: null, workerId ?? settings.WorkerId);
     }
 
@@ -325,13 +314,4 @@ public sealed class ToolchainWorkerClient(HttpClient httpClient, ToolchainWorker
         WorkerErrorCategory.Unavailable => "The toolchain worker is unavailable.",
         _ => "The toolchain worker failed to process the build."
     };
-
-    private static class StatusCodes
-    {
-        public const int BadRequest = (int)HttpStatusCode.BadRequest;
-        public const int NotFound = (int)HttpStatusCode.NotFound;
-        public const int RequestTimeout = (int)HttpStatusCode.RequestTimeout;
-        public const int PayloadTooLarge = (int)HttpStatusCode.RequestEntityTooLarge;
-        public const int ServiceUnavailable = (int)HttpStatusCode.ServiceUnavailable;
-    }
 }

@@ -73,7 +73,7 @@ public sealed class CompilerSandboxProcessRunner : ICompilerProcessRunner, IDisp
             try { envelope = CompilerChildProtocol.DeserializeResponse<TResponse>(responseBytes); }
             catch (Exception exception) when (exception is JsonException or InvalidDataException) { throw new CompilerProcessProtocolException("The compiler sandbox returned an invalid response.", exception); }
             if (envelope.Failure is { } failure)
-                throw new CompilerChildReportedException(failure.Kind, failure.PublicMessage);
+                throw new CompilerChildReportedException(failure.Kind, failure.PublicMessage, failure.Code, failure.StatusCode);
             return envelope.Result ?? throw new CompilerProcessProtocolException("The compiler sandbox returned an empty response.");
         }
     }
