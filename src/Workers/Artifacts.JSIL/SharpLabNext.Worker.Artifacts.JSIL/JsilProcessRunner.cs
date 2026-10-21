@@ -89,6 +89,11 @@ internal sealed class JsilProcessRunner(JsilWorkerSettings settings, ArtifactWor
         startInfo.ArgumentList.Add("--out");
         startInfo.ArgumentList.Add(outputDirectory);
         startInfo.ArgumentList.Add(assemblyPath);
+        // The translator reads an untrusted assembly: it gets none of the worker's configuration (service token, endpoints).
+        var path = Environment.GetEnvironmentVariable("PATH");
+        startInfo.Environment.Clear();
+        if (!string.IsNullOrWhiteSpace(path))
+            startInfo.Environment["PATH"] = path;
         startInfo.Environment["MONO_GC_PARAMS"] =
             $"max-heap-size={settings.MaximumProcessWorkingSetBytes}";
         startInfo.Environment["HOME"] = Path.GetDirectoryName(assemblyPath)!;
