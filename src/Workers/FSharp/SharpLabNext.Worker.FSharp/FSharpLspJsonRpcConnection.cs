@@ -52,7 +52,12 @@ internal sealed class FSharpLspJsonRpcConnection(WebSocket socket, FSharpLanguag
             await HandleRequestAsync(id.Clone(), method, root, cancellationToken).ConfigureAwait(false);
             return;
         }
-        await HandleNotificationAsync(method, root, cancellationToken).ConfigureAwait(false);
+        // A notification has no response: LSP drops a bad one instead of the connection.
+        try
+        {
+            await HandleNotificationAsync(method, root, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is FSharpLspInvalidParamsException or FSharpLspLimitExceededException or FSharpLspContentModifiedException or JsonException) { }
     }
 
     private async Task HandleRequestAsync(JsonElement id, string method, JsonElement root, CancellationToken cancellationToken)
@@ -164,26 +169,38 @@ internal sealed class FSharpLspJsonRpcConnection(WebSocket socket, FSharpLanguag
         return parameters.Deserialize<T>(JsonOptions) ?? throw new FSharpLspInvalidParamsException("Request parameters are invalid.");
     }
 
+    // A frame the protocol cannot carry closes the connection like the other LSP endpoints; malformed JSON is answered and skipped.
     private async Task<JsonDocument?> ReceiveAsync(CancellationToken cancellationToken)
     {
         var buffer = new byte[16 * 1024];
-        using var content = new MemoryStream();
         while (true)
         {
-            var result = await socket.ReceiveAsync(buffer, cancellationToken).ConfigureAwait(false);
-            if (result.MessageType == WebSocketMessageType.Close) return null;
-            if (result.MessageType != WebSocketMessageType.Text) throw new FSharpLspInvalidParamsException("LSP WebSocket frames must be UTF-8 text.");
-            content.Write(buffer, 0, result.Count);
-            if (content.Length > limits.MaxMessageBytes) throw new FSharpLspLimitExceededException("LSP message exceeds the configured size limit.");
-            if (result.EndOfMessage) break;
-        }
-        try
-        {
-            return JsonDocument.Parse(content.ToArray(), new JsonDocumentOptions { MaxDepth = 64 });
-        }
-        catch (JsonException exception)
-        {
-            throw new FSharpLspInvalidParamsException($"Invalid LSP JSON: {exception.Message}");
+            using var content = new MemoryStream();
+            while (true)
+            {
+                var result = await socket.ReceiveAsync(buffer, cancellationToken).ConfigureAwait(false);
+                if (result.MessageType == WebSocketMessageType.Close) return null;
+                if (result.MessageType != WebSocketMessageType.Text)
+                {
+                    await socket.CloseAsync(WebSocketCloseStatus.InvalidMessageType, "LSP requires JSON text messages.", cancellationToken).ConfigureAwait(false);
+                    return null;
+                }
+                if (content.Length + result.Count > limits.MaxMessageBytes)
+                {
+                    await socket.CloseAsync(WebSocketCloseStatus.MessageTooBig, "LSP message exceeds the configured limit.", cancellationToken).ConfigureAwait(false);
+                    return null;
+                }
+                content.Write(buffer, 0, result.Count);
+                if (result.EndOfMessage) break;
+            }
+            try
+            {
+                return JsonDocument.Parse(content.ToArray(), new JsonDocumentOptions { MaxDepth = 64 });
+            }
+            catch (JsonException)
+            {
+                await SendAsync(new { jsonrpc = "2.0", id = (object?)null, error = new { code = -32700, message = "Parse error" } }, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 

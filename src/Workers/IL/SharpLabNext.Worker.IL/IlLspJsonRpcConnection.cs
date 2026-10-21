@@ -101,7 +101,12 @@ internal sealed class IlLspJsonRpcConnection(WebSocket socket, IlLanguageSession
 
         if (!root.TryGetProperty("id", out var id))
         {
-            await HandleNotificationAsync(method, message, cancellationToken).ConfigureAwait(false);
+            // A notification has no response: LSP drops a bad one instead of the connection.
+            try
+            {
+                await HandleNotificationAsync(method, message, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IlLspInvalidParamsException or IlLspLimitExceededException or IlLspContentModifiedException or JsonException) { }
             return;
         }
 

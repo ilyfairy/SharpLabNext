@@ -49,6 +49,8 @@ public sealed class LspWebSocketEndpointTests : IClassFixture<RoslynStableWorker
         var data = diagnosticParams.GetProperty("diagnostics")[0].GetProperty("data");
         Assert.Equal(2, data.GetProperty("documentVersion").GetInt64());
 
+        // A notification over the edit limit is dropped; the connection keeps serving the next messages.
+        await SendAsync(socket, new { jsonrpc = "2.0", method = "textDocument/didChange", @params = new { textDocument = new { uri = "file:///Program.cs", version = 3 }, contentChanges = Enumerable.Repeat(new { text = "x" }, 101).ToArray() } });
         await SendAsync(socket, new { jsonrpc = "2.0", method = "textDocument/didChange", @params = new { textDocument = new { uri = "file:///Program.cs", version = 3 }, contentChanges = new[] { new { text = "System.Console." } } } });
         await SendAsync(socket, new { jsonrpc = "2.0", id = 3, method = "textDocument/completion", @params = new { textDocument = new { uri = "file:///Program.cs" }, position = new { line = 0, character = 15 }, context = new { triggerKind = 1, triggerCharacter = (string?)null } } });
 
