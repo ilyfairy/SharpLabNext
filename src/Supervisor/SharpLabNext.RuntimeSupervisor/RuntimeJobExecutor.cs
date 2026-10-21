@@ -201,7 +201,9 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
             }
             var maximumDeadline = DateTimeOffset.UtcNow.AddSeconds(policy.MaximumDurationSeconds);
             var effectiveDeadline = requestedDeadlineUtc < maximumDeadline ? requestedDeadlineUtc : maximumDeadline;
-            using var deadline = new CancellationTokenSource(effectiveDeadline - DateTimeOffset.UtcNow);
+            // A job that waited in the queue past its deadline times out like any other, instead of failing to create its timer.
+            var remaining = effectiveDeadline - DateTimeOffset.UtcNow;
+            using var deadline = new CancellationTokenSource(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero);
             using var execution = CancellationTokenSource.CreateLinkedTokenSource(operation.CancellationToken, deadline.Token);
 
             Append(operation, new ProgressOperationEventPayload("artifact", "Resolving immutable artifact.", 0.05));
