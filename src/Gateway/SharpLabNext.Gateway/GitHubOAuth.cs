@@ -312,8 +312,18 @@ public sealed class GitHubOAuthClient(HttpClient httpClient, GitHubOAuthOptions 
         };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         using var response = await httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        var body = await response.Content.ReadFromJsonAsync<OAuthTokenResponse>(cancellationToken: cancellationToken).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode || body is null || string.IsNullOrWhiteSpace(body.AccessToken))
+        if (!response.IsSuccessStatusCode)
+            throw new GitHubOAuthException("GitHub rejected the OAuth authorization code.");
+        OAuthTokenResponse? body;
+        try
+        {
+            body = await response.Content.ReadFromJsonAsync<OAuthTokenResponse>(cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is System.Text.Json.JsonException or NotSupportedException)
+        {
+            throw new GitHubOAuthException("GitHub returned an unreadable OAuth token response.");
+        }
+        if (body is null || string.IsNullOrWhiteSpace(body.AccessToken))
             throw new GitHubOAuthException("GitHub rejected the OAuth authorization code.");
         return body.AccessToken;
     }

@@ -261,7 +261,8 @@ internal sealed class OperationCommandWebSocket(OperationControlService control,
                     await outbound.WriteAsync(message, subscriptionCancellation.Token).ConfigureAwait(false);
                 }
             }
-            catch (Exception exception) when (exception is OperationCanceledException or ChannelClosedException) { }
+            // An operation that expired after the subscription was accepted simply ends its event stream.
+            catch (Exception exception) when (exception is OperationCanceledException or ChannelClosedException or KeyNotFoundException) { }
             finally
             {
                 if (subscriptions.TryGetValue(operationId, out var current) && ReferenceEquals(current, subscriptionCancellation))

@@ -297,6 +297,7 @@ public sealed class GatewayLanguageSessionState : IDisposable
         WorkspaceRevision = workspaceRevision;
         SelectionRevision = selectionRevision;
         ExpiresAtUtc = expiresAtUtc;
+        Closed = _closed.Token;
     }
 
     public string SessionId { get; }
@@ -309,20 +310,14 @@ public sealed class GatewayLanguageSessionState : IDisposable
     public long WorkspaceRevision { get; }
     public long SelectionRevision { get; }
     public DateTimeOffset ExpiresAtUtc { get; }
-    public CancellationToken Closed => _closed.Token;
+    public CancellationToken Closed { get; }
 
     public bool TryAttach() => Interlocked.CompareExchange(ref _attached, 1, 0) == 0;
 
-    public void Close()
-    {
-        try
-        {
-            _closed.Cancel();
-        }
-        catch (ObjectDisposedException) { }
-    }
+    public void Close() => _closed.Cancel();
 
-    public void Dispose() => _closed.Dispose();
+    // Only cancelled, never disposed: a connection attaching while the session closes sees a cancelled token, not a disposed one.
+    public void Dispose() => Close();
 }
 
 public sealed class GatewayLanguageSessionConnection(GatewayLanguageSessionState state) : IDisposable
