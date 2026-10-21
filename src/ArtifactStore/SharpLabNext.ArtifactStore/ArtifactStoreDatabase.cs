@@ -14,7 +14,7 @@ internal sealed class ArtifactStoreDatabase
 
     public ArtifactStoreDatabase(string databasePath)
     {
-        var builder = new SqliteConnectionStringBuilder { DataSource = databasePath, Mode = SqliteOpenMode.ReadWriteCreate, Cache = SqliteCacheMode.Shared, Pooling = true, ForeignKeys = true, DefaultTimeout = 5 };
+        var builder = new SqliteConnectionStringBuilder { DataSource = databasePath, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = true, ForeignKeys = true, DefaultTimeout = 5 };
         _connectionString = builder.ToString();
     }
 

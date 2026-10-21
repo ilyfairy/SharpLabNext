@@ -218,8 +218,6 @@ static async Task WriteProblemAsync(HttpContext context)
             (StatusCodes.Status400BadRequest, "Artifact request is invalid", validation.Message),
         ArtifactNotFoundException notFound =>
             (StatusCodes.Status404NotFound, "Artifact was not found", notFound.Message),
-        ArtifactConflictException conflict =>
-            (StatusCodes.Status409Conflict, "Artifact conflict", conflict.Message),
         ArtifactLimitExceededException limit =>
             (StatusCodes.Status413PayloadTooLarge, "Artifact limit exceeded", limit.Message),
         BadHttpRequestException badRequest =>

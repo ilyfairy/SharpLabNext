@@ -409,8 +409,18 @@ internal sealed class LocalArtifactStore : IDisposable
 
         if (alreadyExisted)
         {
-            await VerifyExistingFileAsync(destinationPath, staged.ContentRef, staged.Size, cancellationToken).ConfigureAwait(false);
-            File.Delete(staged.TemporaryPath);
+            try
+            {
+                await VerifyExistingFileAsync(destinationPath, staged.ContentRef, staged.Size, cancellationToken).ConfigureAwait(false);
+                File.Delete(staged.TemporaryPath);
+            }
+            catch (ArtifactCorruptedException)
+            {
+                // The stored copy is damaged and the staged one was verified against the same digest: it repairs the store
+                // instead of every later upload of this content failing.
+                File.Move(staged.TemporaryPath, destinationPath, overwrite: true);
+                StorageSafety.EnsureNotLink(new FileInfo(destinationPath));
+            }
         }
         else
         {

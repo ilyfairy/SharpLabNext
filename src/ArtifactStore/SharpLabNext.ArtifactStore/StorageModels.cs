@@ -11,8 +11,6 @@ internal sealed record PublishedContent(ContentRef ContentRef, string Digest, st
 
 internal sealed record StoredArtifactMetadata(ArtifactBundleDescriptor Descriptor, string RelativePath, long TotalSize, DateTimeOffset ExpiresAt);
 
-internal sealed record ArtifactEntryMetadata(string Path, string Role, long Size, string Digest, ContentRef ContentRef);
-
 internal sealed record LeaseMetadata(string LeaseToken, ArtifactRef ArtifactRef, string Owner, DateTimeOffset ExpiresAt);
 
 internal sealed record GarbageCollectionPlan(int ExpiredLeasesDeleted, IReadOnlyList<string> ArtifactRelativePaths, IReadOnlyList<ContentDeletion> Contents);

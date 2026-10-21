@@ -27,8 +27,6 @@ public sealed class ArtifactBundlePublisher(IArtifactStoreClient artifactStore)
         ArgumentNullException.ThrowIfNull(manifest);
         ArgumentNullException.ThrowIfNull(contents);
         ArtifactIdentity.Validate(manifest);
-        if (manifest.ArtifactId != ArtifactIdentity.Compute(manifest))
-            throw new ArgumentException("The artifact manifest identity is not canonical.", nameof(manifest));
 
         var normalized = contents.Select(content =>
             {

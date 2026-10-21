@@ -86,6 +86,24 @@ public sealed class ArtifactStoreIntegrationTests
     }
 
     [Fact]
+    public async Task ADamagedStoredContentIsRepairedByTheNextUploadOfIt()
+    {
+        await using var server = await ArtifactStoreProcess.StartAsync(TestContext.Current.CancellationToken);
+        var bytes = Encoding.UTF8.GetBytes("content repaired by a later upload");
+        var contentRef = ContentIdentity.Compute(bytes);
+        _ = await server.Client.PutContentAsync(contentRef, new MemoryStream(bytes, writable: false), bytes.LongLength, cancellationToken: TestContext.Current.CancellationToken);
+        var stored = Directory.EnumerateFiles(server.RootPath, ArtifactStoreProtocol.GetDigest(contentRef), SearchOption.AllDirectories).Single();
+        await File.WriteAllBytesAsync(stored, new byte[bytes.Length], TestContext.Current.CancellationToken);
+
+        _ = await server.Client.PutContentAsync(contentRef, new MemoryStream(bytes, writable: false), bytes.LongLength, cancellationToken: TestContext.Current.CancellationToken);
+
+        await using var content = await server.Client.OpenContentReadAsync(contentRef, TestContext.Current.CancellationToken);
+        using var read = new MemoryStream();
+        await content.Content.CopyToAsync(read, TestContext.Current.CancellationToken);
+        Assert.Equal(bytes, read.ToArray());
+    }
+
+    [Fact]
     public async Task ArtifactSentAgainWithReorderedMetadataIsARepeatUpload()
     {
         await using var server = await ArtifactStoreProcess.StartAsync(TestContext.Current.CancellationToken);

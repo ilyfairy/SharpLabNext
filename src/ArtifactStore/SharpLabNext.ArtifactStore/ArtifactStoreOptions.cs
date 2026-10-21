@@ -40,7 +40,7 @@ public sealed class ArtifactStoreOptions
             throw new InvalidOperationException("Artifact Store TTL limits are invalid.");
         }
 
-        if (MaximumLeaseDuration <= TimeSpan.Zero || CleanupInterval <= TimeSpan.Zero || CleanupBatchSize <= 0)
+        if (MaximumLeaseDuration <= TimeSpan.Zero || CleanupInterval <= TimeSpan.Zero || CleanupBatchSize is <= 0 or > 100_000)
         {
             throw new InvalidOperationException("Artifact Store lease or cleanup limits are invalid.");
         }
