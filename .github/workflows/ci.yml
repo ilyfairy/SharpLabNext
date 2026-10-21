@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+  # Pull requests get the backend, SDK package and frontend checks; the image end-to-end job stays on main.
+  pull_request:
   workflow_dispatch:
 
 permissions:
