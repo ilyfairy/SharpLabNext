@@ -761,11 +761,6 @@
         "sha256": "d01510636cb7a4598f76fb01c8d2cf59898def757fd536049a92c359cd9c71fb"
       }
     ],
-    "peachpie": {
-      "version": "1.1.13",
-      "commit": "608bf30cf3f43f97e32825076a2cfdaa25043e50",
-      "licenseUrl": "https://raw.githubusercontent.com/peachpiecompiler/peachpie/608bf30cf3f43f97e32825076a2cfdaa25043e50/LICENSE.txt"
-    },
     "dotcl": {
       "version": "0.1.26",
       "commit": "01894b57b65959eb6e5317e873c652b542454adc",
