@@ -31,4 +31,29 @@ public sealed class GSharpLanguageSessionServiceTests
             GSharpTestSettings.DeleteRoot(root);
         }
     }
+
+    [Fact]
+    public async Task OpenSessionsAreBounded()
+    {
+        var root = GSharpTestSettings.CreateRoot();
+        try
+        {
+            var server = new GSharpLanguageServer(GSharpTestSettings.CreateSettings(), GSharpTestSettings.Identity);
+            var service = new StdioLanguageServerSessionService(server, new LanguageServerSettings(Path.Combine(root, "work"), GSharpToolchain.DefaultLimits, TimeSpan.FromMinutes(5), MaximumSessions: 1), GSharpTestSettings.LoadManifest(), NullLoggerFactory.Instance);
+            var build = GSharpTestSettings.CreateRequest(BuildTarget.CompileCheck, "package Session\n\nlet answer = 42\n");
+            var request = new OpenLanguageSessionRequest("request-session", "pipeline-session", GSharpToolchain.LanguageId, GSharpToolchain.ToolchainId, build.ReferenceSetId, build.Workspace);
+
+            var first = await service.OpenAsync(request, TestContext.Current.CancellationToken);
+            var exception = await Assert.ThrowsAsync<LanguageWorkerRequestException>(() => service.OpenAsync(request, TestContext.Current.CancellationToken));
+            Assert.True(await service.CloseAsync(first.SessionId, TestContext.Current.CancellationToken));
+            var reopened = await service.OpenAsync(request, TestContext.Current.CancellationToken);
+
+            Assert.Equal("session-capacity-exhausted", exception.Code);
+            Assert.True(await service.CloseAsync(reopened.SessionId, TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            GSharpTestSettings.DeleteRoot(root);
+        }
+    }
 }

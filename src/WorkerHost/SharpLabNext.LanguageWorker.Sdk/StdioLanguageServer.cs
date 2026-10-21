@@ -30,14 +30,19 @@ public interface IStdioLanguageServer
     ProcessStartInfo CreateProcess(string toolchainId, string sessionRoot);
 }
 
-/// <summary>Where sessions run, their process limits and lifetime (<c>Worker:WorkRoot</c>, process limits, <c>Worker:SessionTtlMinutes</c>).</summary>
-public sealed record LanguageServerSettings(string WorkRoot, CompilerProcessLimits Limits, TimeSpan SessionTtl)
+/// <summary>
+/// Where sessions run, their process limits, lifetime and number (<c>Worker:WorkRoot</c>, process limits, <c>Worker:SessionTtlMinutes</c>,
+/// <c>Worker:MaximumSessions</c>).
+/// </summary>
+public sealed record LanguageServerSettings(string WorkRoot, CompilerProcessLimits Limits, TimeSpan SessionTtl, int MaximumSessions = 64)
 {
     public static LanguageServerSettings FromConfiguration(IConfiguration configuration, string defaultWorkRootName, CompilerProcessLimits? defaultLimits = null)
     {
         var compiler = ExternalCompilerSettings.FromConfiguration(configuration, defaultWorkRootName, defaultLimits);
-        var ttlMinutes = WorkerConfiguration.BoundedInt(WorkerConfiguration.Section(configuration)["SessionTtlMinutes"], 15, 1, 24 * 60, "Worker:SessionTtlMinutes");
-        return new LanguageServerSettings(compiler.WorkRoot, compiler.Limits, TimeSpan.FromMinutes(ttlMinutes));
+        var section = WorkerConfiguration.Section(configuration);
+        var ttlMinutes = WorkerConfiguration.BoundedInt(section["SessionTtlMinutes"], 15, 1, 24 * 60, "Worker:SessionTtlMinutes");
+        var maximumSessions = WorkerConfiguration.BoundedInt(section["MaximumSessions"], 64, 1, 4096, "Worker:MaximumSessions");
+        return new LanguageServerSettings(compiler.WorkRoot, compiler.Limits, TimeSpan.FromMinutes(ttlMinutes), maximumSessions);
     }
 }
 
@@ -56,15 +61,29 @@ public static class StdioLanguageServerServiceCollectionExtensions
 public sealed class StdioLanguageServerSessionService(IStdioLanguageServer server, LanguageServerSettings settings, LanguageWorkerCapabilityManifest manifest, ILoggerFactory loggerFactory) : ILanguageWorkerSessionService
 {
     private readonly ConcurrentDictionary<string, StdioLanguageSession> _sessions = new(StringComparer.Ordinal);
+    private readonly Lock _openGate = new();
 
     public Task<LanguageSession> OpenAsync(OpenLanguageSessionRequest request, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         server.ValidateSession(request);
+        foreach (var file in request.Workspace.Files)
+            _ = WorkspaceValidator.NormalizeRelativePath(file.Path, server.DisplayName);
         var sessionId = $"{manifest.LanguageId}_{Guid.NewGuid():N}";
-        var session = new LanguageSession(sessionId, manifest.LanguageId, request.ToolchainId, server.ServerVersion(request.ToolchainId), ContractSchemaVersions.Lsp, request.Workspace.Revision, request.Workspace.SelectionRevision, DateTimeOffset.UtcNow.Add(settings.SessionTtl));
-        if (!_sessions.TryAdd(sessionId, new StdioLanguageSession(session, request.Workspace)))
-            throw new InvalidOperationException($"A unique {server.DisplayName} language session ID could not be allocated.");
+        var now = DateTimeOffset.UtcNow;
+        var session = new LanguageSession(sessionId, manifest.LanguageId, request.ToolchainId, server.ServerVersion(request.ToolchainId), ContractSchemaVersions.Lsp, request.Workspace.Revision, request.Workspace.SelectionRevision, now.Add(settings.SessionTtl));
+        lock (_openGate)
+        {
+            foreach (var (id, expired) in _sessions.Where(pair => pair.Value.Session.ExpiresAtUtc <= now).ToList())
+            {
+                if (_sessions.TryRemove(id, out _))
+                    expired.Dispose();
+            }
+            if (_sessions.Count >= settings.MaximumSessions)
+                throw new LanguageWorkerRequestException("session-capacity-exhausted", $"Too many {server.DisplayName} language sessions are open.", StatusCodes.Status429TooManyRequests);
+            if (!_sessions.TryAdd(sessionId, new StdioLanguageSession(session, request.Workspace, settings.SessionTtl)))
+                throw new InvalidOperationException($"A unique {server.DisplayName} language session ID could not be allocated.");
+        }
         return Task.FromResult(session);
     }
 
@@ -101,26 +120,34 @@ public sealed class StdioLanguageServerSessionService(IStdioLanguageServer serve
     }
 }
 
-internal sealed class StdioLanguageSession(LanguageSession session, WorkspaceSnapshot workspace) : IDisposable
+/// <summary>
+/// One session: it ends on close and when its lifetime elapses, which also stops a connected language server. The source is only
+/// cancelled, never disposed, so a connection racing a close sees a cancelled token instead of a disposed one.
+/// </summary>
+internal sealed class StdioLanguageSession : IDisposable
 {
-    private readonly CancellationTokenSource _closed = new();
+    private readonly CancellationTokenSource _closed;
     private int _attached;
 
-    public LanguageSession Session { get; } = session;
+    public StdioLanguageSession(LanguageSession session, WorkspaceSnapshot workspace, TimeSpan lifetime)
+    {
+        Session = session;
+        Workspace = workspace;
+        _closed = new CancellationTokenSource(lifetime);
+        CancellationToken = _closed.Token;
+    }
 
-    public WorkspaceSnapshot Workspace { get; } = workspace;
+    public LanguageSession Session { get; }
 
-    public CancellationToken CancellationToken => _closed.Token;
+    public WorkspaceSnapshot Workspace { get; }
+
+    public CancellationToken CancellationToken { get; }
 
     public bool TryAttach() => Interlocked.CompareExchange(ref _attached, 1, 0) == 0;
 
     public void Detach() => Volatile.Write(ref _attached, 0);
 
-    public void Dispose()
-    {
-        _closed.Cancel();
-        _closed.Dispose();
-    }
+    public void Dispose() => _closed.Cancel();
 }
 
 /// <summary>Bridges one WebSocket (one LSP message per text frame) to a language server process (<c>Content-Length</c> framing).</summary>
