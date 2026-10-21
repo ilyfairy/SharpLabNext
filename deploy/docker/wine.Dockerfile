@@ -249,10 +249,12 @@ find /opt/msvc/bin -mindepth 2 -maxdepth 2 -type f -name msvcenv.sh -exec sh -c 
 rm -rf /tmp/prefix /tmp/msvc-wine* /tmp/devpack* /tmp/netfxsdk* /tmp/VisualStudio.vsman
 EOF2
 
-# cl.exe runs under Wine as root inside the worker, against the .NET Framework 4.8 prefix.
+# cl.exe runs under Wine as root inside the worker, against the .NET Framework 4.8 prefix. Its drives only reach what a
+# build needs: Z: is a view holding opt/msvc and opt/netfxsdk (the paths msvc-wine writes as z:\opt\...), M: holds the
+# compiler binaries and D: is the job root, so neither the worker's files nor /run/secrets are reachable by drive path.
 FROM wine AS worker-cppcli
 ARG CPPCLI_COMPILER_VERSION
-ENV WINEPREFIX=/opt/wine-dotnet ASPNETCORE_URLS=http://+:8080 SHARPLABNEXT_ASSEMBLY=SharpLabNext.Worker.CppCli.dll Worker__CompilerVersion=${CPPCLI_COMPILER_VERSION}
+ENV WINEPREFIX=/opt/wine-dotnet ASPNETCORE_URLS=http://+:8080 SHARPLABNEXT_ASSEMBLY=SharpLabNext.Worker.CppCli.dll Worker__CompilerVersion=${CPPCLI_COMPILER_VERSION} Worker__WorkRoot=/tmp/sharplabnext-cppcli
 COPY --from=aspnet /usr/share/dotnet/ /usr/share/dotnet/
 COPY --from=netfx48 /opt/prefix/ /opt/wine-dotnet/
 COPY --from=cppcli-toolchain /opt/msvc/ /opt/msvc/
@@ -262,12 +264,19 @@ COPY --from=publish SharpLabNext.Worker.CppCli/ /app/
 RUN <<EOF2
 set -eu
 ln -s /usr/share/dotnet/dotnet /usr/bin/dotnet
-mkdir -p /tmp/probe && cd /tmp/probe
+mkdir -p /opt/wine-view/opt
+ln -s /opt/msvc /opt/wine-view/opt/msvc
+ln -s /opt/netfxsdk /opt/wine-view/opt/netfxsdk
+ln -sfn /opt/wine-view "${WINEPREFIX}/dosdevices/z:"
+ln -s /opt/msvc "${WINEPREFIX}/dosdevices/m:"
+ln -s "${Worker__WorkRoot}" "${WINEPREFIX}/dosdevices/d:"
+test "$(ls "${WINEPREFIX}/dosdevices")" = "$(printf 'c:\nd:\nm:\nz:')"
+mkdir -p "${Worker__WorkRoot}/probe" && cd "${Worker__WorkRoot}/probe"
 printf '#using <mscorlib.dll>\nusing namespace System;\nint main() { Console::WriteLine("SharpLabNext C++/CLI"); return 0; }\n' > probe.cpp
-timeout --signal=KILL 180 /opt/msvc/bin/x64/cl /nologo /EHa /clr /MD /O2 /Z7 /utf-8 probe.cpp /Feprobe.exe /link /Brepro
+WINE_MSVC_RAW_STDOUT=1 timeout --signal=KILL 180 /opt/msvc/bin/x64/cl /nologo /EHa /clr /MD /O2 /Z7 /utf-8 probe.cpp /Feprobe.exe /link /Brepro
 test -s probe.exe
 "${WINESERVER}" -w
-cd / && rm -rf /tmp/probe
+cd / && rm -rf "${Worker__WorkRoot}"
 EOF2
 WORKDIR /app
 EXPOSE 8080

@@ -96,11 +96,12 @@ public sealed partial class CppCliToolchain(IExternalCompiler compiler, CppCliSe
         ExternalCompilerCommand.RequireRelativePath(sourcePath, nameof(sourcePath));
         ExternalCompilerCommand.RequireRelativePath(objectPath, nameof(objectPath));
         ExternalCompilerCommand.RequireRelativePath(outputPath, nameof(outputPath));
+        // Raw output: msvc-wine's msvctricks relay opens Unix FIFO paths through Wine, which the image's narrowed drives cannot reach.
         return ExternalCompilerCommand.Create(
             settings.CompilerPath,
             workingDirectory,
             ["PATH", "HOME", "WINEPREFIX", "DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "WINEDLLOVERRIDES"],
-            new Dictionary<string, string>(StringComparer.Ordinal) { ["WINEDEBUG"] = "-all", ["LANG"] = "C.UTF-8", ["LC_ALL"] = "C.UTF-8" },
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["WINEDEBUG"] = "-all", ["WINE_MSVC_RAW_STDOUT"] = "1", ["LANG"] = "C.UTF-8", ["LC_ALL"] = "C.UTF-8" },
             ["/nologo", "/EHa", "/clr", "/MD", optimize ? "/O2" : "/Od", "/utf-8", "/diagnostics:column", "/experimental:deterministic", sourcePath, $"/Fo{objectPath}", $"/Fe{outputPath}", "/link", "/Brepro"]);
     }
 
