@@ -11,12 +11,16 @@ public sealed class OperationStoreTests
         var store = new OperationStore();
 
         var first = store.Start("req-1", "key-1", OperationKind.Build, "trace-1", DateTimeOffset.UnixEpoch);
-        var second = store.Start("req-2", "key-1", OperationKind.Run, "trace-2", DateTimeOffset.UnixEpoch.AddSeconds(1));
+        var second = store.Start("req-2", "key-1", OperationKind.Build, "trace-2", DateTimeOffset.UnixEpoch.AddSeconds(1));
+        var otherKind = store.Start("req-3", "key-1", OperationKind.Run, "trace-3", DateTimeOffset.UnixEpoch.AddSeconds(2));
 
         Assert.False(first.Handle.IsExisting);
         Assert.True(second.Handle.IsExisting);
         Assert.Equal(first.Handle.OperationId, second.Handle.OperationId);
         Assert.Equal("req-1", second.Handle.RequestId);
+        // The same key on another kind of operation is a different operation, not a replay of the build.
+        Assert.False(otherKind.Handle.IsExisting);
+        Assert.NotEqual(first.Handle.OperationId, otherKind.Handle.OperationId);
     }
 
     [Fact]
@@ -109,7 +113,7 @@ public sealed class OperationStoreTests
         Assert.Equal(OperationStatus.Accepted, store.Get(active.Handle.OperationId)?.Status);
         Assert.Equal(OperationStatus.Failed, store.Get(recent.Handle.OperationId)?.Status);
         var replacement = store.Start("replacement", "expired-key", OperationKind.Build, "trace-4", DateTimeOffset.UnixEpoch.AddHours(2));
-        var recentReplay = store.Start("recent-replay", "recent-key", OperationKind.Build, "trace-5", DateTimeOffset.UnixEpoch.AddHours(2));
+        var recentReplay = store.Start("recent-replay", "recent-key", OperationKind.Jit, "trace-5", DateTimeOffset.UnixEpoch.AddHours(2));
         Assert.False(replacement.Handle.IsExisting);
         Assert.True(recentReplay.Handle.IsExisting);
         Assert.Equal(recent.Handle.OperationId, recentReplay.Handle.OperationId);

@@ -69,12 +69,14 @@ public sealed class OperationStore
         lock (_startGate)
         {
             RemoveExpiredTerminalOperationsCore(now);
-            if (_idempotency.TryGetValue(idempotencyKey, out var existingId) && _operations.TryGetValue(existingId, out var existing))
+            // A key replays an operation of the same kind only: another kind with the same key is a different operation.
+            var scopedKey = IdempotencyScope(kind, idempotencyKey);
+            if (_idempotency.TryGetValue(scopedKey, out var existingId) && _operations.TryGetValue(existingId, out var existing))
             {
                 return new OperationStart(new OperationHandle(existingId, existing.RequestId, existing.CreatedAtUtc, true), existing.Cancellation.Token);
             }
 
-            _idempotency.Remove(idempotencyKey);
+            _idempotency.Remove(scopedKey);
             if (_operations.Count >= _options.MaximumOperations)
             {
                 throw new OperationCapacityExceededException(_options.MaximumOperations);
@@ -87,7 +89,7 @@ public sealed class OperationStore
                 throw new InvalidOperationException("Failed to allocate a unique operation ID.");
             }
 
-            _idempotency.Add(idempotencyKey, operationId);
+            _idempotency.Add(scopedKey, operationId);
             AppendCore(entry, new AcceptedOperationEventPayload(requestId, kind), now);
             return new OperationStart(new OperationHandle(operationId, requestId, now, false), entry.Cancellation.Token);
         }
@@ -226,9 +228,9 @@ public sealed class OperationStore
                     continue;
                 }
 
-                if (_idempotency.TryGetValue(entry.IdempotencyKey, out var mappedOperationId) && StringComparer.Ordinal.Equals(mappedOperationId, entry.OperationId))
+                if (_idempotency.TryGetValue(IdempotencyScope(entry.Kind, entry.IdempotencyKey), out var mappedOperationId) && StringComparer.Ordinal.Equals(mappedOperationId, entry.OperationId))
                 {
-                    _idempotency.Remove(entry.IdempotencyKey);
+                    _idempotency.Remove(IdempotencyScope(entry.Kind, entry.IdempotencyKey));
                 }
 
                 entry.Cancellation.Dispose();
@@ -290,6 +292,8 @@ public sealed class OperationStore
 
     private static bool IsTerminal(OperationStatus status) =>
         status is OperationStatus.Completed or OperationStatus.Failed or OperationStatus.Cancelled;
+
+    private static string IdempotencyScope(OperationKind kind, string idempotencyKey) => $"{kind}:{idempotencyKey}";
 
     private sealed class OperationEntry(string operationId, string requestId, string idempotencyKey, OperationKind kind, string traceId, DateTimeOffset createdAtUtc)
     {

@@ -33,6 +33,9 @@ internal sealed class OperationControlService(CatalogDocument catalog, PipelineR
 
     public async Task<OperationControlResponse> StartBuildAsync(BuildRequest request, string traceId, CancellationToken cancellationToken)
     {
+        if (!HasOperationIdentity(request.RequestId, request.IdempotencyKey))
+            return InvalidOperationIdentity();
+
         var resolution = registry.Get(request.PipelineResolutionId, DateTimeOffset.UtcNow);
         if (resolution is null)
         {

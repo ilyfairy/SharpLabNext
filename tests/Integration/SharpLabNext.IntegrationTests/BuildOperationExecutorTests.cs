@@ -86,7 +86,7 @@ public sealed class BuildOperationExecutorTests
         executor.QueueBuild(rejected, CreateRequest(DateTimeOffset.UtcNow.AddMinutes(1)), "roslyn-stable");
 
         var state = operations.Get(rejected.Handle.OperationId);
-        var replay = operations.Start("third-retry", "third-key", OperationKind.Run, "trace-4", DateTimeOffset.UtcNow);
+        var replay = operations.Start("third-retry", "third-key", OperationKind.Build, "trace-4", DateTimeOffset.UtcNow);
         Assert.Equal(OperationStatus.Failed, state?.Status);
         Assert.Equal(WorkerErrorCategory.ResourceExhausted, state?.Error?.Category);
         Assert.True(state?.Error?.Retryable);
