@@ -243,8 +243,13 @@ public sealed class IlBuildServiceTests
         }
     }
 
-    [Fact]
-    public async Task BuildRejectsManifestResourceFilesystemAccessInsideCompilerChild()
+    // The second and third spellings hid the directive from the former comment/string scanner: ilasm reads /* */ comments and
+    // single-quoted names, which that scanner took for the start of a double-quoted string.
+    [Theory]
+    [InlineData(".mresource public Probe from 'appsettings.json'")]
+    [InlineData("/* \" */ .mresource public Probe from 'appsettings.json'")]
+    [InlineData(".class public '\"' {}\n.mresource public Probe from 'appsettings.json'")]
+    public async Task BuildRejectsManifestResourceFilesystemAccessInsideCompilerChild(string directive)
     {
         var root = IlTestSettings.CreateRoot();
         try
@@ -252,7 +257,7 @@ public sealed class IlBuildServiceTests
             var settings = IlTestSettings.Create(root);
             using var assembler = new IlAssemblerProcess(settings, NullLogger<IlAssemblerProcess>.Instance);
             var service = CreateService(settings, assembler);
-            var source = ".assembly ResourceProbe {}\n.mresource public Probe from 'appsettings.json'\n.class public Probe {}\n";
+            var source = $".assembly ResourceProbe {{}}\n{directive}\n.class public Probe {{}}\n";
             var execution = await service.ExecuteAsync(IlTestSettings.CreateRequest(BuildTarget.Artifact, [new WorkspaceFile("Probe.il", 1, source)], ["Probe.il"], BuildOutputKind.Library), TestContext.Current.CancellationToken);
 
             var result = Assert.IsType<BuildResult>(execution.Result);

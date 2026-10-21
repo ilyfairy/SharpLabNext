@@ -61,7 +61,10 @@ internal static class IlCompilerProgram
     {
         var source = CompositeIlSource.Create(request.Sources);
         var logger = new BoundedCompilerLogger(source, IlCompilerProtocol.MaxDiagnostics);
-        if (ContainsExternalResourceDirective(source.Text))
+        // .mresource is the only directive with which Mobius.ILasm reads a file (its name, from the process filesystem). The
+        // tokenizer has no preprocessor and only produces the directive from this exact text, so rejecting the text anywhere,
+        // comments and strings included, cannot be bypassed by lexing differences (block comments, single-quoted names).
+        if (source.Text.Contains(".mresource", StringComparison.OrdinalIgnoreCase))
         {
             logger.Error("Manifest resource directives are disabled because Mobius.ILasm 0.1.0 resolves resource paths from the process filesystem.");
             return new IlCompilerResponse(IlCompilerProtocol.Version, false, logger.Diagnostics, "external-resource-disabled");
@@ -98,46 +101,6 @@ internal static class IlCompilerProgram
 
     private static string Limit(string value, int maximum) =>
         value.Length <= maximum ? value : value[..maximum];
-
-    private static bool ContainsExternalResourceDirective(string text)
-    {
-        var inString = false;
-        var inLineComment = false;
-        for (var index = 0; index < text.Length; index++)
-        {
-            var current = text[index];
-            if (inLineComment)
-            {
-                if (current == '\n')
-                    inLineComment = false;
-                continue;
-            }
-            if (current == '"' && (index == 0 || text[index - 1] != '\\'))
-            {
-                inString = !inString;
-                continue;
-            }
-            if (inString)
-                continue;
-            if (current == '/' && index + 1 < text.Length && text[index + 1] == '/')
-            {
-                inLineComment = true;
-                index++;
-                continue;
-            }
-            if (current != '.')
-                continue;
-            const string directive = ".mresource";
-            if (index + directive.Length <= text.Length && text.AsSpan(index, directive.Length).Equals(directive, StringComparison.OrdinalIgnoreCase) && (index + directive.Length == text.Length || !IsDirectiveIdentifierCharacter(text[index + directive.Length])))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static bool IsDirectiveIdentifierCharacter(char value) =>
-        char.IsLetterOrDigit(value) || value is '_' or '.' or '$' or '?' or '@';
 
     private sealed class BoundedCompilerLogger(CompositeIlSource source, int maximumDiagnostics) : ILogger
     {
