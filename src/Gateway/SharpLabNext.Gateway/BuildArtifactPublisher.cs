@@ -114,7 +114,16 @@ public sealed class BuildArtifactPublisher(IArtifactStoreClient artifactStore, B
             throw new BuildArtifactPublishingException("A generic worker envelope cannot mix legacy PE fields.");
         var encoded = envelope.FileContentsBase64!;
         var expectedPaths = envelope.Manifest.Files.Select(static file => file.Path).Order(StringComparer.Ordinal).ToArray();
-        var actualPaths = encoded.Keys.Select(ArtifactPath.Normalize).Order(StringComparer.Ordinal).ToArray();
+        string[] actualPaths;
+        try
+        {
+            // Normalize only validates (it returns a valid path unchanged), so the keys below are the manifest paths.
+            actualPaths = encoded.Keys.Select(ArtifactPath.Normalize).Order(StringComparer.Ordinal).ToArray();
+        }
+        catch (ArgumentException exception)
+        {
+            throw new BuildArtifactPublishingException("The generic worker envelope names an invalid file path.", exception);
+        }
         if (!expectedPaths.SequenceEqual(actualPaths, StringComparer.Ordinal))
             throw new BuildArtifactPublishingException("The generic worker envelope does not contain every manifest file exactly once.");
         var result = new Dictionary<string, byte[]>(StringComparer.Ordinal);
