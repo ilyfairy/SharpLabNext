@@ -9,6 +9,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SharpLabNext.Contracts;
+using SharpLabNext.LanguageWorker.Sdk;
 using SharpLabNext.Observability;
 using SharpLabNext.Worker.Roslyn;
 using SharpLabNext.WorkerHost;
@@ -95,7 +96,7 @@ public sealed class WorkerEndpointTests : IClassFixture<RoslynStableWorkerFactor
         using var response = await client.PostAsJsonAsync("/api/v1/build", request, ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var buildResponse = await response.Content.ReadFromJsonAsync<WorkerBuildHttpResponse>(ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
+        var buildResponse = await response.Content.ReadFromJsonAsync<LanguageWorkerBuildHttpResponse>(ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
         Assert.NotNull(buildResponse);
         var result = Assert.IsType<CompilationCheckResult>(buildResponse.Result);
         Assert.True(result.CompilationSucceeded);
@@ -113,7 +114,7 @@ public sealed class WorkerEndpointTests : IClassFixture<RoslynStableWorkerFactor
         using var response = await client.PostAsJsonAsync("/api/v1/build", request, ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var buildResponse = await response.Content.ReadFromJsonAsync<WorkerBuildHttpResponse>(ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
+        var buildResponse = await response.Content.ReadFromJsonAsync<LanguageWorkerBuildHttpResponse>(ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
         Assert.NotNull(buildResponse);
         var result = Assert.IsType<CompilationCheckResult>(buildResponse.Result);
         Assert.True(result.CompilationSucceeded);
@@ -133,12 +134,12 @@ public sealed class WorkerEndpointTests : IClassFixture<RoslynStableWorkerFactor
         using var response = await client.PostAsJsonAsync("/api/v1/build", request, ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var buildResponse = await response.Content.ReadFromJsonAsync<WorkerBuildHttpResponse>(ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
+        var buildResponse = await response.Content.ReadFromJsonAsync<LanguageWorkerBuildHttpResponse>(ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
         Assert.NotNull(buildResponse);
         var result = Assert.IsType<BuildResult>(buildResponse.Result);
         Assert.Equal(BuildOutcome.Succeeded, result.Outcome);
         Assert.NotNull(buildResponse.DevelopmentArtifact);
-        Assert.NotEmpty(Convert.FromBase64String(buildResponse.DevelopmentArtifact.PeImageBase64));
+        Assert.NotEmpty(Convert.FromBase64String(buildResponse.DevelopmentArtifact.PeImageBase64!));
         Assert.NotEmpty(Convert.FromBase64String(buildResponse.DevelopmentArtifact.PortablePdbBase64!));
         Assert.Equal(result.ArtifactRef, buildResponse.DevelopmentArtifact.Manifest.ArtifactId);
     }

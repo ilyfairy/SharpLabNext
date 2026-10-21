@@ -16,31 +16,6 @@ public sealed record IlCompiledArtifact(
     IReadOnlyList<ArtifactFileDescriptor> Files,
     BuildIdentity Identity);
 
-public sealed record IlWorkerBuildHttpResponse(string RequestId, OperationResult Result, IlDevelopmentArtifactEnvelope? DevelopmentArtifact);
-
-public sealed record IlDevelopmentArtifactEnvelope(
-    ArtifactRef ArtifactRef,
-    string ArtifactFormat,
-    string AssemblyName,
-    string ReferenceSetId,
-    string TargetFramework,
-    string PeImageBase64,
-    string? PortablePdbBase64,
-    ArtifactManifest Manifest,
-    IReadOnlyList<ArtifactFileDescriptor> Files)
-{
-    public static IlDevelopmentArtifactEnvelope FromArtifact(IlCompiledArtifact artifact, IlDevelopmentArtifactEnvelopeOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(artifact);
-        ArgumentNullException.ThrowIfNull(options);
-        if (!options.Enabled)
-            throw new IlDevelopmentArtifactEnvelopeException("The development artifact envelope is disabled.");
-        if (artifact.PeImage.Length > options.MaxBytes)
-            throw new IlDevelopmentArtifactEnvelopeException($"The IL artifact exceeds the {options.MaxBytes} byte envelope limit.");
-        return new IlDevelopmentArtifactEnvelope(artifact.ArtifactRef, artifact.ArtifactFormat, artifact.AssemblyName, artifact.ReferenceSetId, artifact.TargetFramework, Convert.ToBase64String(artifact.PeImage), null, artifact.Manifest, artifact.Files);
-    }
-}
-
 public class IlWorkerException : Exception
 {
     public IlWorkerException(string message) : base(message) { }

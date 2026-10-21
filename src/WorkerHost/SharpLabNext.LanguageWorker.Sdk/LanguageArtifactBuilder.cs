@@ -27,7 +27,7 @@ public static class LanguageArtifactBuilder
         var descriptors = definition.Files.Select(static file =>
         {
             var bytes = file.Content.Span;
-            return new ArtifactFileDescriptor(file.Role, ArtifactPath.Normalize(file.Path), bytes.Length, $"sha256:{Convert.ToHexStringLower(SHA256.HashData(bytes))}");
+            return new ArtifactFileDescriptor(file.Role, ArtifactPath.Normalize(file.Path), bytes.Length, $"sha256:{Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant()}");
         }).ToArray();
         var placeholder = new ArtifactManifest(
             ContractSchemaVersions.ArtifactManifest,

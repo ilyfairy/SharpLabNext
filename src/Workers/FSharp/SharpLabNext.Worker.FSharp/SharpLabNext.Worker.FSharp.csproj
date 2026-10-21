@@ -4,7 +4,7 @@
     <ProjectReference Include="..\..\..\ArtifactStore\SharpLabNext.ArtifactStore.Client\SharpLabNext.ArtifactStore.Client.csproj" />
     <ProjectReference Include="..\..\..\Infrastructure\SharpLabNext.Observability\SharpLabNext.Observability.csproj" />
     <ProjectReference Include="..\..\..\RuntimeApi\SharpLabNext.Runtime\SharpLabNext.Runtime.csproj" />
-    <ProjectReference Include="..\..\..\WorkerHost\SharpLabNext.WorkerHost\SharpLabNext.WorkerHost.csproj" />
+    <ProjectReference Include="..\..\..\WorkerHost\SharpLabNext.LanguageWorker.Sdk\SharpLabNext.LanguageWorker.Sdk.csproj" />
     <ProjectReference Include="..\SharpLabNext.Worker.FSharp.Compiler\SharpLabNext.Worker.FSharp.Compiler.fsproj" />
   </ItemGroup>
 
@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="SharpLabNext.Worker.FSharp.Tests" />
+    <Content Update="language-worker.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

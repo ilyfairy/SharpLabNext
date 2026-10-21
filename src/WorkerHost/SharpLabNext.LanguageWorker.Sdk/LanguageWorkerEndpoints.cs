@@ -24,6 +24,12 @@ public interface ILanguageWorkerSessionService
     Task RunAsync(string sessionId, WebSocket socket, CancellationToken cancellationToken);
 }
 
+/// <summary>A readiness check (for example that the compiler can start); an unhealthy check marks every capability unavailable.</summary>
+public interface ILanguageWorkerHealthCheck
+{
+    Task<HealthCheckResult> CheckAsync(CancellationToken cancellationToken);
+}
+
 public static class LanguageWorkerEndpointExtensions
 {
     public static IServiceCollection AddSharpLabNextLanguageWorker<TBuildService>(this IServiceCollection services, ServiceIdentity descriptor, LanguageWorkerCapabilityManifest capabilityManifest, LanguageWorkerHostMetadata hostMetadata)
@@ -40,6 +46,32 @@ public static class LanguageWorkerEndpointExtensions
         return services;
     }
 
+    /// <summary>
+    /// Registers a language worker whose host metadata comes from its own services (for example the reference sets a deployment
+    /// configures); the metadata is built when it is first needed. A deployment may install only part of the manifest's reference
+    /// sets (builds for the rest fail as unavailable), and a shared development root may hold sets of other workers: describe
+    /// reports the installed sets the manifest declares.
+    /// </summary>
+    public static IServiceCollection AddSharpLabNextLanguageWorker<TBuildService, TSessionService>(this IServiceCollection services, ServiceIdentity descriptor, LanguageWorkerCapabilityManifest capabilityManifest, Func<IServiceProvider, LanguageWorkerHostMetadata> hostMetadata)
+        where TBuildService : class, ILanguageWorkerBuildService
+        where TSessionService : class, ILanguageWorkerSessionService
+    {
+        ArgumentNullException.ThrowIfNull(hostMetadata);
+        LanguageWorkerCapabilityManifestSerializer.Validate(capabilityManifest, descriptor);
+        services.AddSharpLabNextWorker(descriptor);
+        services.AddSingleton(capabilityManifest);
+        services.AddSingleton(provider =>
+        {
+            var metadata = hostMetadata(provider);
+            ArgumentException.ThrowIfNullOrWhiteSpace(metadata.WorkerImageId);
+            ArgumentException.ThrowIfNullOrWhiteSpace(metadata.InstanceId);
+            return metadata.ReferenceSets is { } installed ? metadata with { ReferenceSets = installed.Where(set => capabilityManifest.SupportedReferenceSetIds.Contains(set.Id, StringComparer.Ordinal)).ToArray() } : metadata;
+        });
+        services.AddSingleton<ILanguageWorkerBuildService, TBuildService>();
+        services.AddSingleton<ILanguageWorkerSessionService, TSessionService>();
+        return services;
+    }
+
     public static IServiceCollection AddSharpLabNextLanguageWorker<TBuildService, TSessionService>(this IServiceCollection services, ServiceIdentity descriptor, LanguageWorkerCapabilityManifest capabilityManifest, LanguageWorkerHostMetadata hostMetadata)
         where TBuildService : class, ILanguageWorkerBuildService
         where TSessionService : class, ILanguageWorkerSessionService
@@ -53,8 +85,13 @@ public static class LanguageWorkerEndpointExtensions
     {
         app.UseSharpLabNextInternalServiceAuthentication(InternalServiceAuthenticationOptions.FromConfiguration(app.Configuration, app.Environment));
         app.MapGet("/health/live", () => Results.Ok(new { Status = "live" }));
-        app.MapGet("/health/ready", (ServiceIdentity identity, LanguageWorkerHostMetadata hostMetadata) => Results.Ok(new HealthResponse(HealthStatus.Healthy, identity.Id, hostMetadata.InstanceId, identity.Protocol, DateTimeOffset.UtcNow, [new HealthCheckResult("language-worker", HealthStatus.Healthy, "Language worker is ready.", TimeSpan.Zero)])));
-        app.MapGet("/api/v1/worker/describe", (ServiceIdentity identity, LanguageWorkerCapabilityManifest manifest, LanguageWorkerHostMetadata hostMetadata) => CreateWorkerDescriptor(identity, manifest, hostMetadata));
+        app.MapGet("/health/ready", async (ServiceIdentity identity, LanguageWorkerHostMetadata hostMetadata, IEnumerable<ILanguageWorkerHealthCheck> checks, CancellationToken cancellationToken) =>
+        {
+            var health = await CheckHealthAsync(identity, hostMetadata, checks, cancellationToken).ConfigureAwait(false);
+            return health.Status == HealthStatus.Healthy ? Results.Ok(health) : Results.Json(health, ContractJson.CreateSerializerOptions(), statusCode: StatusCodes.Status503ServiceUnavailable);
+        });
+        app.MapGet("/api/v1/worker/describe", async (ServiceIdentity identity, LanguageWorkerCapabilityManifest manifest, LanguageWorkerHostMetadata hostMetadata, IEnumerable<ILanguageWorkerHealthCheck> checks, CancellationToken cancellationToken) =>
+            CreateWorkerDescriptor(identity, manifest, hostMetadata, await CheckHealthAsync(identity, hostMetadata, checks, cancellationToken).ConfigureAwait(false)));
         app.MapGet("/api/v1/worker/capabilities", (LanguageWorkerCapabilityManifest manifest) => manifest);
         app.MapPost("/api/v1/build", HandleBuildAsync);
         if (mapLanguageSessions)
@@ -67,10 +104,23 @@ public static class LanguageWorkerEndpointExtensions
         return app;
     }
 
-    private static WorkerDescriptor CreateWorkerDescriptor(ServiceIdentity identity, LanguageWorkerCapabilityManifest manifest, LanguageWorkerHostMetadata hostMetadata)
+    private static async Task<HealthResponse> CheckHealthAsync(ServiceIdentity identity, LanguageWorkerHostMetadata hostMetadata, IEnumerable<ILanguageWorkerHealthCheck> checks, CancellationToken cancellationToken)
+    {
+        var results = new List<HealthCheckResult>();
+        foreach (var check in checks)
+            results.Add(await check.CheckAsync(cancellationToken).ConfigureAwait(false));
+        if (results.Count == 0)
+            results.Add(new HealthCheckResult("language-worker", HealthStatus.Healthy, "Language worker is ready.", TimeSpan.Zero));
+        var status = results.All(static result => result.Status == HealthStatus.Healthy) ? HealthStatus.Healthy : HealthStatus.Unhealthy;
+        return new HealthResponse(status, identity.Id, hostMetadata.InstanceId, identity.Protocol, DateTimeOffset.UtcNow, results);
+    }
+
+    private static WorkerDescriptor CreateWorkerDescriptor(ServiceIdentity identity, LanguageWorkerCapabilityManifest manifest, LanguageWorkerHostMetadata hostMetadata, HealthResponse health)
     {
         var profiles = manifest.ToolchainIds.ToArray();
-        return new WorkerDescriptor(identity, hostMetadata.InstanceId, WorkerKind.Toolchain, hostMetadata.WorkerImageId, identity.Protocol, [identity.Protocol], manifest.Capabilities.Select(capability => new WorkerCapabilityDescriptor(capability, 1, Available: true, profiles)).ToArray(), profiles, hostMetadata.StartedAtUtc, hostMetadata.Identity, hostMetadata.ReferenceSets);
+        var available = health.Status == HealthStatus.Healthy;
+        var capabilities = manifest.Capabilities.Select(capability => new WorkerCapabilityDescriptor(capability, 1, available, profiles, available ? null : "Worker preflight failed.")).ToArray();
+        return new WorkerDescriptor(available ? identity : identity with { Status = "unhealthy" }, hostMetadata.InstanceId, WorkerKind.Toolchain, hostMetadata.WorkerImageId, identity.Protocol, [identity.Protocol], capabilities, profiles, hostMetadata.StartedAtUtc, hostMetadata.Identity, hostMetadata.ReferenceSets);
     }
 
     private static void ValidateReferenceSets(LanguageWorkerCapabilityManifest manifest, IReadOnlyList<ReferenceSetInfo>? referenceSets)
@@ -119,11 +169,12 @@ public static class LanguageWorkerEndpointExtensions
         }
         catch (LanguageWorkerRequestException exception)
         {
-            return Results.Problem(statusCode: exception.StatusCode, title: exception.Code, detail: exception.PublicMessage);
+            return Problem(context, identity, exception.Code, exception.PublicMessage, exception.StatusCode);
         }
     }
 
-    private static async Task<IResult> HandleCloseSessionAsync(string sessionId, ILanguageWorkerSessionService sessions, HttpContext context) => await sessions.CloseAsync(sessionId, context.RequestAborted).ConfigureAwait(false) ? Results.NoContent() : Results.NotFound();
+    private static async Task<IResult> HandleCloseSessionAsync(string sessionId, ILanguageWorkerSessionService sessions, ServiceIdentity identity, HttpContext context) =>
+        await sessions.CloseAsync(sessionId, context.RequestAborted).ConfigureAwait(false) ? Results.NoContent() : Problem(context, identity, "not-found", "The language session does not exist.", StatusCodes.Status404NotFound);
 
     private static async Task HandleLanguageChannelAsync(string sessionId, ILanguageWorkerSessionService sessions, HttpContext context)
     {
@@ -152,7 +203,7 @@ public static class LanguageWorkerEndpointExtensions
             throw new LanguageWorkerRequestException("invalid-request", "Request identity is required.");
         if (!manifest.ToolchainIds.Contains(request.ToolchainId, StringComparer.Ordinal))
             throw new LanguageWorkerRequestException("wrong-toolchain", "The request targets another toolchain.");
-        if (!string.Equals(request.Workspace.LanguageId, manifest.LanguageId, StringComparison.Ordinal))
+        if (!manifest.SupportsLanguage(request.Workspace.LanguageId))
             throw new LanguageWorkerRequestException("wrong-language", "The workspace targets another language.");
         if (request.Workspace.SchemaVersion != ContractSchemaVersions.WorkspaceSnapshot)
             throw new LanguageWorkerRequestException("unsupported-workspace", "The workspace schema version is unsupported.");
@@ -179,7 +230,7 @@ public static class LanguageWorkerEndpointExtensions
             throw new LanguageWorkerRequestException("unsupported-capability", "This worker does not provide language sessions.");
         if (string.IsNullOrWhiteSpace(request.RequestId) || string.IsNullOrWhiteSpace(request.PipelineResolutionId))
             throw new LanguageWorkerRequestException("invalid-request", "Request identity is required.");
-        if (!manifest.ToolchainIds.Contains(request.ToolchainId, StringComparer.Ordinal) || !string.Equals(request.LanguageId, manifest.LanguageId, StringComparison.Ordinal) || !string.Equals(request.Workspace.LanguageId, manifest.LanguageId, StringComparison.Ordinal))
+        if (!manifest.ToolchainIds.Contains(request.ToolchainId, StringComparer.Ordinal) || !manifest.SupportsLanguage(request.LanguageId) || !string.Equals(request.Workspace.LanguageId, request.LanguageId, StringComparison.Ordinal))
         {
             throw new LanguageWorkerRequestException("wrong-toolchain", "The language session targets another worker.");
         }

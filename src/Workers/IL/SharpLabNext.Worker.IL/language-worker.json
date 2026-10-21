@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 2,
+  "workerId": "mobius-ilasm-stable",
+  "languageId": "il",
+  "toolchainIds": ["mobius-ilasm-stable"],
+  "protocolVersion": "1.0",
+  "capabilities": [
+    "artifact",
+    "compile-check",
+    "managed-pe",
+    "multi-file",
+    "lsp",
+    "diagnostics",
+    "completion",
+    "hover",
+    "signature-help",
+    "code-actions",
+    "semantic-tokens",
+    "document-symbols",
+    "folding-ranges"
+  ],
+  "producedArtifactFormats": ["dotnet-managed-pe-v1"],
+  "supportedReferenceSetIds": ["net10-ref", "net11-preview-ref"],
+  "limits": {
+    "maximumFiles": 32,
+    "maximumSourceUtf8Bytes": 1048576,
+    "maximumArtifactBytes": 16777216,
+    "maximumConcurrentBuilds": 4,
+    "maximumBuildMilliseconds": 20000,
+    "maximumLspMessageBytes": 1048576
+  }
+}

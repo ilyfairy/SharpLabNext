@@ -269,6 +269,13 @@
           "SharpLabNext.Contracts": "[0.1.0, )"
         }
       },
+      "sharplabnext.languageworker.sdk": {
+        "type": "Project",
+        "dependencies": {
+          "SharpLabNext.ArtifactStore.Client": "[0.1.0, )",
+          "SharpLabNext.WorkerHost": "[0.1.0, )"
+        }
+      },
       "sharplabnext.observability": {
         "type": "Project",
         "dependencies": {

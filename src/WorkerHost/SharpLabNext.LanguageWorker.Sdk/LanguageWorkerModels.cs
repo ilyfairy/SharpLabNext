@@ -43,6 +43,9 @@ public sealed record LanguageWorkerCapabilityManifest
 
     public required string LanguageId { get; init; }
 
+    /// <summary>Further languages the same toolchains compile, for example Visual Basic next to C# for Roslyn.</summary>
+    public IReadOnlyList<string>? AdditionalLanguageIds { get; init; }
+
     public required IReadOnlyList<string> ToolchainIds { get; init; }
 
     public required string ProtocolVersion { get; init; }
@@ -54,6 +57,8 @@ public sealed record LanguageWorkerCapabilityManifest
     public required IReadOnlyList<string> SupportedReferenceSetIds { get; init; }
 
     public required LanguageWorkerLimits Limits { get; init; }
+
+    public bool SupportsLanguage(string languageId) => string.Equals(languageId, LanguageId, StringComparison.Ordinal) || AdditionalLanguageIds?.Contains(languageId, StringComparer.Ordinal) == true;
 }
 
 public sealed record LanguageWorkerLimits(int MaximumFiles, int MaximumSourceUtf8Bytes, int MaximumArtifactBytes, int MaximumConcurrentBuilds, int MaximumBuildMilliseconds, int MaximumLspMessageBytes);

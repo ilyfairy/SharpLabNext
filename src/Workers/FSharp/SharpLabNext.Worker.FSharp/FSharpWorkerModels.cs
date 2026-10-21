@@ -1,5 +1,6 @@
 using SharpLabNext.Artifacts.Contracts;
 using SharpLabNext.Contracts;
+using SharpLabNext.LanguageWorker.Sdk;
 
 namespace SharpLabNext.Worker.FSharp;
 
@@ -18,28 +19,16 @@ public sealed record FSharpCompiledArtifact(
     IReadOnlyList<ArtifactFileDescriptor> Files,
     BuildIdentity Identity);
 
-public sealed record FSharpWorkerBuildHttpResponse(string RequestId, OperationResult Result, FSharpDevelopmentArtifactEnvelope? DevelopmentArtifact);
-
-public sealed record FSharpDevelopmentArtifactEnvelope(
-    ArtifactRef ArtifactRef,
-    string ArtifactFormat,
-    string AssemblyName,
-    string ReferenceSetId,
-    string TargetFramework,
-    string? PeImageBase64,
-    string? PortablePdbBase64,
-    ArtifactManifest Manifest,
-    IReadOnlyList<ArtifactFileDescriptor> Files,
-    IReadOnlyDictionary<string, string>? FileContentsBase64 = null)
+public static class FSharpDevelopmentArtifactEnvelope
 {
-    public static FSharpDevelopmentArtifactEnvelope FromArtifact(FSharpCompiledArtifact artifact, FSharpDevelopmentArtifactEnvelopeOptions options)
+    public static LanguageWorkerArtifactEnvelope FromArtifact(FSharpCompiledArtifact artifact, FSharpDevelopmentArtifactEnvelopeOptions options)
     {
         var totalBytes = checked(artifact.PeImage.Length + artifact.PortablePdb.Length + artifact.FSharpCoreImage.Length);
         if (!options.Enabled)
             throw new FSharpDevelopmentArtifactEnvelopeException("The development artifact envelope is disabled.");
         if (totalBytes > options.MaxBytes)
             throw new FSharpDevelopmentArtifactEnvelopeException($"The artifact exceeds the {options.MaxBytes} byte envelope limit.");
-        return new FSharpDevelopmentArtifactEnvelope(artifact.ArtifactRef, artifact.ArtifactFormat, artifact.AssemblyName, artifact.ReferenceSetId, artifact.TargetFramework, null, null, artifact.Manifest, artifact.Files, CreateFileContents(artifact));
+        return new LanguageWorkerArtifactEnvelope(artifact.ArtifactRef, artifact.ArtifactFormat, artifact.AssemblyName, artifact.ReferenceSetId, artifact.TargetFramework, null, null, artifact.Manifest, artifact.Files, CreateFileContents(artifact));
     }
 
     private static Dictionary<string, string> CreateFileContents(FSharpCompiledArtifact artifact)

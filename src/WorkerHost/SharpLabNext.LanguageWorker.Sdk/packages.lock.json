@@ -31,6 +31,37 @@
           "SharpLabNext.Contracts.Grpc": "[0.1.0, )"
         }
       }
+    },
+    "net8.0": {
+      "sharplabnext.artifacts.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "SharpLabNext.Contracts": "[0.1.0, )"
+        }
+      },
+      "sharplabnext.artifactstore.client": {
+        "type": "Project",
+        "dependencies": {
+          "SharpLabNext.Artifacts.Contracts": "[0.1.0, )",
+          "SharpLabNext.Contracts": "[0.1.0, )"
+        }
+      },
+      "sharplabnext.contracts": {
+        "type": "Project"
+      },
+      "sharplabnext.contracts.grpc": {
+        "type": "Project",
+        "dependencies": {
+          "SharpLabNext.Artifacts.Contracts": "[0.1.0, )",
+          "SharpLabNext.Contracts": "[0.1.0, )"
+        }
+      },
+      "sharplabnext.workerhost": {
+        "type": "Project",
+        "dependencies": {
+          "SharpLabNext.Contracts.Grpc": "[0.1.0, )"
+        }
+      }
     }
   }
 }

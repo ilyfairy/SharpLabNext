@@ -7,6 +7,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SharpLabNext.Contracts;
+using SharpLabNext.LanguageWorker.Sdk;
 using SharpLabNext.Worker.Roslyn;
 
 namespace SharpLabNext.Worker.Roslyn.Main.Tests;
@@ -49,7 +50,7 @@ public sealed class RoslynMainWorkerTests
         using var response = await client.PostAsJsonAsync("/api/v1/build", request, ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = await response.Content.ReadFromJsonAsync<WorkerBuildHttpResponse>(ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadFromJsonAsync<LanguageWorkerBuildHttpResponse>(ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
         Assert.NotNull(body);
         var result = Assert.IsType<CompilationCheckResult>(body.Result);
         Assert.True(result.CompilationSucceeded);
@@ -85,7 +86,7 @@ public sealed class RoslynMainWorkerTests
 
         var responseBody = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.True(response.IsSuccessStatusCode, responseBody);
-        var body = await response.Content.ReadFromJsonAsync<WorkerBuildHttpResponse>(ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadFromJsonAsync<LanguageWorkerBuildHttpResponse>(ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
         var result = Assert.IsType<CompilationCheckResult>(body!.Result);
         Assert.True(result.CompilationSucceeded);
         Assert.DoesNotContain(result.Diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
@@ -104,7 +105,7 @@ public sealed class RoslynMainWorkerTests
 
         var responseBody = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.True(response.IsSuccessStatusCode, responseBody);
-        var body = await response.Content.ReadFromJsonAsync<WorkerBuildHttpResponse>(ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadFromJsonAsync<LanguageWorkerBuildHttpResponse>(ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
         var result = Assert.IsType<CompilationCheckResult>(body!.Result);
         Assert.True(result.CompilationSucceeded);
         Assert.DoesNotContain(result.Diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
@@ -122,14 +123,14 @@ public sealed class RoslynMainWorkerTests
         using var response = await client.PostAsJsonAsync("/api/v1/build", request, ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = await response.Content.ReadFromJsonAsync<WorkerBuildHttpResponse>(ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadFromJsonAsync<LanguageWorkerBuildHttpResponse>(ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
         Assert.NotNull(body);
         var result = Assert.IsType<BuildResult>(body.Result);
         Assert.Equal(BuildOutcome.Succeeded, result.Outcome);
         Assert.Equal("roslyn-main", result.Identity.ToolchainId);
         Assert.Equal(RoslynMainTestSettings.LocalValidationCommit, result.Identity.CompilerCommit);
         Assert.NotNull(body.DevelopmentArtifact);
-        var peImage = Convert.FromBase64String(body.DevelopmentArtifact.PeImageBase64);
+        var peImage = Convert.FromBase64String(body.DevelopmentArtifact.PeImageBase64!);
         Assert.Equal([0x4d, 0x5a], peImage[..2]);
         Assert.NotEmpty(Convert.FromBase64String(body.DevelopmentArtifact.PortablePdbBase64!));
     }
@@ -146,7 +147,7 @@ public sealed class RoslynMainWorkerTests
         using var response = await client.PostAsJsonAsync("/api/v1/build", request, ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = await response.Content.ReadFromJsonAsync<WorkerBuildHttpResponse>(ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadFromJsonAsync<LanguageWorkerBuildHttpResponse>(ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
         Assert.NotNull(body);
         var result = Assert.IsType<AstResult>(body.Result);
         Assert.Equal(languageId, result.Document.LanguageId);
@@ -191,7 +192,7 @@ public sealed class RoslynMainWorkerTests
 
         Assert.True(readyResponse.IsSuccessStatusCode, await readyResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.True(buildResponse.IsSuccessStatusCode, await buildResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        var body = await buildResponse.Content.ReadFromJsonAsync<WorkerBuildHttpResponse>(ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
+        var body = await buildResponse.Content.ReadFromJsonAsync<LanguageWorkerBuildHttpResponse>(ContractJson.CreateSerializerOptions(), TestContext.Current.CancellationToken);
         var result = Assert.IsType<CompilationCheckResult>(body!.Result);
         Assert.Equal(RoslynMainTestSettings.LockedCommit, result.Identity.CompilerCommit);
     }
@@ -220,7 +221,6 @@ public sealed class RoslynMainWorkerFactory(string environment, int? maxCompleti
                     new ReferenceSetDefinition("net10-ref", RoslynMainTestSettings.Net10ReferenceSet.Path, "net10.0", RoslynMainTestSettings.Net10ReferenceSet.Version),
                     new ReferenceSetDefinition("net11-preview-ref", RoslynMainTestSettings.Net11ReferenceSet.Path, "net11.0", RoslynMainTestSettings.Net11ReferenceSet.Version)
                 ]));
-
                 // TestServer runs under testhost, so its entry assembly cannot serve as the compiler child.
                 services.RemoveAll<IRoslynBuildExecutor>();
                 services.AddSingleton<IRoslynBuildExecutor, InProcessRoslynBuildExecutor>();

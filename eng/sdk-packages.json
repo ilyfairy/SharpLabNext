@@ -46,7 +46,7 @@
     {
       "id": "SharpLabNext.LanguageWorker.Sdk",
       "project": "src/WorkerHost/SharpLabNext.LanguageWorker.Sdk/SharpLabNext.LanguageWorker.Sdk.csproj",
-      "targetFrameworks": ["net10.0"],
+      "targetFrameworks": ["net8.0", "net10.0"],
       "dependencies": ["SharpLabNext.ArtifactStore.Client", "SharpLabNext.WorkerHost"],
       "requiredFiles": ["README.md", "schemas/language-worker-capability.schema.json"]
     },

@@ -37,6 +37,12 @@ public static partial class LanguageWorkerCapabilityManifestSerializer
 
         ValidateId(manifest.WorkerId, nameof(manifest.WorkerId));
         ValidateId(manifest.LanguageId, nameof(manifest.LanguageId));
+        if (manifest.AdditionalLanguageIds is { } additionalLanguages)
+        {
+            ValidateIds(additionalLanguages, nameof(manifest.AdditionalLanguageIds));
+            if (additionalLanguages.Contains(manifest.LanguageId, StringComparer.Ordinal))
+                throw new ArgumentException("AdditionalLanguageIds cannot repeat LanguageId.", nameof(manifest));
+        }
         ValidateIds(manifest.ToolchainIds, nameof(manifest.ToolchainIds));
         if (!ProtocolVersionRegex().IsMatch(manifest.ProtocolVersion))
             throw new ArgumentException("ProtocolVersion must use the '<major>.<minor>' form.", nameof(manifest));

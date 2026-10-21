@@ -10,6 +10,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SharpLabNext.Contracts;
+using SharpLabNext.LanguageWorker.Sdk;
 using SharpLabNext.Observability;
 using SharpLabNext.Worker.IL.Compiler;
 
@@ -55,14 +56,14 @@ public sealed class IlWorkerEndpointTests
             using var response = await client.PostAsJsonAsync("/api/v1/build", IlTestSettings.CreateRequest(BuildTarget.Artifact, IlTestSettings.ValidMultiFileWorkspace(), ["Program.il", "Helper.il"], referenceSetId: "net11-preview-ref"), JsonOptions, TestContext.Current.CancellationToken);
             var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
             Assert.True(response.IsSuccessStatusCode, $"{readyText}\n{body}");
-            var build = JsonSerializer.Deserialize<IlWorkerBuildHttpResponse>(body, JsonOptions);
+            var build = JsonSerializer.Deserialize<LanguageWorkerBuildHttpResponse>(body, JsonOptions);
             Assert.NotNull(build);
             var result = Assert.IsType<BuildResult>(build.Result);
             Assert.Equal(BuildOutcome.Succeeded, result.Outcome);
             Assert.Equal("net11-preview-ref", result.Identity.ReferenceSetId);
             Assert.NotNull(build.DevelopmentArtifact);
             Assert.Equal("net11.0", build.DevelopmentArtifact.TargetFramework);
-            Assert.NotEmpty(Convert.FromBase64String(build.DevelopmentArtifact.PeImageBase64));
+            Assert.NotEmpty(Convert.FromBase64String(build.DevelopmentArtifact.PeImageBase64!));
         }
         finally
         {

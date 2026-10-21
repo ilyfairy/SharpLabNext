@@ -3,5 +3,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)*.cs"
              Link="Roslyn.Shared/%(Filename)%(Extension)" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)..\..\..\Infrastructure\SharpLabNext.Observability\SharpLabNext.Observability.csproj" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\..\..\WorkerHost\SharpLabNext.LanguageWorker.Sdk\SharpLabNext.LanguageWorker.Sdk.csproj" />
+    <!-- One manifest per worker ID: the Stable image also serves roslyn-stable-netfx48. -->
+    <Content Update="language-worker.*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

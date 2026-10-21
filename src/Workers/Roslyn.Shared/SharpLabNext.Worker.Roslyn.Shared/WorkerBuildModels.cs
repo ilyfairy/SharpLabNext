@@ -1,5 +1,6 @@
 using SharpLabNext.Artifacts.Contracts;
 using SharpLabNext.Contracts;
+using SharpLabNext.LanguageWorker.Sdk;
 
 namespace SharpLabNext.Worker.Roslyn;
 
@@ -17,22 +18,11 @@ public sealed record CompiledArtifact(
     IReadOnlyList<ArtifactFileDescriptor> Files,
     BuildIdentity Identity);
 
-public sealed record WorkerBuildHttpResponse(string RequestId, OperationResult Result, DevelopmentArtifactEnvelope? DevelopmentArtifact);
-
 public sealed record WorkerExplainHttpResponse(string RequestId, ExplainResult Result);
 
-public sealed record DevelopmentArtifactEnvelope(
-    ArtifactRef ArtifactRef,
-    string ArtifactFormat,
-    string AssemblyName,
-    string ReferenceSetId,
-    string TargetFramework,
-    string PeImageBase64,
-    string? PortablePdbBase64,
-    ArtifactManifest Manifest,
-    IReadOnlyList<ArtifactFileDescriptor> Files)
+public static class DevelopmentArtifactEnvelope
 {
-    public static DevelopmentArtifactEnvelope FromArtifact(CompiledArtifact artifact, DevelopmentArtifactEnvelopeOptions options)
+    public static LanguageWorkerArtifactEnvelope FromArtifact(CompiledArtifact artifact, DevelopmentArtifactEnvelopeOptions options)
     {
         ArgumentNullException.ThrowIfNull(artifact);
         ArgumentNullException.ThrowIfNull(options);
@@ -48,7 +38,7 @@ public sealed record DevelopmentArtifactEnvelope(
             throw new DevelopmentArtifactEnvelopeException($"The compiled artifact exceeds the {options.MaxBytes} byte development envelope limit.");
         }
 
-        return new DevelopmentArtifactEnvelope(artifact.ArtifactRef, artifact.ArtifactFormat, artifact.AssemblyName, artifact.ReferenceSetId, artifact.TargetFramework, Convert.ToBase64String(artifact.PeImage), artifact.PortablePdb.Length == 0 ? null : Convert.ToBase64String(artifact.PortablePdb), artifact.Manifest, artifact.Files);
+        return new LanguageWorkerArtifactEnvelope(artifact.ArtifactRef, artifact.ArtifactFormat, artifact.AssemblyName, artifact.ReferenceSetId, artifact.TargetFramework, Convert.ToBase64String(artifact.PeImage), artifact.PortablePdb.Length == 0 ? null : Convert.ToBase64String(artifact.PortablePdb), artifact.Manifest, artifact.Files);
     }
 }
 

@@ -6,7 +6,7 @@
     <ProjectReference Include="..\..\..\Infrastructure\SharpLabNext.Observability\SharpLabNext.Observability.csproj" />
     <ProjectReference Include="..\SharpLabNext.Worker.IL.Compiler\SharpLabNext.Worker.IL.Compiler.csproj" />
     <ProjectReference Include="..\..\..\RuntimeApi\SharpLabNext.Runtime\SharpLabNext.Runtime.csproj" />
-    <ProjectReference Include="..\..\..\WorkerHost\SharpLabNext.WorkerHost\SharpLabNext.WorkerHost.csproj" />
+    <ProjectReference Include="..\..\..\WorkerHost\SharpLabNext.LanguageWorker.Sdk\SharpLabNext.LanguageWorker.Sdk.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="SharpLabNext.Worker.IL.Tests" />
+    <Content Update="language-worker.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\..\third_party\ILSense\LICENSE" Link=".sharplabnext\licenses\ILSense-MIT.txt" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 

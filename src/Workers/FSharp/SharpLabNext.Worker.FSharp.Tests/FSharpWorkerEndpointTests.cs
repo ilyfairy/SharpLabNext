@@ -10,6 +10,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SharpLabNext.Contracts;
+using SharpLabNext.LanguageWorker.Sdk;
 using SharpLabNext.Observability;
 using SharpLabNext.WorkerHost;
 
@@ -43,7 +44,7 @@ public sealed class FSharpWorkerEndpointTests
             using var response = await client.PostAsJsonAsync("/api/v1/build", request, JsonOptions, TestContext.Current.CancellationToken);
 
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            var build = await response.Content.ReadFromJsonAsync<FSharpWorkerBuildHttpResponse>(JsonOptions, TestContext.Current.CancellationToken);
+            var build = await response.Content.ReadFromJsonAsync<LanguageWorkerBuildHttpResponse>(JsonOptions, TestContext.Current.CancellationToken);
             Assert.NotNull(build);
             var result = Assert.IsType<BuildResult>(build.Result);
             Assert.Equal(BuildOutcome.Succeeded, result.Outcome);

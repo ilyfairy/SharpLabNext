@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 2,
+  "workerId": "roslyn-stable-netfx48",
+  "languageId": "csharp",
+  "additionalLanguageIds": ["visual-basic"],
+  "toolchainIds": ["roslyn-stable-netfx48"],
+  "protocolVersion": "1.0",
+  "capabilities": [
+    "artifact",
+    "compile-check",
+    "managed-pe",
+    "portable-pdb",
+    "ast",
+    "multi-file",
+    "lsp",
+    "diagnostics",
+    "completion",
+    "hover",
+    "signature-help",
+    "semantic-tokens",
+    "document-symbols",
+    "code-actions",
+    "explain"
+  ],
+  "producedArtifactFormats": ["dotnet-framework-managed-pe-v1"],
+  "supportedReferenceSetIds": [
+    "netfx20-managed-ref",
+    "netfx30-managed-ref",
+    "netfx35-managed-ref",
+    "netfx40-managed-ref",
+    "netfx45-managed-ref",
+    "netfx451-managed-ref",
+    "netfx452-managed-ref",
+    "netfx46-managed-ref",
+    "netfx461-managed-ref",
+    "netfx462-managed-ref",
+    "netfx47-managed-ref",
+    "netfx471-managed-ref",
+    "netfx472-managed-ref",
+    "netfx48-managed-ref"
+  ],
+  "limits": {
+    "maximumFiles": 32,
+    "maximumSourceUtf8Bytes": 1048576,
+    "maximumArtifactBytes": 16777216,
+    "maximumConcurrentBuilds": 8,
+    "maximumBuildMilliseconds": 30000,
+    "maximumLspMessageBytes": 1048576
+  }
+}

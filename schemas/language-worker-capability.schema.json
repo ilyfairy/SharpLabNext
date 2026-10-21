@@ -9,6 +9,7 @@
     "schemaVersion": { "const": 2 },
     "workerId": { "$ref": "#/$defs/id" },
     "languageId": { "$ref": "#/$defs/id" },
+    "additionalLanguageIds": { "$ref": "#/$defs/ids" },
     "toolchainIds": { "$ref": "#/$defs/ids" },
     "protocolVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" },
     "capabilities": { "$ref": "#/$defs/ids" },

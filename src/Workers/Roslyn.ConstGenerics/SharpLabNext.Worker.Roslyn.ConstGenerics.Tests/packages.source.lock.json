@@ -481,6 +481,13 @@
           "SharpLabNext.Contracts": "[0.1.0, )"
         }
       },
+      "sharplabnext.languageworker.sdk": {
+        "type": "Project",
+        "dependencies": {
+          "SharpLabNext.ArtifactStore.Client": "[0.1.0, )",
+          "SharpLabNext.WorkerHost": "[0.1.0, )"
+        }
+      },
       "sharplabnext.observability": {
         "type": "Project",
         "dependencies": {
@@ -501,6 +508,7 @@
           "SharpLab.Runtime": "[0.1.0, )",
           "SharpLabNext.ArtifactStore.Client": "[0.1.0, )",
           "SharpLabNext.Artifacts.Contracts": "[0.1.0, )",
+          "SharpLabNext.LanguageWorker.Sdk": "[0.1.0, )",
           "SharpLabNext.Observability": "[1.0.0, )",
           "SharpLabNext.WorkerHost": "[0.1.0, )",
           "System.Composition": "[10.0.8, 10.0.8]",

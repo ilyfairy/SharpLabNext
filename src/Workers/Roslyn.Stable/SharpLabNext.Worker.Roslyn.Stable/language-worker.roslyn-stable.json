@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 2,
+  "workerId": "roslyn-stable",
+  "languageId": "csharp",
+  "additionalLanguageIds": ["visual-basic"],
+  "toolchainIds": ["roslyn-stable"],
+  "protocolVersion": "1.0",
+  "capabilities": [
+    "artifact",
+    "compile-check",
+    "managed-pe",
+    "portable-pdb",
+    "ast",
+    "multi-file",
+    "lsp",
+    "diagnostics",
+    "completion",
+    "hover",
+    "signature-help",
+    "semantic-tokens",
+    "document-symbols",
+    "code-actions",
+    "explain"
+  ],
+  "producedArtifactFormats": ["dotnet-managed-pe-v1"],
+  "supportedReferenceSetIds": [
+    "netcoreapp2.0-ref",
+    "netcoreapp2.1-ref",
+    "netcoreapp2.2-ref",
+    "netcoreapp3.0-ref",
+    "netcoreapp3.1-ref",
+    "net5-ref",
+    "net6-ref",
+    "net7-ref",
+    "net8-ref",
+    "net9-ref",
+    "net10-ref",
+    "net11-preview-ref"
+  ],
+  "limits": {
+    "maximumFiles": 32,
+    "maximumSourceUtf8Bytes": 1048576,
+    "maximumArtifactBytes": 16777216,
+    "maximumConcurrentBuilds": 8,
+    "maximumBuildMilliseconds": 30000,
+    "maximumLspMessageBytes": 1048576
+  }
+}

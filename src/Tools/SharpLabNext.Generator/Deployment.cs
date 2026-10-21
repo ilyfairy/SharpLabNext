@@ -63,8 +63,8 @@ internal static partial class Deployment
         var byId = workers.ToDictionary(static worker => worker.WorkerId, StringComparer.Ordinal);
         var errors = new List<string>();
         var manifests = new[] { Path.Combine(root, "src", "Workers"), Path.Combine(root, "samples", "Languages") }
-            .SelectMany(static directory => Directory.EnumerateFiles(directory, "*-worker.json", SearchOption.AllDirectories))
-            .Where(static path => Path.GetFileName(path) is "language-worker.json" or "artifact-worker.json" && !path.Split(Path.DirectorySeparatorChar).Any(static segment => segment is "bin" or "obj"));
+            .SelectMany(static directory => Directory.EnumerateFiles(directory, "*.json", SearchOption.AllDirectories))
+            .Where(static path => (IsLanguageWorkerManifest(path) || Path.GetFileName(path) == "artifact-worker.json") && !path.Split(Path.DirectorySeparatorChar).Any(static segment => segment is "bin" or "obj"));
         foreach (var path in manifests)
         {
             var manifest = JsonNode.Parse(File.ReadAllText(path))!;
@@ -82,14 +82,16 @@ internal static partial class Deployment
                 errors.Add($"{relative}: no worker.json describes worker '{workerId}'.");
                 continue;
             }
-            if (Path.GetFileName(path) == "language-worker.json")
+            if (IsLanguageWorkerManifest(path))
             {
                 var toolchains = catalog.Toolchains.Where(toolchain => toolchain.WorkerId == workerId).ToList();
                 Same("toolchainIds", toolchains.Select(static toolchain => toolchain.Id));
                 Same("supportedReferenceSetIds", toolchains.SelectMany(static toolchain => toolchain.AllowedReferenceSetIds).Distinct(StringComparer.Ordinal));
                 Same("producedArtifactFormats", toolchains.SelectMany(static toolchain => toolchain.ProducesArtifactFormats).Distinct(StringComparer.Ordinal));
-                if (worker.Languages?.Any(language => language.Id == manifest["languageId"]?.GetValue<string>()) != true)
-                    errors.Add($"{relative}: languageId '{manifest["languageId"]}' is not a language of worker.json.");
+                var languages = List("additionalLanguageIds").Prepend(manifest["languageId"]?.GetValue<string>() ?? string.Empty).ToHashSet(StringComparer.Ordinal);
+                var expectedLanguages = toolchains.SelectMany(static toolchain => toolchain.SupportedLanguageIds).ToHashSet(StringComparer.Ordinal);
+                if (!languages.SetEquals(expectedLanguages))
+                    errors.Add($"{relative}: languages [{string.Join(", ", languages)}] do not match the toolchain languages [{string.Join(", ", expectedLanguages)}].");
             }
             else
             {
@@ -166,6 +168,12 @@ internal static partial class Deployment
     }
 
     private static string Lines(IEnumerable<string> lines) => string.Join("\n", lines);
+
+    /// <summary><c>language-worker.json</c>, or <c>language-worker.&lt;workerId&gt;.json</c> when one image hosts several workers.</summary>
+    private static bool IsLanguageWorkerManifest(string path) => LanguageWorkerManifestName().IsMatch(Path.GetFileName(path));
+
+    [GeneratedRegex(@"^language-worker(\.[a-z0-9][a-z0-9._-]*)?\.json$")]
+    private static partial Regex LanguageWorkerManifestName();
 
     [GeneratedRegex(@"^[ \t]*# @generated:(?<name>[a-z-]+)[ \t]*$", RegexOptions.Multiline)]
     private static partial Regex Marker();
