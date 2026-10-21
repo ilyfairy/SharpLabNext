@@ -25,6 +25,8 @@ Suites: noble noble-updates noble-security
 Components: main universe
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 SOURCES
+# The snapshot service refuses connections for a while under a cold build's parallel load; every later stage inherits this.
+echo 'Acquire::Retries "10";' > /etc/apt/apt.conf.d/80-retries
 apt-get update
 apt-get install -y --no-install-recommends "wine=${WINE_VERSION}" "wine64=${WINE_VERSION}" "fonts-wine=${WINE_VERSION}"
 rm -rf /var/lib/apt/lists/* /usr/lib/x86_64-linux-gnu/wine/i386-windows
