@@ -72,7 +72,7 @@ public static class WorkspaceValidator
 
     public static string NormalizeRelativePath(string path, string displayName)
     {
-        if (string.IsNullOrWhiteSpace(path) || path.Length > MaximumPathLength || path.Contains('\0'))
+        if (string.IsNullOrWhiteSpace(path) || path.Length > MaximumPathLength || path.Any(char.IsControl))
             throw Invalid("invalid-workspace", $"A {displayName} workspace path is invalid.");
         var normalized = path.Replace('\\', '/');
         if (normalized.StartsWith('/') || Path.IsPathRooted(normalized) || normalized.Contains(':'))

@@ -19,14 +19,16 @@ internal static class PeachPieTestSettings
         return root;
     }
 
-    public static PeachPieWorkerSettings CreateSettings(string root, bool isolated) => new(
-        new PeachPieWorkerIdentity("test-release", PeachPieToolchain.CompilerVersion, PeachPieToolchain.CompilerCommit, $"sha256:{new string('a', 64)}"),
+    public static PeachPieSettings CreateSettings(string root, bool isolated) => new(
         CompilerProcessIsolationOptions.Default with { Enabled = isolated, MaximumConcurrentProcesses = 4, MaximumResponseBytes = 64 * 1024 * 1024 },
         Path.Combine(root, "work"),
         Path.Combine(AppContext.BaseDirectory, PeachPieToolchain.RuntimeAssemblyName),
         Path.Combine(AppContext.BaseDirectory, PeachPieToolchain.LibraryAssemblyName),
-        GetMonoUnixNativeLibraryPath(),
-        ReferenceSets());
+        GetMonoUnixNativeLibraryPath());
+
+    public static CompilerWorkerIdentity Identity { get; } = new("test-release", PeachPieToolchain.Compiler.Version, PeachPieToolchain.Compiler.Commit, $"sha256:{new string('a', 64)}");
+
+    public static ReferenceSetCatalog ReferenceSets { get; } = new([new ReferenceSet("net10-ref", "net10.0", TestReferenceSets.Net10.Version, TestReferenceSets.Net10.Path)]);
 
     public static LanguageWorkerCapabilityManifest LoadManifest()
     {
@@ -36,20 +38,20 @@ internal static class PeachPieTestSettings
         return LanguageWorkerCapabilityManifestSerializer.Load(path);
     }
 
-    public static PeachPieBuildService CreateBuildService(string root)
+    public static CompilerBuildService CreateBuildService(string root)
     {
         var settings = CreateSettings(root, isolated: false);
         return CreateBuildService(settings);
     }
 
-    public static PeachPieBuildService CreateBuildService(PeachPieWorkerSettings settings)
+    public static CompilerBuildService CreateBuildService(PeachPieSettings settings)
     {
         var manifest = LoadManifest();
-        var referenceSets = new PeachPieReferenceSetProvider(settings.ReferenceSets);
-        return new PeachPieBuildService(referenceSets, new PeachPieCompiler(referenceSets, settings, manifest), new UnexpectedCompilerProcessRunner(), settings, manifest);
+        var toolchain = new PeachPieToolchain(new PeachPieCompiler(ReferenceSets, settings, manifest, Identity), new UnexpectedCompilerProcessRunner(), settings, ReferenceSets, manifest);
+        return new CompilerBuildService(toolchain, Identity, manifest, NoLanguageWorkerBuildTelemetry.Instance);
     }
 
-    public static CompilerProcessRunner CreateCompilerProcessRunner(PeachPieWorkerSettings settings) => new(
+    public static CompilerProcessRunner CreateCompilerProcessRunner(PeachPieSettings settings) => new(
         settings.BuildProcess,
         new CompilerProcessCommand(
             Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
@@ -75,8 +77,8 @@ internal static class PeachPieTestSettings
         new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             ["ReleaseId"] = "content",
-            ["Worker:CompilerVersion"] = PeachPieToolchain.CompilerVersion,
-            ["Worker:CompilerCommit"] = PeachPieToolchain.CompilerCommit,
+            ["Worker:CompilerVersion"] = PeachPieToolchain.Compiler.Version,
+            ["Worker:CompilerCommit"] = PeachPieToolchain.Compiler.Commit,
             ["Worker:WorkerImageId"] = $"sha256:{new string('0', 64)}",
             ["Worker:WorkRoot"] = Path.Combine(root, "web-work"),
             ["Worker:BuildProcess:Enabled"] = "true",
@@ -86,7 +88,7 @@ internal static class PeachPieTestSettings
             ["Worker:BuildProcess:MaximumResponseBytes"] = (64 * 1024 * 1024).ToString(CultureInfo.InvariantCulture),
             ["Worker:BuildProcess:MaximumStandardErrorBytes"] = (64 * 1024).ToString(CultureInfo.InvariantCulture),
             ["Worker:BuildProcess:MemoryPollIntervalMilliseconds"] = "25",
-            ["ReferenceSets:net10-ref:Path"] = GetReferencePath(),
+            ["ReferenceSets:net10-ref:Path"] = TestReferenceSets.Net10.Path,
             ["ReferenceSets:net10-ref:TargetFramework"] = "net10.0",
             ["ReferenceSets:net10-ref:FrameworkVersion"] = TestReferenceSets.Net10.Version,
         };
@@ -114,14 +116,8 @@ internal static class PeachPieTestSettings
         }
     }
 
-    private static IReadOnlyList<PeachPieReferenceSetDefinition> ReferenceSets() =>
-    [
-        new("net10-ref", GetReferencePath(), "net10.0", TestReferenceSets.Net10.Version)
-    ];
-
     private static string GetMonoUnixNativeLibraryPath() => Path.Combine(AppContext.BaseDirectory, "runtimes", PeachPieToolchain.NativeRuntimeIdentifier, "native", PeachPieToolchain.MonoUnixNativeLibraryName);
 
-    private static string GetReferencePath() => TestReferenceSets.Net10.Path;
 
     private static string FindRepositoryRoot()
     {

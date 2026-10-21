@@ -8,11 +8,12 @@ using SharpLabNext.LanguageWorker.Sdk;
 
 namespace SharpLabNext.Worker.Lisp;
 
-public sealed class LispCompiler(LispWorkerSettings settings, LanguageWorkerCapabilityManifest manifest)
+/// <summary>Runs inside the compiler sandbox: validates the request again and compiles the combined source with DotCL into a FASL.</summary>
+public sealed class LispCompiler(LispSettings settings, LanguageWorkerCapabilityManifest manifest, CompilerWorkerIdentity identity)
 {
     public async Task<LispCompilerResponse> CompileAsync(BuildRequest request, CancellationToken cancellationToken)
     {
-        var workspace = LispWorkspaceValidator.Validate(request, manifest);
+        var workspace = WorkspaceValidator.Validate(request, LispToolchain.Policy, identity.CompilerFor(request.ToolchainId).Version);
         ValidateCompilerInputs();
         Directory.CreateDirectory(settings.WorkRoot);
         var buildRoot = Path.Combine(settings.WorkRoot, $"build-{Guid.NewGuid():N}");
@@ -21,7 +22,7 @@ public sealed class LispCompiler(LispWorkerSettings settings, LanguageWorkerCapa
         {
             var sourcePath = Path.Combine(buildRoot, "source.lisp");
             var outputPath = Path.Combine(buildRoot, LispToolchain.UserFaslName);
-            await File.WriteAllTextAsync(sourcePath, CreateCombinedSource(workspace.OrderedFiles), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken).ConfigureAwait(false);
+            await File.WriteAllTextAsync(sourcePath, CreateCombinedSource(workspace.Files), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken).ConfigureAwait(false);
             var expression = $"(compile-file \"{LispStringLiteral(sourcePath)}\" :output-file \"{LispStringLiteral(outputPath)}\" :module-name \"SharpLabNext.User\")";
             var result = await RunDotclAsync(expression, buildRoot, cancellationToken).ConfigureAwait(false);
             if (result.ExitCode != 0 || !File.Exists(outputPath))
@@ -30,7 +31,7 @@ public sealed class LispCompiler(LispWorkerSettings settings, LanguageWorkerCapa
             if (!LooksLikeManagedPe(fasl))
                 return Failure(workspace, "DotCL produced an invalid compiled module.");
             if (fasl.Length > manifest.Limits.MaximumArtifactBytes)
-                throw new LispBuildOutputLimitExceededException("The Lisp compiler output exceeds the configured artifact limit.");
+                throw new LanguageWorkerRequestException("artifact-too-large", "The Lisp compiler output exceeds the configured artifact limit.", StatusCodes.Status413PayloadTooLarge);
             return new LispCompilerResponse(Environment.ProcessId, CompilationSucceeded: true, EmitSucceeded: true, fasl, Diagnostics: []);
         }
         finally
@@ -64,11 +65,11 @@ public sealed class LispCompiler(LispWorkerSettings settings, LanguageWorkerCapa
         Process process;
         try
         {
-            process = Process.Start(startInfo) ?? throw new LispCompilerFailureException("The DotCL runtime could not be started.");
+            process = Process.Start(startInfo) ?? throw CompilerFailure("The DotCL runtime could not be started.");
         }
         catch (Win32Exception exception)
         {
-            throw new LispCompilerFailureException("The DotCL runtime could not be started.", exception);
+            throw CompilerFailure("The DotCL runtime could not be started.", exception);
         }
 
         using (process)
@@ -97,7 +98,7 @@ public sealed class LispCompiler(LispWorkerSettings settings, LanguageWorkerCapa
         RequireFile(Path.Combine(settings.DotclDirectory, LispToolchain.EntryAssembly), "DotCL runtime assembly");
     }
 
-    private static string CreateCombinedSource(IReadOnlyList<ValidatedLispWorkspaceFile> files)
+    private static string CreateCombinedSource(IReadOnlyList<ValidatedSourceFile> files)
     {
         var source = new StringBuilder();
         foreach (var file in files)
@@ -110,7 +111,7 @@ public sealed class LispCompiler(LispWorkerSettings settings, LanguageWorkerCapa
         return source.ToString();
     }
 
-    private static LispCompilerResponse Failure(ValidatedLispWorkspace workspace, string message) => new(Environment.ProcessId, CompilationSucceeded: false, EmitSucceeded: false, Fasl: [], Diagnostics: [new Diagnostic("dotcl", "LISP001", DiagnosticSeverity.Error, message, workspace.ActiveFile, null, [], [], workspace.Snapshot.Revision, workspace.Snapshot.SelectionRevision)]);
+    private static LispCompilerResponse Failure(ValidatedWorkspace workspace, string message) => new(Environment.ProcessId, CompilationSucceeded: false, EmitSucceeded: false, Fasl: [], Diagnostics: [new Diagnostic("dotcl", "LISP001", DiagnosticSeverity.Error, message, WorkspaceValidator.NormalizeRelativePath(workspace.Snapshot.ActiveFile, "Lisp"), null, [], [], workspace.Snapshot.Revision, workspace.Snapshot.SelectionRevision)]);
 
     private static bool LooksLikeManagedPe(byte[] bytes)
     {
@@ -140,8 +141,10 @@ public sealed class LispCompiler(LispWorkerSettings settings, LanguageWorkerCapa
     private static void RequireFile(string path, string description)
     {
         if (!File.Exists(path))
-            throw new LispCompilerFailureException($"The pinned {description} is unavailable.");
+            throw CompilerFailure($"The pinned {description} is unavailable.");
     }
+
+    private static LanguageWorkerRequestException CompilerFailure(string message, Exception? innerException = null) => new("compiler-failure", message, StatusCodes.Status503ServiceUnavailable, innerException);
 
     private static void Kill(Process process)
     {

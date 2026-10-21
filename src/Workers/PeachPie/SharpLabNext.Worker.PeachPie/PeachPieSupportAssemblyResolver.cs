@@ -1,3 +1,4 @@
+using SharpLabNext.LanguageWorker.Sdk;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
@@ -8,10 +9,10 @@ public sealed record PeachPieSupportFile(string Role, string Path, byte[] Conten
 
 public static class PeachPieSupportAssemblyResolver
 {
-    public static async Task<IReadOnlyList<PeachPieSupportFile>> ResolveAsync(PeachPieWorkerSettings settings, LoadedPeachPieReferenceSet referenceSet, int maximumSupportBytes, CancellationToken cancellationToken)
+    public static async Task<IReadOnlyList<PeachPieSupportFile>> ResolveAsync(PeachPieSettings settings, LoadedReferenceSet referenceSet, int maximumSupportBytes, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumSupportBytes);
-        var frameworkAssemblies = referenceSet.ReferenceAssemblyPaths.Select(ReadAssemblyName).Where(static name => name is not null).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var frameworkAssemblies = referenceSet.AssemblyPaths.Select(ReadAssemblyName).Where(static name => name is not null).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var candidates = LocalAssemblyCandidates().Select(path => (Path: path, Name: ReadAssemblyName(path))).Where(static item => item.Name is not null).GroupBy(static item => item.Name!, StringComparer.OrdinalIgnoreCase).ToDictionary(static group => group.Key, static group => group.First().Path, StringComparer.OrdinalIgnoreCase);
         var roots = new[] { settings.RuntimeAssemblyPath, settings.LibraryAssemblyPath };
         var selected = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -20,7 +21,7 @@ public static class PeachPieSupportAssemblyResolver
         {
             cancellationToken.ThrowIfCancellationRequested();
             var path = pending.Dequeue();
-            var name = ReadAssemblyName(path) ?? throw new PeachPieCompilerFailureException($"Support assembly '{Path.GetFileName(path)}' is not a managed assembly.");
+            var name = ReadAssemblyName(path) ?? throw PeachPieErrors.CompilerFailure($"Support assembly '{Path.GetFileName(path)}' is not a managed assembly.");
             if (!selected.TryAdd(name, path))
                 continue;
             foreach (var dependency in ReadAssemblyReferences(path))
@@ -30,7 +31,7 @@ public static class PeachPieSupportAssemblyResolver
                 if (candidates.TryGetValue(dependency, out var dependencyPath))
                     pending.Enqueue(dependencyPath);
                 else
-                    throw new PeachPieCompilerFailureException($"Support assembly dependency '{dependency}' is unavailable.");
+                    throw PeachPieErrors.CompilerFailure($"Support assembly dependency '{dependency}' is unavailable.");
             }
         }
 
@@ -58,18 +59,18 @@ public static class PeachPieSupportAssemblyResolver
             ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (!fullPath.EndsWith(expectedSuffix, comparison))
         {
-            throw new PeachPieCompilerFailureException("The pinned Mono.Unix native support asset has an invalid source path.");
+            throw PeachPieErrors.CompilerFailure("The pinned Mono.Unix native support asset has an invalid source path.");
         }
 
         var content = await ReadBoundedAsync(fullPath, maximumBytes, cancellationToken).ConfigureAwait(false);
         if (!IsLinuxX64Elf(content))
         {
-            throw new PeachPieCompilerFailureException("The pinned Mono.Unix native support asset is not a Linux x64 shared library.");
+            throw PeachPieErrors.CompilerFailure("The pinned Mono.Unix native support asset is not a Linux x64 shared library.");
         }
         var digest = Convert.ToHexStringLower(SHA256.HashData(content));
         if (!StringComparer.Ordinal.Equals(digest, PeachPieToolchain.MonoUnixNativeSha256))
         {
-            throw new PeachPieCompilerFailureException("The pinned Mono.Unix native support asset does not match its reviewed SHA-256 identity.");
+            throw PeachPieErrors.CompilerFailure("The pinned Mono.Unix native support asset does not match its reviewed SHA-256 identity.");
         }
 
         return new PeachPieSupportFile("native-library", PeachPieToolchain.MonoUnixNativeArtifactPath, content);
@@ -87,15 +88,15 @@ public static class PeachPieSupportAssemblyResolver
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            throw new PeachPieCompilerFailureException($"Support file '{Path.GetFileName(path)}' is unavailable.");
+            throw PeachPieErrors.CompilerFailure($"Support file '{Path.GetFileName(path)}' is unavailable.");
         }
         if (length <= 0)
         {
-            throw new PeachPieCompilerFailureException($"Support file '{Path.GetFileName(path)}' is empty.");
+            throw PeachPieErrors.CompilerFailure($"Support file '{Path.GetFileName(path)}' is empty.");
         }
         if (length > maximumBytes)
         {
-            throw new PeachPieBuildOutputLimitExceededException("The PeachPie runtime support closure exceeds the artifact limit.");
+            throw PeachPieErrors.OutputLimit("The PeachPie runtime support closure exceeds the artifact limit.");
         }
 
         byte[] content;
@@ -105,11 +106,11 @@ public static class PeachPieSupportAssemblyResolver
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            throw new PeachPieCompilerFailureException($"Support file '{Path.GetFileName(path)}' is unavailable.");
+            throw PeachPieErrors.CompilerFailure($"Support file '{Path.GetFileName(path)}' is unavailable.");
         }
         if (content.LongLength != length)
         {
-            throw new PeachPieCompilerFailureException($"Support file '{Path.GetFileName(path)}' changed while it was being read.");
+            throw PeachPieErrors.CompilerFailure($"Support file '{Path.GetFileName(path)}' changed while it was being read.");
         }
         return content;
     }

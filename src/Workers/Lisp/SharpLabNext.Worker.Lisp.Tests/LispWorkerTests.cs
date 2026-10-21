@@ -19,7 +19,8 @@ public sealed class LispWorkerTests
             WriteRuntimeAssets(settings.DotclDirectory);
             var runner = new RecordingCompilerSandboxRunner(new LispCompilerResponse(123, CompilationSucceeded: true, EmitSucceeded: true, [0x4d, 0x5a, 1, 2, 3], []));
             var manifest = LoadManifest();
-            var service = new LispBuildService(new LispReferenceSetProvider(settings.ReferenceSets), runner, settings, manifest);
+            var referenceSets = new ReferenceSetCatalog([new ReferenceSet("net10-ref", "net10.0", TestReferenceSets.Net10.Version, TestReferenceSets.Net10.Path)]);
+            var service = new CompilerBuildService(new LispToolchain(runner, settings, referenceSets, manifest), new CompilerWorkerIdentity("test-release", "0.1.26", new string('c', 40), $"sha256:{new string('a', 64)}"), manifest, NoLanguageWorkerBuildTelemetry.Instance);
 
             var execution = await service.BuildAsync(CreateRequest(BuildTarget.Artifact, "(format t \"hello~%\")"), TestContext.Current.CancellationToken);
 
@@ -46,14 +47,13 @@ public sealed class LispWorkerTests
     [Fact]
     public void WorkspacePolicyRejectsPackageLoadingButIgnoresCommentsStringsAndCharacterLiterals()
     {
-        var manifest = LoadManifest();
         var accepted = CreateRequest(BuildTarget.CompileCheck, "; ql:quickload\n(format t \"nuget:require\")\n#\\;");
 
-        var workspace = LispWorkspaceValidator.Validate(accepted, manifest);
+        var workspace = Validate(accepted);
 
-        Assert.Single(workspace.OrderedFiles);
-        Assert.Throws<LispBuildRequestValidationException>(() => LispWorkspaceValidator.Validate(CreateRequest(BuildTarget.CompileCheck, "(ql:quickload :alexandria)"), manifest));
-        Assert.Throws<LispBuildRequestValidationException>(() => LispWorkspaceValidator.Validate(CreateRequest(BuildTarget.CompileCheck, "(format t \"x\")", "bad\nname.lisp"), manifest));
+        Assert.Single(workspace.Files);
+        Assert.Equal("invalid-workspace", Assert.Throws<LanguageWorkerRequestException>(() => Validate(CreateRequest(BuildTarget.CompileCheck, "(ql:quickload :alexandria)"))).Code);
+        Assert.Equal("invalid-workspace", Assert.Throws<LanguageWorkerRequestException>(() => Validate(CreateRequest(BuildTarget.CompileCheck, "(format t \"x\")", "bad\nname.lisp"))).Code);
     }
 
     [Fact]
@@ -63,22 +63,25 @@ public sealed class LispWorkerTests
         // Production images mount /reference-sets; the host test points discovery at the materialized sets.
         builder.Configuration["ReferenceSets:Root"] = TestReferenceSets.Root;
 
-        var settings = LispWorkerSettings.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
+        var settings = LispSettings.FromConfiguration(builder.Configuration);
+        var identity = CompilerWorkerIdentity.FromConfiguration(builder.Configuration);
 
         Assert.Equal(AppContext.BaseDirectory, builder.Environment.ContentRootPath);
         Assert.Equal(LispToolchain.ToolchainId, settings.CompilerSandbox.Id);
         Assert.Equal(new Uri("http://runtime-supervisor:8080"), settings.CompilerSandbox.BaseAddress);
+        Assert.NotNull(identity.CompilerCommit);
+        Assert.NotEmpty(ReferenceSetCatalog.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath).Installed);
     }
 
-    private static LispWorkerSettings CreateSettings(string root) => new(
-        new LispWorkerIdentity("test-release", LispToolchain.CompilerVersion, LispToolchain.CompilerCommit, $"sha256:{new string('a', 64)}"),
+    private static ValidatedWorkspace Validate(BuildRequest request) => WorkspaceValidator.Validate(request, LispToolchain.Policy, "0.1.26");
+
+    private static LispSettings CreateSettings(string root) => new(
         CompilerProcessIsolationOptions.Default with { Enabled = true, MaximumConcurrentProcesses = 2 },
         new LispCompilerSandboxSettings(LispToolchain.ToolchainId, new Uri("http://runtime-supervisor:8080")),
         Path.Combine(root, "work"),
         Path.Combine(root, "dotcl"),
         Path.Combine(root, "dotcl", "runtime"),
-        Path.Combine(root, "dotcl", LispToolchain.CoreName),
-        [new LispReferenceSetDefinition("net10-ref", TestReferenceSets.Net10.Path, "net10.0", TestReferenceSets.Net10.Version)]);
+        Path.Combine(root, "dotcl", LispToolchain.CoreName));
 
     private static BuildRequest CreateRequest(BuildTarget target, string source, string path = "Program.lisp")
     {

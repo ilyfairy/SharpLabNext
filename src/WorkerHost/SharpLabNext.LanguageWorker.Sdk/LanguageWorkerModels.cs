@@ -58,13 +58,14 @@ public sealed record LanguageWorkerCapabilityManifest
 
 public sealed record LanguageWorkerLimits(int MaximumFiles, int MaximumSourceUtf8Bytes, int MaximumArtifactBytes, int MaximumConcurrentBuilds, int MaximumBuildMilliseconds, int MaximumLspMessageBytes);
 
-public sealed record LanguageWorkerHostMetadata(string WorkerImageId, string InstanceId, DateTimeOffset StartedAtUtc, IReadOnlyList<ReferenceSetInfo>? ReferenceSets = null)
+/// <param name="Identity">Extra identity reported by describe, for example the pinned compiler version and commit.</param>
+public sealed record LanguageWorkerHostMetadata(string WorkerImageId, string InstanceId, DateTimeOffset StartedAtUtc, IReadOnlyList<ReferenceSetInfo>? ReferenceSets = null, IReadOnlyDictionary<string, string>? Identity = null)
 {
-    public static LanguageWorkerHostMetadata Create(string workerId, string workerImageId, IReadOnlyList<ReferenceSetInfo>? referenceSets = null)
+    public static LanguageWorkerHostMetadata Create(string workerId, string workerImageId, IReadOnlyList<ReferenceSetInfo>? referenceSets = null, IReadOnlyDictionary<string, string>? identity = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workerId);
         ArgumentException.ThrowIfNullOrWhiteSpace(workerImageId);
-        return new LanguageWorkerHostMetadata(workerImageId, $"{workerId}-{Guid.NewGuid():N}", DateTimeOffset.UtcNow, referenceSets);
+        return new LanguageWorkerHostMetadata(workerImageId, $"{workerId}-{Guid.NewGuid():N}", DateTimeOffset.UtcNow, referenceSets, identity);
     }
 }
 

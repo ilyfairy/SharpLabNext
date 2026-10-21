@@ -10,13 +10,14 @@ using ContractDiagnosticSeverity = SharpLabNext.Contracts.DiagnosticSeverity;
 
 namespace SharpLabNext.Worker.PeachPie;
 
-public sealed class PeachPieCompiler(PeachPieReferenceSetProvider referenceSets, PeachPieWorkerSettings settings, LanguageWorkerCapabilityManifest manifest)
+/// <summary>Compiles a validated PHP workspace with the PeachPie compiler (in the isolated child, or in-process for local development).</summary>
+public sealed class PeachPieCompiler(ReferenceSetCatalog referenceSets, PeachPieSettings settings, LanguageWorkerCapabilityManifest manifest, CompilerWorkerIdentity identity)
 {
     internal const string BootstrapFileName = "__sharplabnext_bootstrap.php";
 
     public async Task<PeachPieCompilerResponse> CompileAsync(SharpLabNext.Contracts.BuildRequest request, CancellationToken cancellationToken)
     {
-        var workspace = PeachPieWorkspaceValidator.Validate(request, manifest);
+        var workspace = WorkspaceValidator.Validate(request, PeachPieToolchain.Policy, identity.CompilerFor(request.ToolchainId).Version);
         var referenceSet = referenceSets.Get(request.ReferenceSetId);
         ValidateSupportAssembly(settings.RuntimeAssemblyPath, PeachPieToolchain.RuntimeAssemblyName);
         ValidateSupportAssembly(settings.LibraryAssemblyPath, PeachPieToolchain.LibraryAssemblyName);
@@ -25,7 +26,7 @@ public sealed class PeachPieCompiler(PeachPieReferenceSetProvider referenceSets,
         Directory.CreateDirectory(settings.WorkRoot);
         var parseOptions = PhpParseOptions.Default.WithLanguageVersion(new Version(8, 5));
         var syntaxTrees = CreateSyntaxTrees(workspace, settings.WorkRoot, parseOptions);
-        var references = referenceSet.ReferenceAssemblyPaths.Append(settings.RuntimeAssemblyPath).Append(settings.LibraryAssemblyPath).Distinct(PathComparer()).Select(static path => MetadataReference.CreateFromFile(path)).ToImmutableArray();
+        var references = referenceSet.AssemblyPaths.Append(settings.RuntimeAssemblyPath).Append(settings.LibraryAssemblyPath).Distinct(PathComparer()).Select(static path => MetadataReference.CreateFromFile(path)).ToImmutableArray();
         var compilationOptions = new PhpCompilationOptions(OutputKind.ConsoleApplication, baseDirectory: settings.WorkRoot, sdkDirectory: null, parseOptions: parseOptions);
         if (workspace.Options.Optimize)
             compilationOptions = compilationOptions.WithOptimizationLevel(OptimizationLevel.Release);
@@ -59,18 +60,18 @@ public sealed class PeachPieCompiler(PeachPieReferenceSetProvider referenceSets,
             return new PeachPieCompilerResponse(Environment.ProcessId, CompilationSucceeded: true, EmitSucceeded: false, PeImage: [], converted);
         }
         if (pe.Length > manifest.Limits.MaximumArtifactBytes)
-            throw new PeachPieBuildOutputLimitExceededException("The PeachPie compiler output exceeds the artifact limit.");
+            throw PeachPieErrors.OutputLimit("The PeachPie compiler output exceeds the artifact limit.");
         return new PeachPieCompilerResponse(Environment.ProcessId, CompilationSucceeded: true, EmitSucceeded: true, PeImage: pe.ToArray(), converted);
     }
 
-    private static ImmutableArray<PhpSyntaxTree> CreateSyntaxTrees(ValidatedPeachPieWorkspace workspace, string root, PhpParseOptions parseOptions)
+    private static ImmutableArray<PhpSyntaxTree> CreateSyntaxTrees(ValidatedWorkspace workspace, string root, PhpParseOptions parseOptions)
     {
-        var builder = ImmutableArray.CreateBuilder<PhpSyntaxTree>(workspace.OrderedFiles.Count + 1);
-        var escapedEntryPath = workspace.ActiveFile.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("'", "\\'", StringComparison.Ordinal);
+        var builder = ImmutableArray.CreateBuilder<PhpSyntaxTree>(workspace.Files.Count + 1);
+        var escapedEntryPath = WorkspaceValidator.NormalizeRelativePath(workspace.Snapshot.ActiveFile, "PHP").Replace("\\", "\\\\", StringComparison.Ordinal).Replace("'", "\\'", StringComparison.Ordinal);
         var bootstrap = $"<?php\nrequire '{escapedEntryPath}';\nreturn 0;\n";
         var bootstrapPath = Path.Combine(root, BootstrapFileName);
         builder.Add(PhpSyntaxTree.ParseCode(SourceText.From(bootstrap, Encoding.UTF8), parseOptions, parseOptions, bootstrapPath));
-        foreach (var file in workspace.OrderedFiles)
+        foreach (var file in workspace.Files)
         {
             var path = Path.GetFullPath(Path.Combine(root, file.Path.Replace('/', Path.DirectorySeparatorChar)));
             builder.Add(PhpSyntaxTree.ParseCode(SourceText.From(file.Text, Encoding.UTF8), parseOptions, parseOptions, path));
@@ -78,11 +79,11 @@ public sealed class PeachPieCompiler(PeachPieReferenceSetProvider referenceSets,
         return builder.MoveToImmutable();
     }
 
-    private static List<ContractDiagnostic> ConvertDiagnostics(IEnumerable<Microsoft.CodeAnalysis.Diagnostic> diagnostics, ValidatedPeachPieWorkspace workspace, string root)
+    private static List<ContractDiagnostic> ConvertDiagnostics(IEnumerable<Microsoft.CodeAnalysis.Diagnostic> diagnostics, ValidatedWorkspace workspace, string root)
     {
         var converted = new List<ContractDiagnostic>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var workspacePaths = workspace.OrderedFiles.Select(static file => file.Path).ToHashSet(StringComparer.Ordinal);
+        var workspacePaths = workspace.Files.Select(static file => file.Path).ToHashSet(StringComparer.Ordinal);
         foreach (var diagnostic in diagnostics)
         {
             if (converted.Count >= 1_000)
@@ -97,14 +98,14 @@ public sealed class PeachPieCompiler(PeachPieReferenceSetProvider referenceSets,
                 var relativePath = Path.GetRelativePath(root, absolutePath).Replace('\\', '/');
                 if (relativePath.StartsWith("../", StringComparison.Ordinal) || relativePath == ".." || Path.IsPathRooted(relativePath))
                 {
-                    throw new PeachPieCompilerFailureException("The PeachPie compiler returned a diagnostic outside the managed workspace.");
+                    throw PeachPieErrors.CompilerFailure("The PeachPie compiler returned a diagnostic outside the managed workspace.");
                 }
                 if (StringComparer.OrdinalIgnoreCase.Equals(relativePath, BootstrapFileName))
                     continue;
                 path = workspacePaths.FirstOrDefault(candidate => StringComparer.OrdinalIgnoreCase.Equals(candidate, relativePath));
                 if (path is null)
                 {
-                    throw new PeachPieCompilerFailureException("The PeachPie compiler returned a diagnostic for an unknown source file.");
+                    throw PeachPieErrors.CompilerFailure("The PeachPie compiler returned a diagnostic for an unknown source file.");
                 }
                 range = new SharpLabNext.Contracts.TextRange(span.StartLinePosition.Line, span.StartLinePosition.Character, span.EndLinePosition.Line, span.EndLinePosition.Character);
             }
@@ -139,7 +140,7 @@ public sealed class PeachPieCompiler(PeachPieReferenceSetProvider referenceSets,
     private static void ValidateSupportAssembly(string path, string expectedFileName)
     {
         if (!File.Exists(path) || !StringComparer.OrdinalIgnoreCase.Equals(Path.GetFileName(path), expectedFileName))
-            throw new PeachPieCompilerFailureException($"The pinned support assembly '{expectedFileName}' is unavailable.");
+            throw PeachPieErrors.CompilerFailure($"The pinned support assembly '{expectedFileName}' is unavailable.");
     }
 
     private static StringComparer PathComparer() => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;

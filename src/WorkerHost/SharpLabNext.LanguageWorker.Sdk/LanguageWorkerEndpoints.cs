@@ -70,7 +70,7 @@ public static class LanguageWorkerEndpointExtensions
     private static WorkerDescriptor CreateWorkerDescriptor(ServiceIdentity identity, LanguageWorkerCapabilityManifest manifest, LanguageWorkerHostMetadata hostMetadata)
     {
         var profiles = manifest.ToolchainIds.ToArray();
-        return new WorkerDescriptor(identity, hostMetadata.InstanceId, WorkerKind.Toolchain, hostMetadata.WorkerImageId, identity.Protocol, [identity.Protocol], manifest.Capabilities.Select(capability => new WorkerCapabilityDescriptor(capability, 1, Available: true, profiles)).ToArray(), profiles, hostMetadata.StartedAtUtc, ReferenceSets: hostMetadata.ReferenceSets);
+        return new WorkerDescriptor(identity, hostMetadata.InstanceId, WorkerKind.Toolchain, hostMetadata.WorkerImageId, identity.Protocol, [identity.Protocol], manifest.Capabilities.Select(capability => new WorkerCapabilityDescriptor(capability, 1, Available: true, profiles)).ToArray(), profiles, hostMetadata.StartedAtUtc, hostMetadata.Identity, hostMetadata.ReferenceSets);
     }
 
     private static void ValidateReferenceSets(LanguageWorkerCapabilityManifest manifest, IReadOnlyList<ReferenceSetInfo>? referenceSets)

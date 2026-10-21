@@ -610,6 +610,13 @@
       "sharplabnext.testing": {
         "type": "Project"
       },
+      "sharplabnext.worker.hosting": {
+        "type": "Project",
+        "dependencies": {
+          "SharpLabNext.LanguageWorker.Sdk": "[0.1.0, )",
+          "SharpLabNext.Observability": "[1.0.0, )"
+        }
+      },
       "sharplabnext.worker.peachpie": {
         "type": "Project",
         "dependencies": {
@@ -618,8 +625,7 @@
           "Peachpie.Library": "[1.1.13, )",
           "Peachpie.Microsoft.CodeAnalysis": "[3.7.4, )",
           "Peachpie.Runtime": "[1.1.13, )",
-          "SharpLabNext.LanguageWorker.Sdk": "[0.1.0, )",
-          "SharpLabNext.Observability": "[1.0.0, )"
+          "SharpLabNext.Worker.Hosting": "[1.0.0, )"
         }
       },
       "sharplabnext.workerhost": {

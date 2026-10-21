@@ -6,17 +6,18 @@ using SharpLabNext.LanguageWorker.Sdk;
 
 namespace SharpLabNext.SampleLanguage.Worker;
 
-public sealed class MiniLanguageSessionService(MiniLanguageWorkerIdentity workerIdentity, LanguageWorkerCapabilityManifest manifest) : ILanguageWorkerSessionService
+public sealed class MiniLanguageSessionService(CompilerWorkerIdentity compilerIdentity, LanguageWorkerCapabilityManifest manifest) : ILanguageWorkerSessionService
 {
     private readonly ConcurrentDictionary<string, MiniLanguageSessionState> _sessions = new(StringComparer.Ordinal);
 
     public Task<LanguageSession> OpenAsync(OpenLanguageSessionRequest request, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        MiniLanguageBuildService.ValidateOutputKind(request.Workspace.BuildOptions.OutputKind);
+        if (!MiniLanguageToolchain.Policy.OutputKinds.Contains(request.Workspace.BuildOptions.OutputKind))
+            throw new LanguageWorkerRequestException("unsupported-output-kind", "MiniLang supports console and library outputs only.");
         var sessionId = $"mini_{Guid.NewGuid():N}";
         var expiresAt = DateTimeOffset.UtcNow.AddMinutes(15);
-        var session = new LanguageSession(sessionId, MiniLanguageCompiler.LanguageId, MiniLanguageCompiler.ToolchainId, $"{workerIdentity.ToolchainId}/{workerIdentity.CompilerVersion}", ContractSchemaVersions.Lsp, request.Workspace.Revision, request.Workspace.SelectionRevision, expiresAt);
+        var session = new LanguageSession(sessionId, MiniLanguageCompiler.LanguageId, MiniLanguageCompiler.ToolchainId, $"{MiniLanguageCompiler.ToolchainId}/{compilerIdentity.CompilerFor(MiniLanguageCompiler.ToolchainId).Version}", ContractSchemaVersions.Lsp, request.Workspace.Revision, request.Workspace.SelectionRevision, expiresAt);
         var state = new MiniLanguageSessionState(session, request.Workspace);
         if (!_sessions.TryAdd(sessionId, state))
             throw new InvalidOperationException("A unique MiniLang session ID could not be allocated.");

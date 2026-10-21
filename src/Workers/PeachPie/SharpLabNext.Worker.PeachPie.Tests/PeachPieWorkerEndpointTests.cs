@@ -29,8 +29,8 @@ public sealed class PeachPieWorkerEndpointTests
             Assert.NotNull(descriptor);
             Assert.Equal(PeachPieToolchain.ToolchainId, descriptor.Service.Id);
             Assert.NotNull(descriptor.Identity);
-            Assert.Equal(PeachPieToolchain.CompilerVersion, descriptor.Identity["compilerVersion"]);
-            Assert.Equal(PeachPieToolchain.CompilerCommit, descriptor.Identity["compilerCommit"]);
+            Assert.Equal(PeachPieToolchain.Compiler.Version, descriptor.Identity["compilerVersion"]);
+            Assert.Equal(PeachPieToolchain.Compiler.Commit, descriptor.Identity["compilerCommit"]);
 
             var capabilities = await client.GetFromJsonAsync<LanguageWorkerCapabilityManifest>("/api/v1/worker/capabilities", JsonOptions, TestContext.Current.CancellationToken);
             Assert.NotNull(capabilities);

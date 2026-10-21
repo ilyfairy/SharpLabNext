@@ -33,6 +33,7 @@ public enum LanguageWorkerBuildOutcome
     Cancelled,
     TimedOut,
     Overloaded,
+    OutOfMemory,
     Crashed
 }
 
@@ -71,7 +72,8 @@ public sealed class CompilerBuildService(ICompilerToolchain toolchain, CompilerW
                 outcome = execution.Result is BuildResult { Outcome: not BuildOutcome.Succeeded } or CompilationCheckResult { CompilationSucceeded: false } ? LanguageWorkerBuildOutcome.Failed : LanguageWorkerBuildOutcome.Succeeded;
                 return execution;
             }
-            catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            // The build deadline or the compiler's own timeout, not the caller.
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 outcome = LanguageWorkerBuildOutcome.TimedOut;
                 throw;
@@ -80,6 +82,11 @@ public sealed class CompilerBuildService(ICompilerToolchain toolchain, CompilerW
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             outcome = LanguageWorkerBuildOutcome.Cancelled;
+            throw;
+        }
+        catch (LanguageWorkerRequestException exception) when (exception.Code is "compiler-memory-limit")
+        {
+            outcome = LanguageWorkerBuildOutcome.OutOfMemory;
             throw;
         }
         catch (LanguageWorkerRequestException exception) when (exception.StatusCode == StatusCodes.Status429TooManyRequests)

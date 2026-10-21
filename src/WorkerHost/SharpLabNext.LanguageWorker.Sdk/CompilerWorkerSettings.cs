@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using SharpLabNext.Contracts;
+using SharpLabNext.WorkerHost;
 
 namespace SharpLabNext.LanguageWorker.Sdk;
 
@@ -54,6 +55,29 @@ public static class WorkerConfiguration
             throw new InvalidOperationException($"Configuration value '{key}' must be between {minimum} and {maximum}.");
         return parsed;
     }
+
+    /// <summary>
+    /// The isolated compiler child limits (<c>Worker:BuildProcess</c>). Isolation can only be disabled where <paramref name="allowDisabled"/>
+    /// (in-process compilation for local development).
+    /// </summary>
+    public static CompilerProcessIsolationOptions BuildProcess(IConfiguration configuration, bool allowDisabled = false)
+    {
+        var section = Section(configuration).GetSection("BuildProcess");
+        var defaults = CompilerProcessIsolationOptions.Default;
+        var enabled = section["Enabled"] is not { Length: > 0 } value || (bool.TryParse(value, out var parsed) ? parsed : throw new InvalidOperationException("Configuration value 'Worker:BuildProcess:Enabled' must be a boolean."));
+        if (!enabled && !allowDisabled)
+            throw new InvalidOperationException("Configuration value 'Worker:BuildProcess:Enabled' cannot disable compiler isolation here.");
+        var options = new CompilerProcessIsolationOptions(
+            enabled,
+            BoundedInt(section["MaximumConcurrentProcesses"], defaults.MaximumConcurrentProcesses, 1, int.MaxValue, "Worker:BuildProcess:MaximumConcurrentProcesses"),
+            BoundedLong(section["MaximumWorkingSetBytes"], defaults.MaximumWorkingSetBytes, 1, long.MaxValue, "Worker:BuildProcess:MaximumWorkingSetBytes"),
+            BoundedInt(section["MaximumRequestBytes"], defaults.MaximumRequestBytes, 1, int.MaxValue, "Worker:BuildProcess:MaximumRequestBytes"),
+            BoundedInt(section["MaximumResponseBytes"], defaults.MaximumResponseBytes, 1, int.MaxValue, "Worker:BuildProcess:MaximumResponseBytes"),
+            BoundedInt(section["MaximumStandardErrorBytes"], defaults.MaximumStandardErrorBytes, 1, int.MaxValue, "Worker:BuildProcess:MaximumStandardErrorBytes"),
+            BoundedInt(section["MemoryPollIntervalMilliseconds"], defaults.MemoryPollIntervalMilliseconds, 1, int.MaxValue, "Worker:BuildProcess:MemoryPollIntervalMilliseconds"));
+        options.Validate();
+        return options;
+    }
 }
 
 /// <summary>The pinned compiler of a toolchain.</summary>
@@ -67,6 +91,26 @@ public sealed record ToolchainCompiler(string Version, string? Commit);
 public sealed record CompilerWorkerIdentity(string ReleaseId, string? CompilerVersion, string? CompilerCommit, string WorkerImageId)
 {
     public IReadOnlyDictionary<string, ToolchainCompiler> Toolchains { get; init; } = new Dictionary<string, ToolchainCompiler>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// For a compiler built into the worker (a package it references), the worker passes <paramref name="builtIn"/>: the
+    /// configured version and commit may only be empty, <c>__pinned__</c> or the same values.
+    /// </summary>
+    public static CompilerWorkerIdentity FromConfiguration(IConfiguration configuration, ToolchainCompiler builtIn)
+    {
+        ArgumentNullException.ThrowIfNull(builtIn);
+        var section = WorkerConfiguration.Section(configuration);
+        var values = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["Worker:CompilerVersion"] = Pinned(section["CompilerVersion"], builtIn.Version, "Worker:CompilerVersion"),
+            ["Worker:CompilerCommit"] = builtIn.Commit is null ? null : Pinned(section["CompilerCommit"], builtIn.Commit, "Worker:CompilerCommit")
+        };
+        return FromConfiguration(new ConfigurationBuilder().AddConfiguration(configuration).AddInMemoryCollection(values).Build());
+
+        static string Pinned(string? configured, string expected, string key) =>
+            string.IsNullOrWhiteSpace(configured) || configured is "__pinned__" || StringComparer.Ordinal.Equals(configured, expected)
+                ? expected : throw new InvalidOperationException($"Configuration value '{key}' must be the pinned value '{expected}'.");
+    }
 
     public static CompilerWorkerIdentity FromConfiguration(IConfiguration configuration)
     {

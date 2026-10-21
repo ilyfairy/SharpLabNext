@@ -54,8 +54,8 @@ public sealed class PeachPieBuildServiceTests
 
             var result = Assert.IsType<BuildResult>(execution.Result);
             Assert.Equal(BuildOutcome.Succeeded, result.Outcome);
-            Assert.Equal(PeachPieToolchain.CompilerVersion, result.Identity.CompilerVersion);
-            Assert.Equal(PeachPieToolchain.CompilerCommit, result.Identity.CompilerCommit);
+            Assert.Equal(PeachPieToolchain.Compiler.Version, result.Identity.CompilerVersion);
+            Assert.Equal(PeachPieToolchain.Compiler.Commit, result.Identity.CompilerCommit);
             var envelope = Assert.IsType<LanguageWorkerArtifactEnvelope>(execution.Artifact);
             Assert.Equal(PeachPieToolchain.ArtifactFormat, envelope.ArtifactFormat);
             Assert.NotNull(envelope.FileContentsBase64);
@@ -267,7 +267,7 @@ public sealed class PeachPieBuildServiceTests
     {
         var request = PeachPieTestSettings.CreateRequest(BuildTarget.CompileCheck, "<?php echo 42;", PeachPieCompiler.BootstrapFileName);
 
-        var exception = Assert.Throws<PeachPieBuildRequestValidationException>(() => PeachPieWorkspaceValidator.Validate(request, PeachPieTestSettings.LoadManifest()));
+        var exception = Assert.Throws<LanguageWorkerRequestException>(() => WorkspaceValidator.Validate(request, PeachPieToolchain.Policy, PeachPieToolchain.Compiler.Version));
 
         Assert.Contains("reserved", exception.Message, StringComparison.OrdinalIgnoreCase);
     }

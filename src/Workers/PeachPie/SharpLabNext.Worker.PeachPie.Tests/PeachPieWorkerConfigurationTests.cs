@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using SharpLabNext.LanguageWorker.Sdk;
 
 namespace SharpLabNext.Worker.PeachPie.Tests;
 
@@ -12,11 +13,12 @@ public sealed class PeachPieWorkerConfigurationTests
         {
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(PeachPieTestSettings.WebHostConfiguration(root)).Build();
 
-            var settings = PeachPieWorkerSettings.FromConfiguration(configuration, AppContext.BaseDirectory);
+            var settings = PeachPieSettings.FromConfiguration(configuration, allowInProcess: false);
+            var identity = CompilerWorkerIdentity.FromConfiguration(configuration, PeachPieToolchain.Compiler);
 
-            Assert.Equal(PeachPieToolchain.CompilerVersion, settings.Identity.CompilerVersion);
-            Assert.Equal(PeachPieToolchain.CompilerCommit, settings.Identity.CompilerCommit);
-            Assert.Equal("net10-ref", Assert.Single(settings.ReferenceSets).Id);
+            Assert.Equal(PeachPieToolchain.Compiler.Version, identity.CompilerVersion);
+            Assert.Equal(PeachPieToolchain.Compiler.Commit, identity.CompilerCommit);
+            Assert.Equal("net10-ref", Assert.Single(ReferenceSetCatalog.FromConfiguration(configuration, AppContext.BaseDirectory).Installed).Id);
             Assert.True(settings.BuildProcess.Enabled);
             Assert.EndsWith(PeachPieToolchain.MonoUnixNativePackagePath.Replace('/', Path.DirectorySeparatorChar), settings.MonoUnixNativeLibraryPath, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
         }
@@ -39,7 +41,7 @@ public sealed class PeachPieWorkerConfigurationTests
             values["Worker:CompilerCommit"] = commit;
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 
-            Assert.Throws<InvalidOperationException>(() => PeachPieWorkerSettings.FromConfiguration(configuration, AppContext.BaseDirectory));
+            Assert.Throws<InvalidOperationException>(() => CompilerWorkerIdentity.FromConfiguration(configuration, PeachPieToolchain.Compiler));
         }
         finally
         {
