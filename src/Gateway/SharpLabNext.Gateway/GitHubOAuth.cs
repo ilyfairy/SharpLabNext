@@ -11,6 +11,13 @@ namespace SharpLabNext.Gateway;
 
 public sealed record GitHubOAuthOptions(string? ClientId, string? ClientSecret, Uri AuthorizationEndpoint, Uri TokenEndpoint, Uri? CallbackUri, TimeSpan PendingStateLifetime, TimeSpan SessionLifetime)
 {
+    // Formatting this record (a log message, an exception) must not write its secrets.
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append(System.Globalization.CultureInfo.InvariantCulture, $"ClientId = {ClientId}, CallbackUri = {CallbackUri}");
+        return true;
+    }
+
     public bool Available =>
         !string.IsNullOrWhiteSpace(ClientId) &&
         !string.IsNullOrWhiteSpace(ClientSecret) &&
@@ -143,7 +150,15 @@ internal static class GitHubExternalEndpoint
 
 public sealed record GitHubOAuthPendingState(string State, string ReturnPath, DateTimeOffset ExpiresAtUtc, string Client);
 
-public sealed record GitHubOAuthSession(string SessionId, string AccessToken, string Login, string CsrfToken, DateTimeOffset ExpiresAtUtc);
+public sealed record GitHubOAuthSession(string SessionId, string AccessToken, string Login, string CsrfToken, DateTimeOffset ExpiresAtUtc)
+{
+    // Formatting this record (a log message, an exception) must not write its secrets.
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append(System.Globalization.CultureInfo.InvariantCulture, $"Login = {Login}, ExpiresAtUtc = {ExpiresAtUtc}");
+        return true;
+    }
+}
 
 public sealed class GitHubOAuthSessionStore(GitHubOAuthOptions options)
 {

@@ -136,9 +136,11 @@ var app = builder.Build();
 app.UseSharpLabNextOperationCapacityHandling();
 app.UseSharpLabNextGatewayTrafficProtection();
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = languageSessionOptions.KeepAliveInterval });
-var developmentFrontend = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", "..", "..", "frontend", "dist"));
 var packagedFrontend = app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot");
-var frontendAssets = new PrecompressedStaticAssetServer([packagedFrontend, developmentFrontend]);
+// The repository's frontend build is served only in Development; a deployment serves what it packaged.
+var frontendAssets = new PrecompressedStaticAssetServer(app.Environment.IsDevelopment()
+    ? [packagedFrontend, Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", "..", "..", "frontend", "dist"))]
+    : [packagedFrontend]);
 app.Use(async (context, next) =>
 {
     if (!await frontendAssets.TryServeRequestAsync(context))
@@ -353,7 +355,7 @@ app.MapGet("/api/v1/auth/github/start", (HttpContext context, GitHubOAuthOptions
     {
         var pending = sessions.CreatePending(returnPath, GatewayTrafficProtectionExtensions.ClientKey(context), DateTimeOffset.UtcNow);
         context.Response.Cookies.Append("SharpLabNext.GitHubOAuthState", pending.State, GitHubCookie(context, options, httpOnly: true, sameSite: SameSiteMode.Lax, path: "/api/v1/auth/github/callback"));
-        var callback = GitHubCallbackUri(context, options);
+        var callback = GitHubCallbackUri(options);
         return Results.Ok(new GitHubOAuthStartResponse(oauth.CreateAuthorizationUri(pending.State, callback).AbsoluteUri));
     }
     catch (GitHubOAuthException exception)
@@ -377,7 +379,7 @@ app.MapGet("/api/v1/auth/github/callback", async (string? code, string? state, s
     }
     try
     {
-        var callback = GitHubCallbackUri(context, options);
+        var callback = GitHubCallbackUri(options);
         var token = await oauth.ExchangeCodeAsync(code, callback, context.RequestAborted);
         var login = await github.GetLoginAsync(token, context.RequestAborted);
         var session = sessions.CreateSession(token, login, DateTimeOffset.UtcNow);
@@ -560,12 +562,9 @@ static IResult? RequireGitHubMutationSession(HttpContext context, GitHubOAuthSes
     return null;
 }
 
-static Uri GitHubCallbackUri(HttpContext context, GitHubOAuthOptions options)
-{
-    if (options.CallbackUri is not null)
-        return options.CallbackUri;
-    return new UriBuilder(context.Request.Scheme, context.Request.Host.Host, context.Request.Host.Port ?? -1, $"{context.Request.PathBase}/api/v1/auth/github/callback").Uri;
-}
+// OAuth is available only with a configured callback; it is never derived from the request's Host header, which a client controls.
+static Uri GitHubCallbackUri(GitHubOAuthOptions options) =>
+    options.CallbackUri ?? throw new InvalidOperationException("GitHub OAuth requires a configured callback URI.");
 
 static CookieOptions GitHubCookie(HttpContext context, GitHubOAuthOptions options, bool httpOnly, SameSiteMode sameSite, string path) => new()
 {

@@ -308,6 +308,18 @@ public sealed class GitHubOAuthTests
     }
 
     [Fact]
+    public void RecordsHoldingSecretsDoNotFormatThem()
+    {
+        var session = new GitHubOAuthSession("session-secret", "access-secret", "owner", "csrf-secret", DateTimeOffset.UnixEpoch);
+        var endpoint = new LanguageWorkerEndpoint("worker", new Uri("http://worker:8080"), "release", null, "token-secret");
+
+        Assert.DoesNotContain("secret", session.ToString(), StringComparison.Ordinal);
+        Assert.Contains("owner", session.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("secret", endpoint.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("secret", (Options() with { ClientSecret = "client-secret" }).ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void PendingLoginsAreBoundedPerClientAndAFullTableDropsTheOldest()
     {
         var store = new GitHubOAuthSessionStore(Options());

@@ -52,7 +52,6 @@ public sealed class BuildOperationExecutor(OperationStore operations, BoundedOpe
                 {
                     published = await artifactPublisher.AcceptPublishedAsync(artifactRef, buildResult.Identity, linkedCancellation.Token).ConfigureAwait(false);
                 }
-                result = buildResult;
                 Append(operation, new ArtifactProducedOperationEventPayload(published.ArtifactRef, published.ArtifactFormat, "build-output"));
             }
 

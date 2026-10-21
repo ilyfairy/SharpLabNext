@@ -16,9 +16,6 @@ internal sealed class OperationControlService(CatalogDocument catalog, PipelineR
 {
     private static readonly JsonSerializerOptions SerializerOptions = ContractJson.CreateSerializerOptions();
 
-    public Task<OperationControlResponse> StartAsync(string operation, JsonElement request, string traceId, CancellationToken cancellationToken) =>
-        StartAsync(operation, request, traceId, runtimeSessionId: null, cancellationToken);
-
     public Task<OperationControlResponse> StartAsync(string operation, JsonElement request, string traceId, string? runtimeSessionId, CancellationToken cancellationToken) => operation switch
         {
             "build" => StartBuildAsync(Deserialize<BuildRequest>(request), traceId, cancellationToken),

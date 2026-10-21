@@ -1,8 +1,17 @@
 using System.Collections.ObjectModel;
+using System.Text;
 
 namespace SharpLabNext.Gateway;
 
-public sealed record ArtifactWorkerEndpoint(string WorkerId, Uri BaseAddress, string ExpectedReleaseId, string? ExpectedWorkerImageId, string? ServiceToken);
+public sealed record ArtifactWorkerEndpoint(string WorkerId, Uri BaseAddress, string ExpectedReleaseId, string? ExpectedWorkerImageId, string? ServiceToken)
+{
+    // Formatting this record (a log message, an exception) must not write its secrets.
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append(System.Globalization.CultureInfo.InvariantCulture, $"WorkerId = {WorkerId}, BaseAddress = {BaseAddress}, ExpectedReleaseId = {ExpectedReleaseId}, ExpectedWorkerImageId = {ExpectedWorkerImageId}");
+        return true;
+    }
+}
 
 public sealed class ArtifactWorkerEndpointRegistry
 {

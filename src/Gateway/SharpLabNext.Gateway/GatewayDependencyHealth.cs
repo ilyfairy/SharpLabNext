@@ -15,7 +15,15 @@ public enum GatewayDependencyKind
     ArtifactWorker
 }
 
-public sealed record GatewayDependencyTarget(string Id, GatewayDependencyKind Kind, Uri BaseAddress, string? ServiceToken);
+public sealed record GatewayDependencyTarget(string Id, GatewayDependencyKind Kind, Uri BaseAddress, string? ServiceToken)
+{
+    // Formatting this record (a log message, an exception) must not write its secrets.
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append(System.Globalization.CultureInfo.InvariantCulture, $"Id = {Id}, Kind = {Kind}, BaseAddress = {BaseAddress}");
+        return true;
+    }
+}
 
 public sealed record GatewayDependencyProbeResult(string Id, GatewayDependencyKind Kind, bool Ready, string? Reason, IReadOnlyDictionary<string, RuntimeProfileProbeIdentity> RuntimeProfiles)
 {
@@ -58,6 +66,13 @@ public sealed record GatewayDependencySnapshot(CatalogDocument Catalog, IReadOnl
 
 public sealed record GatewayDependencyHealthOptions(bool Enabled, Uri ArtifactStoreBaseAddress, Uri RuntimeSupervisorBaseAddress, TimeSpan CacheDuration, TimeSpan ProbeTimeout, string? ServiceToken = null)
 {
+    // Formatting this record (a log message, an exception) must not write its secrets.
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append(System.Globalization.CultureInfo.InvariantCulture, $"Enabled = {Enabled}, ArtifactStoreBaseAddress = {ArtifactStoreBaseAddress}, RuntimeSupervisorBaseAddress = {RuntimeSupervisorBaseAddress}");
+        return true;
+    }
+
     public void Validate()
     {
         if (CacheDuration <= TimeSpan.Zero || CacheDuration > TimeSpan.FromMinutes(1))
