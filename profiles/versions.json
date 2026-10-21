@@ -1,6 +1,5 @@
 {
   "images": {
-    "node": "node:24.18.0-bookworm-slim@sha256:0778d035a13f3f3833b7f2cb750e0df6cbce45583e84fd822f499f0c902a6c74",
     "sdk": "mcr.microsoft.com/dotnet/sdk:10.0.301-noble-amd64@sha256:493fca072aac81307027cbb7b7c9a82b6e87d222af315504d05dc6530e69b519",
     "aspnet": "mcr.microsoft.com/dotnet/aspnet:10.0.9-noble-amd64@sha256:68abecb063cf367fdce0a7f0ab5678beaa99f60c7f616df862ca2a51c387d4e7",
     "runtimeDeps": "mcr.microsoft.com/dotnet/runtime-deps:10.0.9-noble-amd64@sha256:2785f3f766217c9af963efa7cc299b01cd5c6c55ca97d41d5e914303e43b7878",
@@ -410,7 +409,6 @@
   "mono": {
     "id": "mono-6.12",
     "version": "6.12.0.182",
-    "image": "mono:6.12@sha256:d2ae1881a608fb6401bcebbf0d444fc2fcadf0db27f07c87153a79e7b14e861a",
     "features": [
       "run",
       "jit-asm"

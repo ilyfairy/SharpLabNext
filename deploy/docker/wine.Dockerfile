@@ -250,7 +250,7 @@ rm -rf /tmp/prefix /tmp/msvc-wine* /tmp/devpack* /tmp/netfxsdk* /tmp/VisualStudi
 EOF2
 
 # cl.exe runs under Wine as root inside the worker, against the .NET Framework 4.8 prefix.
-FROM wine-build AS worker-cppcli
+FROM wine AS worker-cppcli
 ARG CPPCLI_COMPILER_VERSION
 ENV WINEPREFIX=/opt/wine-dotnet ASPNETCORE_URLS=http://+:8080 SHARPLABNEXT_ASSEMBLY=SharpLabNext.Worker.CppCli.dll Worker__CompilerVersion=${CPPCLI_COMPILER_VERSION}
 COPY --from=aspnet /usr/share/dotnet/ /usr/share/dotnet/

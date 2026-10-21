@@ -19,7 +19,6 @@ ARG DOTNET_VERSION
 ARG DOTNET_COMMIT
 ARG DOTNET_URL
 ARG DOTNET_SHA512
-COPY --chmod=0555 deploy/docker/verify-linux-coreclr-runtime.sh /usr/local/bin/verify-linux-coreclr-runtime
 RUN <<EOF
 set -eu
 curl --fail --location --retry 5 --retry-all-errors --proto '=https' --output /tmp/runtime.tar.gz "${DOTNET_URL}"
@@ -34,7 +33,7 @@ ARG DOTNET_COMMIT
 ARG RUNTIME_API=true
 ENV DOTNET_EnableDiagnostics=0 COMPlus_EnableDiagnostics=0 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_ROLL_FORWARD=Major HOME=/tmp
 COPY --from=runtime-download /runtime/ /opt/sharplabnext/target-dotnet/
-COPY --from=runtime-download /usr/local/bin/verify-linux-coreclr-runtime /usr/local/bin/verify-linux-coreclr-runtime
+COPY --chmod=0555 deploy/docker/verify-linux-coreclr-runtime.sh /usr/local/bin/verify-linux-coreclr-runtime
 COPY --chmod=0555 deploy/docker/runtime-entrypoint.sh /opt/sharplabnext/runtime-entrypoint.sh
 COPY --from=publish SharpLabNext.LegacyJitInspector/ /opt/sharplabnext/
 COPY --from=publish SharpLabNext.CheckedJitBridge/ /opt/sharplabnext/
@@ -43,7 +42,7 @@ set -eu
 rm -rf /usr/share/dotnet /usr/bin/dotnet
 if [ "${RUNTIME_API}" = true ]; then install -m 0444 /mnt/runtime-api/SharpLab.Runtime.dll /opt/sharplabnext/; fi
 echo "${DOTNET_VERSION}" > /opt/sharplabnext/runtime-version.txt && chmod 0444 /opt/sharplabnext/runtime-version.txt
-verify-linux-coreclr-runtime /opt/sharplabnext/target-dotnet "${DOTNET_VERSION}" "${DOTNET_COMMIT}" "${DOTNET_COMMIT}"
+verify-linux-coreclr-runtime /opt/sharplabnext/target-dotnet "${DOTNET_VERSION}" "${DOTNET_COMMIT}"
 rm /usr/local/bin/verify-linux-coreclr-runtime
 mkdir -p /workspace && chown 1654:1654 /workspace
 EOF

@@ -1,15 +1,14 @@
 #!/bin/sh
 set -eu
 
-if [ "$#" -ne 4 ]; then
-    echo "Usage: verify-linux-coreclr-runtime.sh ROOT VERSION RUNTIME_COMMIT JIT_COMMIT" >&2
+if [ "$#" -ne 3 ]; then
+    echo "Usage: verify-linux-coreclr-runtime.sh ROOT VERSION RUNTIME_COMMIT" >&2
     exit 64
 fi
 
 runtime_root=$1
 runtime_version=$2
 expected_runtime_commit=$3
-expected_jit_commit=$4
 shared_directory="${runtime_root}/shared/Microsoft.NETCore.App/${runtime_version}"
 fxr_directory="${runtime_root}/host/fxr/${runtime_version}"
 version_file="${shared_directory}/.version"
@@ -23,10 +22,6 @@ actual_commit=$(sed -n '1{s/\r$//;p;}' "${version_file}")
 actual_version=$(sed -n '2{s/\r$//;p;}' "${version_file}")
 if [ "${actual_commit}" != "${expected_runtime_commit}" ]; then
     echo "Runtime archive commit '${actual_commit}' does not match '${expected_runtime_commit}'." >&2
-    exit 1
-fi
-if [ "${actual_commit}" != "${expected_jit_commit}" ]; then
-    echo "Runtime archive JIT commit '${actual_commit}' does not match '${expected_jit_commit}'." >&2
     exit 1
 fi
 if [ "${actual_version}" != "${runtime_version}" ]; then

@@ -55,6 +55,17 @@ internal static partial class Deployment
         CheckCompilerPins(root, workers, catalog);
     }
 
+    // runtime-netfx mounts one prefix per versions.json netfx row by hand; a row it leaves out would ship without its prefix.
+    public static void CheckNetFxPrefixMounts(string root, Expressions expressions)
+    {
+        var dockerfile = File.ReadAllText(Path.Combine(root, "deploy", "docker", "wine.Dockerfile"));
+        var missing = expressions.Versions["netfx"]!.AsArray().Select(static row => (string)row!["id"]!)
+            .Where(id => !dockerfile.Contains($"--mount=from={id},source=/opt/prefix,target=/mnt/prefixes/{id}", StringComparison.Ordinal))
+            .Select(static id => $"deploy/docker/wine.Dockerfile does not mount the {id} prefix into runtime-netfx.").ToList();
+        if (missing.Count > 0)
+            throw new InvalidDataException(string.Join(Environment.NewLine, missing));
+    }
+
     /// <summary>
     /// A worker checks the compiler it loaded against the version pinned in its configuration; that pin must be the version the
     /// catalog resolved from profiles/versions.json, so an upgrade that misses a copy fails here instead of as an unhealthy worker.

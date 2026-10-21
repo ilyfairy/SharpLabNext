@@ -238,7 +238,7 @@ internal sealed class LspJsonRpcWebSocketConnection(WebSocket socket, RoslynLang
                 documentSymbolProvider = true,
                 codeActionProvider = new { codeActionKinds = new[] { "quickfix", "source.organizeImports", "source.formatDocument" } }
             },
-            serverInfo = new { name = "SharpLabNext Roslyn Stable", version = CSharpBuildService.GetLoadedCompilerVersion() }
+            serverInfo = new { name = "SharpLabNext Roslyn", version = CSharpBuildService.GetLoadedCompilerVersion() }
         };
     }
 

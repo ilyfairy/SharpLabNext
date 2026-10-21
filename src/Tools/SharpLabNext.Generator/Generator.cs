@@ -30,6 +30,7 @@ internal static class Generator
         var (catalog, groups) = CatalogBuilder.Build(expressions, source, workers, runtimes);
         outputs.Add(CatalogPath, JsonSerializer.Serialize(catalog, OutputSet.JsonOptions) + "\n");
         Deployment.Add(outputs, root, workers, catalog, groups);
+        Deployment.CheckNetFxPrefixMounts(root, expressions);
         var pinned = workers.Where(static worker => worker.CompilerPins).ToList();
         outputs.OwnDirectory(CompilerPinsDirectory);
         foreach (var worker in pinned)

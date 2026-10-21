@@ -19,7 +19,7 @@ function Invoke-Checked([string]$FilePath, [string[]]$Arguments) {
 
 Push-Location $root
 try {
-    if (-not $Tag) { $Tag = "$(Get-Date -Format yyyyMMdd)-$(git rev-parse --short=12 HEAD)" }
+    if (-not $Tag) { $Tag = "$(Get-Date -Format yyyyMMdd)-$(Invoke-Checked git @("rev-parse", "--short=12", "HEAD"))" }
     & "$PSScriptRoot/build.ps1" -Configuration Release
     if (-not $SkipTests) { & "$PSScriptRoot/test.ps1" -Configuration Release -SkipBuild }
 

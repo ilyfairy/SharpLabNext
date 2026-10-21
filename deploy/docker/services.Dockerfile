@@ -36,7 +36,7 @@ RUN --mount=type=cache,id=sharplabnext-gsharp-nuget,target=/root/.nuget/packages
 set -eu
 for toolchain in ${GSHARP_TOOLCHAINS}; do
     version="${toolchain%%:*}"; rest="${toolchain#*:}"; commit="${rest%%:*}"; sha256="${rest#*:}"
-    curl --fail --location --retry 5 --retry-all-errors --output /tmp/gsharp.tar.gz "https://codeload.github.com/DavidObando/gsharp/tar.gz/${commit}"
+    curl --fail --location --retry 5 --retry-all-errors --proto '=https' --output /tmp/gsharp.tar.gz "https://codeload.github.com/DavidObando/gsharp/tar.gz/${commit}"
     echo "${sha256}  /tmp/gsharp.tar.gz" | sha256sum --check --strict
     rm -rf /src && mkdir /src && tar --extract --gzip --file /tmp/gsharp.tar.gz --directory /src --strip-components=1
     properties="/p:UseAppHost=false /p:ContinuousIntegrationBuild=true /p:SourceRevisionId=${commit} /p:Version=${version}"
@@ -59,7 +59,7 @@ COPY eng/tools/extract-zip.cs /tools/extract-zip.cs
 RUN <<EOF
 set -eu
 fetch() {
-    curl --fail --location --retry 5 --retry-all-errors --output "/tmp/$1.nupkg" "https://api.nuget.org/v3-flatcontainer/dotcl.$1/${DOTCL_VERSION}/dotcl.$1.${DOTCL_VERSION}.nupkg"
+    curl --fail --location --retry 5 --retry-all-errors --proto '=https' --output "/tmp/$1.nupkg" "https://api.nuget.org/v3-flatcontainer/dotcl.$1/${DOTCL_VERSION}/dotcl.$1.${DOTCL_VERSION}.nupkg"
     echo "$2  /tmp/$1.nupkg" | sha512sum --check --strict
     dotnet run /tools/extract-zip.cs -- "/tmp/$1.nupkg" "/tmp/$1"
 }
@@ -87,7 +87,7 @@ RUN <<EOF
 set -eu
 for source in ${JSIL_SOURCES}; do
     directory="${source%%:*}"; rest="${source#*:}"; repository="${rest%%:*}"; rest="${rest#*:}"; commit="${rest%%:*}"; sha256="${rest#*:}"
-    curl --fail --location --retry 5 --retry-all-errors --output /tmp/source.tar.gz "https://codeload.github.com/${repository}/tar.gz/${commit}"
+    curl --fail --location --retry 5 --retry-all-errors --proto '=https' --output /tmp/source.tar.gz "https://codeload.github.com/${repository}/tar.gz/${commit}"
     echo "${sha256}  /tmp/source.tar.gz" | sha256sum --check --strict
     mkdir -p "${directory}" && tar --extract --gzip --file /tmp/source.tar.gz --directory "${directory}" --strip-components=1
 done
