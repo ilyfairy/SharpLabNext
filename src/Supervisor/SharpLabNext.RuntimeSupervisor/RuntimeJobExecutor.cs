@@ -275,7 +275,16 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
             attachedOutput = null;
             await using (output.ConfigureAwait(false))
             {
-                await CaptureFramesAsync(operation, output, capture, policy.MaximumOutputBytes, kind, instrumentation, execution.Token);
+                try
+                {
+                    await CaptureFramesAsync(operation, output, capture, policy.MaximumOutputBytes, kind, instrumentation, execution.Token);
+                }
+                catch (Exception exception) when (exception is InvalidDataException or EndOfStreamException or JsonException)
+                {
+                    // The frames come from the job container, which user code can write to: a broken stream is the job's failure,
+                    // not an infrastructure fault to retry.
+                    throw new RuntimeJobFailureException("runtime-output-invalid", WorkerErrorCategory.Internal, "The runtime job produced an invalid output stream.", retryable: false);
+                }
             }
             var exit = await docker.WaitContainerAsync(containerId, execution.Token).ConfigureAwait(false);
 
