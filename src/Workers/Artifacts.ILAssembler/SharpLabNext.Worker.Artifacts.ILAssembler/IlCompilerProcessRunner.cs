@@ -236,7 +236,7 @@ internal sealed partial class IlCompilerProcessRunner(IlAssemblerWorkerSettings 
             if (!process.HasExited)
                 process.Kill(entireProcessTree: true);
         }
-        catch (InvalidOperationException) { }
+        catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception) { }
     }
 
     [LoggerMessage(EventId = 4300, Level = LogLevel.Warning, Message = "Could not delete IL assembler temporary directory {Path}.")]

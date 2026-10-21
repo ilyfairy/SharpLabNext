@@ -74,7 +74,7 @@ internal sealed class JsilProcessRunner(JsilWorkerSettings settings, ArtifactWor
         var outputFiles = Directory.EnumerateFiles(outputDirectory, "*.js", SearchOption.TopDirectoryOnly).Where(static path => !path.EndsWith(".manifest.js", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).ToArray();
         if (process.ExitCode != 0 || outputFiles.Length != 1)
         {
-            return new JsilTranslationResult(false, null, "JSIL could not translate this managed assembly.", SanitizeDetail(stderrResult.Text, stdoutResult.Text));
+            return new JsilTranslationResult(false, null, "JSIL could not translate this managed assembly.", SanitizeDetail(artifact.RootPath, stderrResult.Text, stdoutResult.Text));
         }
 
         var output = outputFiles[0];
@@ -127,9 +127,10 @@ internal sealed class JsilProcessRunner(JsilWorkerSettings settings, ArtifactWor
         return new BoundedText(Encoding.UTF8.GetString(content.ToArray()), truncated);
     }
 
-    private static string? SanitizeDetail(params string[] values)
+    // The details explain why JSIL failed; the private job directory they name is replaced.
+    private static string? SanitizeDetail(string jobRoot, params string[] values)
     {
-        var value = string.Join(' ', values).Replace('\r', ' ').Replace('\n', ' ').Trim();
+        var value = string.Join(' ', values).Replace(jobRoot, "<job>", StringComparison.Ordinal).Replace('\r', ' ').Replace('\n', ' ').Trim();
         if (value.Length == 0)
             return null;
         return value.Length <= 2_048 ? value : value[..2_048];
@@ -142,7 +143,7 @@ internal sealed class JsilProcessRunner(JsilWorkerSettings settings, ArtifactWor
             if (!process.HasExited)
                 process.Kill(entireProcessTree: true);
         }
-        catch (InvalidOperationException) { }
+        catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception) { }
     }
 
     private sealed record BoundedText(string Text, bool Truncated);

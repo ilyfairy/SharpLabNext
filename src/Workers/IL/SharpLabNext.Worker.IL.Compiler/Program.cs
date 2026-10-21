@@ -45,7 +45,8 @@ internal static class IlCompilerProgram
         {
             try
             {
-                var response = new IlCompilerResponse(IlCompilerProtocol.Version, false, [new IlCompilerDiagnostic(IlCompilerDiagnosticSeverity.Error, "ILASM999", Limit(exception.Message, 4_096), null, null, null, null, null)], "compiler-exception");
+                // An unexpected failure here is the child's own (I/O, serialization), whose message can name the work directory.
+                var response = new IlCompilerResponse(IlCompilerProtocol.Version, false, [new IlCompilerDiagnostic(IlCompilerDiagnosticSeverity.Error, "ILASM999", "The IL assembler process failed.", null, null, null, null, null)], "compiler-exception");
                 var bytes = JsonSerializer.SerializeToUtf8Bytes(response, IlCompilerProtocol.JsonOptions);
                 await File.WriteAllBytesAsync(responsePath, bytes).ConfigureAwait(false);
                 return 0;

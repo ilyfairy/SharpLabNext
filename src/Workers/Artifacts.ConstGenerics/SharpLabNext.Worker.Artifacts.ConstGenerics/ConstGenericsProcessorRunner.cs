@@ -282,7 +282,7 @@ internal sealed class ConstGenericsProcessorRunner(ConstGenericsArtifactWorkerSe
             if (!process.HasExited)
                 process.Kill(entireProcessTree: true);
         }
-        catch (InvalidOperationException) { }
+        catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception) { }
     }
 
     private sealed record ProcessExecution(int ExitCode, string StandardOutput, bool OutputLimitExceeded);

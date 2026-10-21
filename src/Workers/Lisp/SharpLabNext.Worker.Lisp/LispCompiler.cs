@@ -27,11 +27,12 @@ public sealed class LispCompiler(LispSettings settings, LanguageWorkerCapability
             var result = await RunDotclAsync(expression, buildRoot, cancellationToken).ConfigureAwait(false);
             if (result.ExitCode != 0 || !File.Exists(outputPath))
                 return Failure(workspace, $"DotCL compilation failed{SanitizeCompilerOutput(result.StandardError, result.StandardOutput)}");
+            // Compiling runs macros, which can write any amount: the size is checked before the module is read.
+            if (new FileInfo(outputPath).Length > manifest.Limits.MaximumArtifactBytes)
+                throw new LanguageWorkerRequestException("artifact-too-large", "The Lisp compiler output exceeds the configured artifact limit.", StatusCodes.Status413PayloadTooLarge);
             var fasl = await File.ReadAllBytesAsync(outputPath, cancellationToken).ConfigureAwait(false);
             if (!LooksLikeManagedPe(fasl))
                 return Failure(workspace, "DotCL produced an invalid compiled module.");
-            if (fasl.Length > manifest.Limits.MaximumArtifactBytes)
-                throw new LanguageWorkerRequestException("artifact-too-large", "The Lisp compiler output exceeds the configured artifact limit.", StatusCodes.Status413PayloadTooLarge);
             return new LispCompilerResponse(Environment.ProcessId, CompilationSucceeded: true, EmitSucceeded: true, fasl, Diagnostics: []);
         }
         finally

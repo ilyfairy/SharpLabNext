@@ -212,7 +212,7 @@ internal sealed class ArtifactProcessorProcessRunner(ArtifactWorkerSettings sett
             if (!process.HasExited)
                 process.Kill(entireProcessTree: true);
         }
-        catch (InvalidOperationException) { }
+        catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception) { }
     }
 
     private static ProcessorRunResult LimitResult(ProcessorOperation operation, string message, string outputPath = "") =>
