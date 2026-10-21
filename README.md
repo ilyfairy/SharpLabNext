@@ -323,8 +323,8 @@ The default tag is `yyyyMMdd-<12-char git sha>`.
 
 ### Deploy
 
-From `artifacts/release/<tag>`, put the internal service token at
-`secrets/internal-service-token` (any random secret; the repository's
+From `artifacts/release/<tag>` (the release step writes a new random internal
+service token to `secrets/internal-service-token`; the repository's
 `deploy/secrets/internal-service-token` is only for local and CI testing). When
 the host Docker socket is not owned by group 0, add `DOCKER_GID=<socket group ID>`
 to `.env` so Runtime Supervisor can use it. Then start Compose:
@@ -438,10 +438,10 @@ user code outside Runtime Supervisor-managed containers.
 
 ## Security
 
-A release directory does not ship an internal-service token: create a random
-secret at `secrets/internal-service-token` before starting it. The repository's
-`deploy/secrets/internal-service-token` is only for local and CI testing and
-must not be used elsewhere. GitHub OAuth remains disabled until its external
+Each release directory gets its own random internal-service token at
+`secrets/internal-service-token`; replace it only with another random secret.
+The repository's `deploy/secrets/internal-service-token` is public, only for
+local and CI testing, and must not be used elsewhere. GitHub OAuth remains disabled until its external
 client secret is configured. Keep Gateway behind a trusted reverse proxy, do not
 expose internal worker networks, and retain the supplied seccomp/AppArmor and
 resource limits.

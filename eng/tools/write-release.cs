@@ -6,8 +6,10 @@
 //   .env                       every image reference and its local image ID, pinned for compose and the Gateway
 //   runtime-profiles/*.json    profiles/runtimes with image references and IDs filled in (mounted by the Supervisor)
 //   sharplabnext-runtime-job-v1.apparmor   the optional host AppArmor policy (deploy/security/README.md)
+//   secrets/internal-service-token         a new random token for this release (never the repository's public test token)
 // Usage: dotnet run eng/tools/write-release.cs -- <repository root> <image prefix> <tag> <output directory>
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -50,7 +52,10 @@ foreach (var path in Directory.EnumerateFiles(Path.Combine(root, "profiles", "ru
     File.WriteAllText(Path.Combine(output, "runtime-profiles", Path.GetFileName(path)), profile.ToJsonString(options) + "\n");
 }
 
-Console.WriteLine($"Release {tag} written to {output}. Provide secrets/internal-service-token there, then: docker compose up -d");
+Directory.CreateDirectory(Path.Combine(output, "secrets"));
+File.WriteAllText(Path.Combine(output, "secrets", "internal-service-token"), Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32)) + "\n");
+
+Console.WriteLine($"Release {tag} written to {output} with a new internal service token in secrets/. Start it with: docker compose up -d");
 return 0;
 
 static string ImageId(string reference)

@@ -182,8 +182,6 @@ jobs:
         run: |
           set -euo pipefail
           bash ./eng/release.sh --tag "$SHARPLABNEXT_CI_TAG" --skip-tests --accept-microsoft-licenses
-          mkdir -p "$SHARPLABNEXT_CI_BUNDLE/secrets"
-          cp deploy/secrets/internal-service-token "$SHARPLABNEXT_CI_BUNDLE/secrets/"
 
       - name: Validate immutable local deployment metadata
         shell: bash

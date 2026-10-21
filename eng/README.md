@@ -20,8 +20,7 @@ A release, end to end:
 
 ```text
 eng/release.ps1 -AcceptMicrosoftLicenses       # or: eng/release.sh --accept-microsoft-licenses
-cd artifacts/release/<tag>                       # compose.yaml, .env, runtime-profiles/
-# provide secrets/internal-service-token, then
+cd artifacts/release/<tag>                       # compose.yaml, .env, runtime-profiles/, secrets/ (new token)
 docker compose up -d
 ```
 

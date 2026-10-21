@@ -284,9 +284,9 @@ manifest 和 NDP48 developer pack）都在镜像构建期间从 Microsoft 公开
 
 ### 部署
 
-在 `artifacts/release/<tag>` 中，把内部服务令牌放到 `secrets/internal-service-token`
-（任意随机密钥即可；仓库中的 `deploy/secrets/internal-service-token` 只用于本地和 CI
-测试）。如果宿主机 Docker socket 的属组不是 0，在 `.env` 中加上
+在 `artifacts/release/<tag>` 中启动（发布步骤会在 `secrets/internal-service-token`
+写入一份新的随机内部服务令牌；仓库中的 `deploy/secrets/internal-service-token` 只用于
+本地和 CI 测试）。如果宿主机 Docker socket 的属组不是 0，在 `.env` 中加上
 `DOCKER_GID=<socket 属组 ID>`，Runtime Supervisor 才能访问它。然后启动 Compose：
 
 ```powershell
@@ -390,9 +390,9 @@ conformance、compatibility、security 和浏览器测试。不得在 Runtime Su
 
 ## 安全
 
-release 目录不附带内部服务令牌：启动前请在 `secrets/internal-service-token` 中写入一份
-随机密钥。仓库中的 `deploy/secrets/internal-service-token` 只用于本地和 CI 测试，不得
-用于其他环境。GitHub OAuth 在配置外部 client secret 前保持禁用。Gateway 应放在可信
+每个 release 目录都在 `secrets/internal-service-token` 中带有自己的随机内部服务令牌；
+如需替换，只能换成另一份随机密钥。仓库中的 `deploy/secrets/internal-service-token`
+是公开的，只用于本地和 CI 测试，不得用于其他环境。GitHub OAuth 在配置外部 client secret 前保持禁用。Gateway 应放在可信
 反向代理之后，不要暴露内部 Worker 网络，并保留项目提供的 seccomp/AppArmor 与资源限制。
 
 仓库目前没有公布专用漏洞报告地址。在正式安全策略发布前，请不要在公开 issue 中提交
