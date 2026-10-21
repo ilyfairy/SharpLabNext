@@ -34,11 +34,19 @@ internal sealed class JsilProcessRunner(JsilWorkerSettings settings, ArtifactWor
             while (!process.HasExited)
             {
                 deadline.Token.ThrowIfCancellationRequested();
-                process.Refresh();
-                if (process.WorkingSet64 > settings.MaximumProcessWorkingSetBytes)
+                try
                 {
-                    memoryExceeded = true;
-                    Kill(process);
+                    process.Refresh();
+                    if (process.WorkingSet64 > settings.MaximumProcessWorkingSetBytes)
+                    {
+                        memoryExceeded = true;
+                        Kill(process);
+                        break;
+                    }
+                }
+                // The translator exited between the check and the read: its result is complete.
+                catch (InvalidOperationException) when (process.HasExited)
+                {
                     break;
                 }
                 await Task.Delay(25, deadline.Token).ConfigureAwait(false);
