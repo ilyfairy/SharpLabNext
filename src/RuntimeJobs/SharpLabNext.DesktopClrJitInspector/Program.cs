@@ -25,6 +25,7 @@ namespace SharpLabNext.DesktopClrJitInspector
             }
         }
 
+        // The JIT target of the image build's self-check (deploy/docker/wine.Dockerfile captures "WindowsAbi" from this assembly).
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static long WindowsAbi(long left, long right)
         {

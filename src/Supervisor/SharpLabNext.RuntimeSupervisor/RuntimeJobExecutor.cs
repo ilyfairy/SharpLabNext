@@ -626,15 +626,12 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
             }
 
             previousSequence = frame.Sequence;
-            capture.RecordFrame(frame.Kind);
             switch (frame.Kind)
             {
                 case RuntimeFrameKind.Stdout:
-                    capture.Stdout.Write(frame.Payload.Span);
                     EmitOutput(operation, capture, frame.Payload, OutputChannel.Stdout, maximumOutputBytes);
                     break;
                 case RuntimeFrameKind.Stderr:
-                    capture.Stderr.Write(frame.Payload.Span);
                     EmitOutput(operation, capture, frame.Payload, OutputChannel.Stderr, maximumOutputBytes);
                     break;
                 case RuntimeFrameKind.Inspection:
@@ -642,14 +639,12 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
                     if (kind != RuntimeJobKind.Run)
                         throw new InvalidDataException("Inspection frames are only valid for Run jobs.");
                     RuntimeStructuredPayloadCodec.Validate(frame.Kind, frame.Payload.Span);
-                    capture.InspectionPayloads.Add(RuntimeStructuredPayloadCodec.DeserializeInspection(frame.Payload.Span));
                     EmitOutput(operation, capture, frame.Payload, OutputChannel.Inspection, maximumOutputBytes);
                     break;
                 case RuntimeFrameKind.Flow:
                     if (kind != RuntimeJobKind.Run || instrumentation != RunInstrumentation.ExecutionFlow)
                         throw new InvalidDataException("Flow frames require an execution-flow Run job.");
                     RuntimeStructuredPayloadCodec.Validate(frame.Kind, frame.Payload.Span);
-                    capture.FlowPayloads.Add(RuntimeStructuredPayloadCodec.DeserializeFlow(frame.Payload.Span));
                     EmitOutput(operation, capture, frame.Payload, OutputChannel.Flow, maximumOutputBytes);
                     break;
                 case RuntimeFrameKind.JitAssembly when kind == RuntimeJobKind.Jit:
@@ -657,6 +652,8 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
                     EmitOutput(operation, capture, frame.Payload, OutputChannel.Jit, maximumOutputBytes);
                     break;
                 case RuntimeFrameKind.JitSummary when kind == RuntimeJobKind.Jit:
+                    // Not sent to the client, but it counts against the same output budget as every other frame.
+                    CountOutput(operation, capture, frame.Payload.Length, OutputChannel.Jit, maximumOutputBytes);
                     capture.JitSummary.Write(frame.Payload.Span);
                     break;
                 case RuntimeFrameKind.Exception:
@@ -676,19 +673,23 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
 
     private void EmitOutput(OperationStart operation, RuntimeFrameCapture capture, ReadOnlyMemory<byte> payload, OutputChannel channel, long maximumOutputBytes)
     {
-        var observed = checked(capture.ObservedOutputBytes + payload.Length);
+        CountOutput(operation, capture, payload.Length, channel, maximumOutputBytes);
+        if (!payload.IsEmpty)
+        {
+            Append(operation, new OutputChunkOperationEventPayload(new OutputChunk(channel, OutputEncoding.Utf8, Convert.ToBase64String(payload.Span), false)));
+        }
+    }
+
+    private void CountOutput(OperationStart operation, RuntimeFrameCapture capture, int length, OutputChannel channel, long maximumOutputBytes)
+    {
+        var observed = checked(capture.ObservedOutputBytes + length);
         if (observed > maximumOutputBytes)
         {
             capture.OutputTruncated = true;
             Append(operation, new OutputTruncatedOperationEventPayload(channel, "runtime-output-limit", observed, maximumOutputBytes));
             throw new RuntimeOutputLimitException();
         }
-
         capture.ObservedOutputBytes = observed;
-        if (!payload.IsEmpty)
-        {
-            Append(operation, new OutputChunkOperationEventPayload(new OutputChunk(channel, OutputEncoding.Utf8, Convert.ToBase64String(payload.Span), false)));
-        }
     }
 
     private static IReadOnlyList<string> CreateRunCommand(RuntimeProfileOptions profile, RunRequest request, string entryAssembly) =>
@@ -1205,27 +1206,12 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
 
     private sealed class RuntimeFrameCapture
     {
-        private readonly Dictionary<string, int> _frameKinds = new(StringComparer.Ordinal);
-
         public long ObservedOutputBytes { get; set; }
         public bool OutputTruncated { get; set; }
         public ChildExitPayload? Exit { get; set; }
         public ChildExceptionPayload? Exception { get; set; }
-        public int RuntimeFrameCount { get; private set; }
-        public IReadOnlyDictionary<string, int> FrameKinds => _frameKinds;
-        public MemoryStream Stdout { get; } = new();
-        public MemoryStream Stderr { get; } = new();
-        public List<RuntimeInspectionPayload> InspectionPayloads { get; } = [];
-        public List<RuntimeFlowPayload> FlowPayloads { get; } = [];
         public MemoryStream JitAssembly { get; } = new();
         public MemoryStream JitSummary { get; } = new();
-        public void RecordFrame(RuntimeFrameKind kind)
-        {
-            RuntimeFrameCount = checked(RuntimeFrameCount + 1);
-            var name = kind.ToString();
-            _frameKinds.TryGetValue(name, out var count);
-            _frameKinds[name] = checked(count + 1);
-        }
     }
 
     private sealed record ChildExitPayload(string Status, int? ExitCode, double ElapsedMilliseconds);

@@ -251,14 +251,6 @@ public sealed class RuntimeSupervisorOptionsValidator : IValidateOptions<Runtime
         failures.AddRange(duplicates.Select(id => $"Duplicate {description} ID '{id}'."));
     }
 
-    private static void ValidateRequired(string? value, string description, List<string> failures)
-    {
-        if (string.IsNullOrWhiteSpace(value) || value.Contains('\0'))
-        {
-            failures.Add($"The {description} must be non-empty and cannot contain NUL characters.");
-        }
-    }
-
     private static void ValidatePositive(long value, string description, List<string> failures)
     {
         if (value <= 0)
