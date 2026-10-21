@@ -11,7 +11,10 @@ using SharpLabNext.LanguageWorker.Sdk;
 
 namespace SharpLabNext.Worker.GSharp;
 
-/// <summary>The pinned G# compiler and language server of one toolchain (<c>Worker:Toolchains:&lt;id&gt;:*AssemblyPath</c>).</summary>
+/// <summary>
+/// The pinned G# compiler and language server of one toolchain (<c>Worker:Toolchains:&lt;id&gt;:*AssemblyPath</c>). By default
+/// they are where the image installs the pinned version: <c>/opt/gsharp/&lt;CompilerVersion&gt;/{compiler,language-server}</c>.
+/// </summary>
 public sealed record GSharpToolchainPaths(string CompilerAssemblyPath, string LanguageServerAssemblyPath);
 
 /// <summary>The .NET host that runs the G# tools and their per-toolchain paths.</summary>
@@ -22,7 +25,13 @@ public sealed record GSharpSettings(string DotNetHostPath, IReadOnlyDictionary<s
         var section = WorkerConfiguration.Section(configuration);
         var toolchains = section.GetSection("Toolchains").GetChildren().ToDictionary(
             static item => item.Key,
-            static item => new GSharpToolchainPaths(Required(item["CompilerAssemblyPath"], $"Worker:Toolchains:{item.Key}:CompilerAssemblyPath"), Required(item["LanguageServerAssemblyPath"], $"Worker:Toolchains:{item.Key}:LanguageServerAssemblyPath")),
+            static item =>
+            {
+                var installed = item["CompilerVersion"] is { Length: > 0 } version ? $"/opt/gsharp/{version}" : null;
+                return new GSharpToolchainPaths(
+                    Required(item["CompilerAssemblyPath"] ?? (installed is null ? null : $"{installed}/compiler/gsc.dll"), $"Worker:Toolchains:{item.Key}:CompilerAssemblyPath"),
+                    Required(item["LanguageServerAssemblyPath"] ?? (installed is null ? null : $"{installed}/language-server/GSharp.LanguageServer.dll"), $"Worker:Toolchains:{item.Key}:LanguageServerAssemblyPath"));
+            },
             StringComparer.Ordinal);
         if (toolchains.Count == 0)
             throw new InvalidOperationException("At least one G# toolchain profile must be configured.");

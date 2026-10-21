@@ -11,7 +11,12 @@ public static class LispCompilerChild
 
     public static bool IsInvocation(string[] args) => args.Length == 2 && string.Equals(args[0], ChildArgument, StringComparison.Ordinal) && string.Equals(args[1], SandboxRequestPath, StringComparison.Ordinal);
 
-    internal static WebApplicationBuilder CreateBuilder() => WebApplication.CreateBuilder(new WebApplicationOptions { Args = [], ContentRootPath = AppContext.BaseDirectory });
+    internal static WebApplicationBuilder CreateBuilder()
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = [], ContentRootPath = AppContext.BaseDirectory });
+        WorkerConfiguration.AddCompilerPins(builder.Configuration);
+        return builder;
+    }
 
     public static async Task RunAsync(WebApplicationBuilder builder, string requestPath)
     {

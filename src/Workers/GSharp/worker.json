@@ -4,6 +4,7 @@
     "project": "SharpLabNext.Worker.GSharp/SharpLabNext.Worker.GSharp.csproj",
     "stage": "worker-gsharp"
   },
+  "compilerPins": true,
   "languages": [
     {
       "id": "gsharp",
@@ -37,6 +38,7 @@
       "id": "gsharp-stable",
       "displayName": "${version}",
       "version": "${versions:toolchains.gsharp.0.version}",
+      "commit": "${versions:toolchains.gsharp.0.commit}",
       "releaseTrack": "stable",
       "order": 5,
       "languages": [
@@ -75,6 +77,7 @@
       "id": "gsharp-legacy-0.3.8",
       "displayName": "${version}",
       "version": "${versions:toolchains.gsharp.1.version}",
+      "commit": "${versions:toolchains.gsharp.1.commit}",
       "releaseTrack": "legacy",
       "order": 6,
       "languages": [

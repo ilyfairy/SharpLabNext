@@ -214,7 +214,6 @@ services:
       <<: *service-environment
       Worker__WorkerImageId: ${SHARPLABNEXT_WORKER_MSVC_CPPCLI_NETFX48_IMAGE_ID:-unverified}
       ArtifactStore__BaseUrl: http://artifact-store:8080
-      Worker__CompilerVersion: "19.51.36248"
 
   worker-fsharp-stable:
     <<: *service-defaults

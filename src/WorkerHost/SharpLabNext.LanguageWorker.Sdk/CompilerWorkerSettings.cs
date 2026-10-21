@@ -1,5 +1,7 @@
 using System.Globalization;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration.Json;
+using Microsoft.Extensions.FileProviders;
 using SharpLabNext.Contracts;
 using SharpLabNext.WorkerHost;
 
@@ -11,6 +13,23 @@ public static class WorkerConfiguration
     public const string SectionName = "Worker";
 
     public static IConfigurationSection Section(IConfiguration configuration) => configuration.GetSection(SectionName);
+
+    public const string CompilerPinsFileName = "compiler-pins.json";
+
+    /// <summary>
+    /// Adds the compiler pins shipped next to the worker (<c>compiler-pins.json</c>, generated from profiles/versions.json) as the
+    /// lowest-precedence configuration, under appsettings, environment variables and test settings. Without the file nothing changes.
+    /// </summary>
+    public static void AddCompilerPins(IConfigurationBuilder configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        if (!File.Exists(Path.Combine(AppContext.BaseDirectory, CompilerPinsFileName)) || configuration.Sources.OfType<CompilerPinsSource>().Any())
+            return;
+        var source = new CompilerPinsSource { Path = CompilerPinsFileName, Optional = false, FileProvider = new PhysicalFileProvider(AppContext.BaseDirectory) };
+        configuration.Sources.Insert(0, source);
+    }
+
+    private sealed class CompilerPinsSource : JsonConfigurationSource;
 
     /// <summary>A bounded identity string (release, compiler version, image identity).</summary>
     public static string RequiredIdentity(string? value, string key)

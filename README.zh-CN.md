@@ -235,8 +235,10 @@ Settings > Docker Engine，或 `~/.docker/daemon.json`）；默认的 20GB 会�
 `profiles/versions.json` 是外部输入唯一需要人工维护的文件：带 digest 的基础镜像，每个
 .NET runtime 的版本、commit、URL 和 SHA-512，reference pack，Wine 快照，Framework
 安装器，以及 G#、DotCL、JSIL、常量泛型 fork 和 MSVC 等工具链源码。NuGet 包版本仍在
-`Directory.Packages.props` 中。例如升级 .NET 11 preview，只需修改它在 `versions.json`
-中的条目并重新构建。
+`Directory.Packages.props` 中。例如升级 .NET 11 preview，修改它在 `versions.json`
+中的条目，运行 `dotnet run --project src/Tools/SharpLabNext.Generator` 刷新 `profiles/`
+和 `deploy/compose.yaml`（包括各 worker 用来核对镜像内编译器的版本固定），然后重新构建。
+CI 会以 `--check` 运行生成器。
 
 ### 许可输入
 

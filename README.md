@@ -267,7 +267,11 @@ inputs: base images with digests, every .NET runtime version, commit, URL and
 SHA-512, reference packs, the Wine snapshot, Framework installers, and
 toolchain sources such as G#, DotCL, JSIL, the const-generics forks and MSVC.
 NuGet package versions stay in `Directory.Packages.props`. To upgrade, for
-example, the .NET 11 preview, edit its row in `versions.json` and rebuild.
+example, the .NET 11 preview, edit its row in `versions.json`, run
+`dotnet run --project src/Tools/SharpLabNext.Generator` to refresh
+`profiles/` and `deploy/compose.yaml` (including the compiler pins each worker
+checks against the compiler in its image), and rebuild. CI runs the generator
+with `--check`.
 
 ### Licensed Inputs
 

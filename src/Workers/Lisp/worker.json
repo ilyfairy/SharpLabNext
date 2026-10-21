@@ -4,6 +4,7 @@
     "project": "SharpLabNext.Worker.Lisp/SharpLabNext.Worker.Lisp.csproj",
     "stage": "worker-lisp"
   },
+  "compilerPins": true,
   "compose": {
     "environment": {
       "Worker__BuildProcess__MaximumConcurrentProcesses": "2"
@@ -41,6 +42,7 @@
       "id": "dotcl-stable",
       "displayName": "DotCL Stable ${version}",
       "version": "${versions:toolchains.dotcl.version}",
+      "commit": "${versions:toolchains.dotcl.commit}",
       "releaseTrack": "stable",
       "order": 8,
       "languages": [

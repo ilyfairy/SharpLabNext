@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
@@ -44,8 +45,15 @@ public sealed class PeachPieToolchain(PeachPieCompiler compiler, ICompilerProces
     public const string MonoUnixNativeArtifactPath = MonoUnixNativeLibraryName;
     public const string MonoUnixNativeSha256 = "ce99f51103806110793e8ac8f24a9218589ad59d7cfdcf41a999bf6835f406b5";
 
-    /// <summary>The PeachPie compiler package this worker is built with.</summary>
-    public static ToolchainCompiler Compiler { get; } = new("1.1.13", "608bf30cf3f43f97e32825076a2cfdaa25043e50");
+    /// <summary>The PeachPie compiler package this worker is built with, as its compiler assembly reports it (<c>&lt;version&gt;+&lt;commit&gt;</c>).</summary>
+    public static ToolchainCompiler Compiler { get; } = LoadedCompiler();
+
+    private static ToolchainCompiler LoadedCompiler()
+    {
+        var version = typeof(Pchp.CodeAnalysis.PhpCompilation).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? throw new InvalidOperationException("The PeachPie compiler assembly has no informational version.");
+        var separator = version.IndexOf('+', StringComparison.Ordinal);
+        return separator < 0 ? new ToolchainCompiler(version, null) : new ToolchainCompiler(version[..separator], version[(separator + 1)..]);
+    }
 
     public static CompilerChildOptions ChildOptions { get; } = new("PeachPie", "process");
 

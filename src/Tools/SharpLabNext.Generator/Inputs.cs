@@ -97,7 +97,11 @@ internal static partial class MsBuildProperties
 
 /// <param name="Compose">Compose service keys this worker adds to the shared defaults; <c>environment</c> entries are appended to the shared ones.</param>
 /// <param name="RuntimeLaunchers">Launchers for this worker's artifacts that start through a language runtime (see RuntimeLauncherDefinition).</param>
-internal sealed record WorkerDescriptor(string WorkerId, ImageDescriptor Image, JsonObject? Compose, IReadOnlyList<LanguageDescriptor>? Languages, IReadOnlyList<ToolchainDescriptor>? Toolchains, ArtifactProcessorDescriptor? ArtifactProcessor, IReadOnlyList<RuntimeLauncherDescriptor>? RuntimeLaunchers)
+/// <param name="CompilerPins">
+/// The worker checks a compiler that the image installs from profiles/versions.json: the generator writes the toolchains'
+/// version and commit to profiles/generated/compiler-pins/&lt;workerId&gt;.json, which the project ships as compiler-pins.json.
+/// </param>
+internal sealed record WorkerDescriptor(string WorkerId, ImageDescriptor Image, JsonObject? Compose, IReadOnlyList<LanguageDescriptor>? Languages, IReadOnlyList<ToolchainDescriptor>? Toolchains, ArtifactProcessorDescriptor? ArtifactProcessor, IReadOnlyList<RuntimeLauncherDescriptor>? RuntimeLaunchers, bool CompilerPins = false)
 {
     [JsonIgnore] public string Directory { get; init; } = string.Empty;
 
@@ -160,7 +164,8 @@ internal sealed record ToolchainDescriptor(
     IReadOnlyList<string> Capabilities,
     IReadOnlyList<string>? MetadataFeatureTags,
     IReadOnlyList<string>? LegacyAliases,
-    IReadOnlyList<string>? PresetAliases);
+    IReadOnlyList<string>? PresetAliases,
+    string? Commit = null);
 
 internal sealed record ArtifactProcessorDescriptor(
     string DisplayName,

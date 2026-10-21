@@ -4,6 +4,7 @@
     "project": "SharpLabNext.Worker.CppCli/SharpLabNext.Worker.CppCli.csproj",
     "bakeTarget": "worker-msvc-cppcli-netfx48"
   },
+  "compilerPins": true,
   "compose": {
     "user": "0:0",
     "pids_limit": 128,
@@ -15,10 +16,7 @@
     "tmpfs": [
       "/tmp:rw,exec,nosuid,nodev,size=64m,mode=1777",
       "/opt/wine-dotnet/drive_c/users/root/Temp:rw,exec,nosuid,nodev,size=256m,mode=1777"
-    ],
-    "environment": {
-      "Worker__CompilerVersion": "19.51.36248"
-    }
+    ]
   },
   "languages": [
     {

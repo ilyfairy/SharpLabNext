@@ -11,13 +11,14 @@ public static class CompilerWorkerHosting
 {
     /// <summary>
     /// Registers a compiler worker from its <c>language-worker.json</c> (next to the worker) and the standard configuration
-    /// (<c>ReleaseId</c>, <c>Worker:*</c>), with SharpLabNext observability and build metrics. A compiler built into the worker
-    /// passes <paramref name="builtInCompiler"/>, which the configuration can only confirm.
+    /// (<c>ReleaseId</c>, <c>Worker:*</c>, over the generated compiler pins), with SharpLabNext observability and build metrics.
+    /// A compiler built into the worker passes <paramref name="builtInCompiler"/>, which the configuration can only confirm.
     /// </summary>
     public static LanguageWorkerCapabilityManifest AddSharpLabNextCompilerWorker<TToolchain>(this WebApplicationBuilder builder, IReadOnlyList<ReferenceSetInfo> referenceSets, ToolchainCompiler? builtInCompiler = null)
         where TToolchain : class, ICompilerToolchain
     {
         ArgumentNullException.ThrowIfNull(builder);
+        WorkerConfiguration.AddCompilerPins(builder.Configuration);
         var manifest = LanguageWorkerCapabilityManifestSerializer.Load(Path.Combine(AppContext.BaseDirectory, "language-worker.json"));
         var identity = builtInCompiler is null ? CompilerWorkerIdentity.FromConfiguration(builder.Configuration) : CompilerWorkerIdentity.FromConfiguration(builder.Configuration, builtInCompiler);
         var service = new ServiceIdentity(manifest.WorkerId, ServiceKind.ToolchainWorker, identity.ReleaseId, ProtocolVersion.WorkerV1, manifest.Capabilities, "ready");

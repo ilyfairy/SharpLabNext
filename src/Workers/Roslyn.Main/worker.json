@@ -3,6 +3,7 @@
   "image": {
     "project": "SharpLabNext.Worker.Roslyn.Main/SharpLabNext.Worker.Roslyn.Main.csproj"
   },
+  "compilerPins": true,
   "compose": {
     "environment": {
       "Worker__BuildProcess__MaximumConcurrentProcesses": "8",
@@ -42,6 +43,7 @@
       "id": "roslyn-main",
       "displayName": "Roslyn Main ${version} (${versions:toolchains.roslynMain.commit|short})",
       "version": "${versions:toolchains.roslynMain.version}",
+      "commit": "${versions:toolchains.roslynMain.commit}",
       "releaseTrack": "nightly",
       "order": 2,
       "languages": [

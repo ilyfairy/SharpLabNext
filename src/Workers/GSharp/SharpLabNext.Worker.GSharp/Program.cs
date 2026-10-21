@@ -3,6 +3,7 @@ using SharpLabNext.Worker.GSharp;
 using SharpLabNext.Worker.Hosting;
 
 var builder = WebApplication.CreateBuilder(args);
+WorkerConfiguration.AddCompilerPins(builder.Configuration);
 var settings = GSharpSettings.FromConfiguration(builder.Configuration);
 foreach (var (toolchainId, paths) in settings.Toolchains)
 {

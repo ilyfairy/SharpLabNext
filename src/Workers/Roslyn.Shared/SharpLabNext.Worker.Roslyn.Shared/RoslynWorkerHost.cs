@@ -15,6 +15,7 @@ public static class RoslynWorkerHost
         ArgumentNullException.ThrowIfNull(builder);
 
         var internalServiceAuthentication = InternalServiceAuthenticationOptions.FromConfiguration(builder.Configuration, builder.Environment);
+        WorkerConfiguration.AddCompilerPins(builder.Configuration);
         var settings = RoslynWorkerSettings.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
         if (!settings.BuildProcess.Enabled && !builder.Environment.IsDevelopment())
             throw new InvalidOperationException("Worker:BuildProcess:Enabled can only be false in Development.");

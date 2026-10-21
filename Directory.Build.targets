@@ -58,4 +58,7 @@
       Condition="$([System.String]::Copy('@(ProjectReference)').Contains('SharpLab\\source'))"
       Text="SharpLabNext projects must not reference the legacy SharpLab source tree." />
   </Target>
+
+  <!-- Each worker that checks an image-installed compiler ships its pins as compiler-pins.json (generated from profiles/versions.json). -->
+  <Import Project="$(MSBuildThisFileDirectory)profiles/generated/compiler-pins.props" Condition="Exists('$(MSBuildThisFileDirectory)profiles/generated/compiler-pins.props')" />
 </Project>
