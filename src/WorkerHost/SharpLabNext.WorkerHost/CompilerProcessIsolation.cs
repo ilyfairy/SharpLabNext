@@ -53,6 +53,7 @@ public interface ICompilerProcessRunner
 
 public sealed class CompilerProcessRunner : ICompilerProcessRunner, IDisposable
 {
+    private static readonly TimeSpan OutputDrainTimeout = TimeSpan.FromSeconds(5);
     private readonly CompilerProcessIsolationOptions _options;
     private readonly CompilerProcessCommand? _commandOverride;
     private readonly SemaphoreSlim _processSlots;
@@ -167,7 +168,7 @@ public sealed class CompilerProcessRunner : ICompilerProcessRunner, IDisposable
             throw;
         }
 
-        var standardError = await stderrTask.ConfigureAwait(false);
+        var standardError = await AfterExitAsync(stderrTask).ConfigureAwait(false);
         if (process.ExitCode != 0)
         {
             await ObserveAsync(stdoutTask).ConfigureAwait(false);
@@ -182,7 +183,7 @@ public sealed class CompilerProcessRunner : ICompilerProcessRunner, IDisposable
         byte[] responseBytes;
         try
         {
-            responseBytes = await stdoutTask.ConfigureAwait(false);
+            responseBytes = await AfterExitAsync(stdoutTask).ConfigureAwait(false);
         }
         catch (CompilerProcessProtocolException)
         {
@@ -303,9 +304,23 @@ public sealed class CompilerProcessRunner : ICompilerProcessRunner, IDisposable
     {
         try
         {
-            await task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            await task.WaitAsync(OutputDrainTimeout).ConfigureAwait(false);
         }
         catch (Exception) { }
+    }
+
+    // The pipes close with the child unless a descendant inherited them, which must not hold the build and its slot.
+    private static async Task<T> AfterExitAsync<T>(Task<T> output)
+    {
+        try
+        {
+            return await output.WaitAsync(OutputDrainTimeout).ConfigureAwait(false);
+        }
+        catch (TimeoutException exception)
+        {
+            _ = output.ContinueWith(static task => _ = task.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            throw new CompilerProcessProtocolException("The compiler process left its output open after it exited.", exception);
+        }
     }
 
     private static async Task<byte[]> ReadBoundedAsync(Stream stream, int maximumBytes, CancellationToken cancellationToken)

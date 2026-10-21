@@ -1,3 +1,9 @@
+if (args is ["--hold-output"])
+{
+    await Task.Delay(TimeSpan.FromSeconds(15));
+    return 0;
+}
+
 var sourcePath = args.LastOrDefault(static argument => argument.EndsWith(".jsl", StringComparison.OrdinalIgnoreCase));
 if (sourcePath is null || !File.Exists(sourcePath))
     return 64;
@@ -21,6 +27,15 @@ if (source.Contains("MEMORY_LIMIT", StringComparison.Ordinal))
     await Task.Delay(TimeSpan.FromSeconds(30));
     GC.KeepAlive(memory);
     return 1;
+}
+if (source.Contains("INHERITED_OUTPUT", StringComparison.Ordinal))
+{
+    // A descendant that keeps the compiler's output pipes open after the compiler exits.
+    var holder = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, WorkingDirectory = Path.GetTempPath() };
+    holder.ArgumentList.Add(typeof(SharpLabNext.Worker.JSharp.TestCompiler.JSharpTestCompilerMarker).Assembly.Location);
+    holder.ArgumentList.Add("--hold-output");
+    System.Diagnostics.Process.Start(holder)!.Dispose();
+    return 0;
 }
 if (source.Contains("SLEEP", StringComparison.Ordinal))
 {

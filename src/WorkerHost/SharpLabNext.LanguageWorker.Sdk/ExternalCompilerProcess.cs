@@ -87,6 +87,7 @@ public static class ExternalCompilerCommand
 /// </summary>
 public sealed partial class ExternalCompilerProcess : IExternalCompiler, IDisposable
 {
+    private static readonly TimeSpan OutputDrainTimeout = TimeSpan.FromSeconds(5);
     private readonly ExternalCompilerOptions _options;
     private readonly ExternalCompilerSettings _settings;
     private readonly LanguageWorkerCapabilityManifest _manifest;
@@ -238,11 +239,24 @@ public sealed partial class ExternalCompilerProcess : IExternalCompiler, IDispos
         {
             Kill(process);
             await exitTask.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            await ((Task)Task.WhenAll(stdoutTask, stderrTask)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await ((Task)Task.WhenAll(stdoutTask, stderrTask)).WaitAsync(OutputDrainTimeout, CancellationToken.None).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             throw;
         }
 
-        return new ProcessExecution(process.ExitCode, await stdoutTask.ConfigureAwait(false), await stderrTask.ConfigureAwait(false), outputBudget.Exceeded);
+        // The pipes close with the compiler unless a descendant inherited them, which must not hold the build and its slot.
+        var output = Task.WhenAll(stdoutTask, stderrTask);
+        try
+        {
+            await output.WaitAsync(OutputDrainTimeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            process.StandardOutput.Close();
+            process.StandardError.Close();
+            _ = output.ContinueWith(static task => _ = task.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            throw new LanguageWorkerRequestException("compiler-failure", $"The {_options.DisplayName} compiler left its output open after it exited.", StatusCodes.Status503ServiceUnavailable);
+        }
+        return new ProcessExecution(process.ExitCode, stdoutTask.Result, stderrTask.Result, outputBudget.Exceeded);
     }
 
     private static async Task<string> CaptureAsync(Stream stream, ProcessOutputBudget budget)

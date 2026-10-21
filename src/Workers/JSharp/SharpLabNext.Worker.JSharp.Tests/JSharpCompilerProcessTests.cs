@@ -86,6 +86,26 @@ public sealed class JSharpCompilerProcessTests
     }
 
     [Fact]
+    public async Task ADescendantHoldingTheOutputCannotHoldTheBuildOpen()
+    {
+        var root = JSharpTestSettings.CreateRoot();
+        try
+        {
+            using var compiler = JSharpTestSettings.CreateCompiler(root);
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
+
+            var exception = await Assert.ThrowsAsync<LanguageWorkerRequestException>(() => compiler.CompileAsync(JSharpTestSettings.Job("INHERITED_OUTPUT"), TestContext.Current.CancellationToken));
+
+            Assert.Equal("compiler-failure", exception.Code);
+            Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(12), $"The build waited {elapsed.Elapsed} for the descendant's output.");
+        }
+        finally
+        {
+            JSharpTestSettings.DeleteRoot(root);
+        }
+    }
+
+    [Fact]
     public async Task WorkingSetLimitKillsCompilerTree()
     {
         var root = JSharpTestSettings.CreateRoot();

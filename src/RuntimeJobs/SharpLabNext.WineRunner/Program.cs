@@ -13,6 +13,8 @@ return args.Length > 0 && string.Equals(args[0], "desktop-jit", StringComparison
 
 internal static class ProcessBridgeProgram
 {
+    private static readonly TimeSpan OutputDrainTimeout = TimeSpan.FromSeconds(2);
+
     public static async Task<int> RunAsync(string[] args)
     {
         await using var writer = new RuntimeFrameWriter(Console.OpenStandardOutput(), RuntimeFrameTransport.Base64Line);
@@ -21,13 +23,21 @@ internal static class ProcessBridgeProgram
         {
             var parsed = ProcessBridgeArguments.Parse(args);
             using var process = StartProcess(parsed);
-            var stdout = ForwardOutputAsync(process.StandardOutput.BaseStream, writer, RuntimeFrameKind.Stdout);
+            using var outputCancellation = new CancellationTokenSource();
+            var stdout = ForwardOutputAsync(process.StandardOutput.BaseStream, writer, RuntimeFrameKind.Stdout, outputCancellation.Token);
             var stderr = parsed.FiltersWineNoise
-                ? ForwardWineStderrAsync(process.StandardError.BaseStream, writer) : ForwardOutputAsync(process.StandardError.BaseStream, writer, RuntimeFrameKind.Stderr);
+                ? ForwardWineStderrAsync(process.StandardError.BaseStream, writer, outputCancellation.Token) : ForwardOutputAsync(process.StandardError.BaseStream, writer, RuntimeFrameKind.Stderr, outputCancellation.Token);
             var stdin = ForwardInputAsync(process.StandardInput.BaseStream);
 
             await process.WaitForExitAsync();
-            await Task.WhenAll(stdout, stderr, stdin);
+            // A descendant of the program that inherited its pipes must not keep the job running after the program exits.
+            if (!await CompletesAsync(Task.WhenAll(stdout, stderr)))
+            {
+                outputCancellation.Cancel();
+                process.StandardOutput.BaseStream.Dispose();
+                process.StandardError.BaseStream.Dispose();
+            }
+            await CompletesAsync(stdin);
             var processExitCode = process.ExitCode;
             if (parsed.FiltersWineNoise && !await StopWineServerAsync(parsed, CancellationToken.None))
             {
@@ -136,18 +146,33 @@ internal static class ProcessBridgeProgram
         return completed && process.HasExited && process.ExitCode == 0;
     }
 
-    private static async Task ForwardOutputAsync(Stream stream, RuntimeFrameWriter writer, RuntimeFrameKind kind)
+    private static async Task<bool> CompletesAsync(Task task)
     {
-        var buffer = new byte[16 * 1024];
-        while (await stream.ReadAsync(buffer) is var read && read > 0)
-            await writer.WriteAsync(kind, buffer.AsMemory(0, read));
+        try
+        {
+            await task.WaitAsync(OutputDrainTimeout);
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            _ = task.ContinueWith(static completed => _ = completed.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            return false;
+        }
     }
 
-    private static async Task ForwardWineStderrAsync(Stream stream, RuntimeFrameWriter writer)
+    // Reads stop on cancellation, but a frame whose payload was read is always written whole.
+    private static async Task ForwardOutputAsync(Stream stream, RuntimeFrameWriter writer, RuntimeFrameKind kind, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[16 * 1024];
+        while (await stream.ReadAsync(buffer, cancellationToken) is var read && read > 0)
+            await writer.WriteAsync(kind, buffer.AsMemory(0, read), CancellationToken.None);
+    }
+
+    private static async Task ForwardWineStderrAsync(Stream stream, RuntimeFrameWriter writer, CancellationToken cancellationToken)
     {
         var filter = new WineStderrFilter(writer);
         var buffer = new byte[16 * 1024];
-        while (await stream.ReadAsync(buffer) is var read && read > 0)
+        while (await stream.ReadAsync(buffer, cancellationToken) is var read && read > 0)
             await filter.WriteAsync(buffer.AsMemory(0, read));
         await filter.CompleteAsync();
     }
