@@ -52,6 +52,41 @@ internal static partial class Deployment
 
         outputs.Add(ComposePath, Compose(File.ReadAllText(Path.Combine(root, ComposeTemplatePath)).ReplaceLineEndings("\n"), workers));
         CheckWorkerManifests(root, workers, catalog);
+        CheckCompilerPins(root, workers, catalog);
+    }
+
+    /// <summary>
+    /// A worker checks the compiler it loaded against the version pinned in its configuration; that pin must be the version the
+    /// catalog resolved from profiles/versions.json, so an upgrade that misses a copy fails here instead of as an unhealthy worker.
+    /// </summary>
+    private static void CheckCompilerPins(string root, IReadOnlyList<WorkerDescriptor> workers, CatalogDocument catalog)
+    {
+        var errors = new List<string>();
+        foreach (var worker in workers.Where(static worker => worker.Toolchains is { Count: > 0 }))
+        {
+            var versions = catalog.Toolchains.Where(toolchain => toolchain.WorkerId == worker.WorkerId).ToDictionary(static toolchain => toolchain.Id, static toolchain => toolchain.ResolvedVersion, StringComparer.Ordinal);
+            void Check(string source, string? toolchainId, string? pinned)
+            {
+                // Placeholders (__pinned__, operator-supplied) defer to the loaded compiler or the operator.
+                if (pinned is not { Length: > 0 } || !char.IsAsciiDigit(pinned[0]))
+                    return;
+                foreach (var (id, version) in versions.Where(pair => (toolchainId is null || pair.Key == toolchainId) && pair.Value != pinned))
+                    errors.Add($"{source}: compiler version '{pinned}' differs from the catalog version '{version}' of toolchain '{id}'.");
+            }
+
+            Check($"{worker.WorkerId} worker.json compose", null, worker.Compose?["environment"]?["Worker__CompilerVersion"]?.GetValue<string>());
+            if (worker.Image.Project is not { } project)
+                continue;
+            var appSettingsPath = Path.Combine(worker.Directory, Path.GetDirectoryName(project) ?? string.Empty, "appsettings.json");
+            if (!File.Exists(appSettingsPath) || JsonNode.Parse(File.ReadAllText(appSettingsPath), documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip })?["Worker"] is not { } settings)
+                continue;
+            var relative = Path.GetRelativePath(root, appSettingsPath).Replace('\\', '/');
+            Check(relative, null, settings["CompilerVersion"]?.GetValue<string>());
+            foreach (var (id, toolchain) in settings["Toolchains"]?.AsObject() ?? [])
+                Check(relative, id, toolchain?["CompilerVersion"]?.GetValue<string>());
+        }
+        if (errors.Count > 0)
+            throw new InvalidDataException(string.Join(Environment.NewLine, errors));
     }
 
     /// <summary>
@@ -92,6 +127,11 @@ internal static partial class Deployment
                 var expectedLanguages = toolchains.SelectMany(static toolchain => toolchain.SupportedLanguageIds).ToHashSet(StringComparer.Ordinal);
                 if (!languages.SetEquals(expectedLanguages))
                     errors.Add($"{relative}: languages [{string.Join(", ", languages)}] do not match the toolchain languages [{string.Join(", ", expectedLanguages)}].");
+                // The catalog also carries display-only capabilities; these are the ones the Gateway routes to worker endpoints.
+                var routed = List("capabilities").Intersect(RoutedCapabilities, StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
+                var expectedRouted = toolchains.SelectMany(static toolchain => toolchain.Capabilities).Intersect(RoutedCapabilities, StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
+                if (!routed.SetEquals(expectedRouted))
+                    errors.Add($"{relative}: capabilities [{string.Join(", ", routed)}] do not match the catalog [{string.Join(", ", expectedRouted)}] for {string.Join(", ", RoutedCapabilities)}.");
             }
             else
             {
@@ -168,6 +208,8 @@ internal static partial class Deployment
     }
 
     private static string Lines(IEnumerable<string> lines) => string.Join("\n", lines);
+
+    private static readonly string[] RoutedCapabilities = ["compile-check", "ast", "explain", "lsp"];
 
     /// <summary><c>language-worker.json</c>, or <c>language-worker.&lt;workerId&gt;.json</c> when one image hosts several workers.</summary>
     private static bool IsLanguageWorkerManifest(string path) => LanguageWorkerManifestName().IsMatch(Path.GetFileName(path));

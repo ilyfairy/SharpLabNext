@@ -1,4 +1,3 @@
-using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
@@ -6,6 +5,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SharpLabNext.Contracts;
+using SharpLabNext.LanguageWorker.Conformance;
 using SharpLabNext.LanguageWorker.Sdk;
 
 namespace SharpLabNext.Worker.CppCli.Tests;
@@ -22,10 +22,19 @@ public sealed class CppCliWorkerEndpointTests
         {
             await using var factory = new CppCliWebApplicationFactory(root);
             using var client = factory.CreateClient();
-            var manifest = await client.GetFromJsonAsync<LanguageWorkerCapabilityManifest>("/api/v1/worker/capabilities", JsonOptions, TestContext.Current.CancellationToken);
+            var manifest = CppCliTestSettings.LoadManifest();
+            var scenario = new LanguageWorkerConformanceScenario(
+                new ServiceIdentity(CppCliTestSettings.ToolchainId, ServiceKind.ToolchainWorker, "content", ProtocolVersion.WorkerV1, manifest.Capabilities, "ready"),
+                $"sha256:{new string('0', 64)}",
+                manifest,
+                CppCliTestSettings.CreateRequest(BuildTarget.CompileCheck),
+                CppCliTestSettings.CreateRequest(BuildTarget.Artifact),
+                Lsp: null);
 
-            Assert.NotNull(manifest);
-            Assert.Equal(["artifact", "compile-check"], manifest.Capabilities);
+            var report = await new LanguageWorkerConformanceRunner(client).VerifyAsync(scenario, TestContext.Current.CancellationToken);
+
+            Assert.True(report.Succeeded);
+            Assert.Contains("lsp-not-offered", report.PassedChecks);
             var descriptor = await client.GetFromJsonAsync<WorkerDescriptor>("/api/v1/worker/describe", JsonOptions, TestContext.Current.CancellationToken);
             var referenceSet = Assert.Single(descriptor!.ReferenceSets!);
             Assert.Equal(CppCliToolchain.ReferenceSetId, referenceSet.Id);
@@ -39,12 +48,6 @@ public sealed class CppCliWorkerEndpointTests
             Assert.Equal(BuildOutcome.Succeeded, Assert.IsType<BuildResult>(build.Result).Outcome);
             Assert.Equal(CppCliToolchain.ArtifactFormat, build.DevelopmentArtifact!.ArtifactFormat);
             Assert.Equal("netfx-clr-wine", build.DevelopmentArtifact.Manifest.RuntimeRequirement.Family);
-
-            using var noLsp = await client.PostAsJsonAsync(
-                "/api/v1/language-sessions",
-                new { },
-                TestContext.Current.CancellationToken);
-            Assert.Equal(HttpStatusCode.NotFound, noLsp.StatusCode);
         }
         finally
         {

@@ -49,13 +49,7 @@ public sealed class MiniLanguageWorkerEndpointTests : IClassFixture<WebApplicati
             manifest,
             compileCheck,
             artifact,
-            openSession,
-            "sharplabnext:///Program.mini",
-            invalidSource,
-            validSource,
-            new LanguageWorkerCompletionPosition(0, 0),
-            "print",
-            "MINI1001");
+            new LanguageWorkerLspScenario(openSession, "sharplabnext:///Program.mini", invalidSource, validSource, new LanguageWorkerCompletionPosition(0, 0), "print", "MINI1001"));
         var webSocketClient = _factory.Server.CreateWebSocketClient();
         var runner = new LanguageWorkerConformanceRunner(client, (uri, cancellationToken) => webSocketClient.ConnectAsync(uri, cancellationToken));
 

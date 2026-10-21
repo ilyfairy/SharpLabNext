@@ -39,13 +39,14 @@ public sealed class GSharpWorkerEndpointTests
                 manifest,
                 compileCheck,
                 artifact,
-                new OpenLanguageSessionRequest("request-gsharp-lsp", "pipeline-gsharp-lsp", GSharpToolchain.LanguageId, GSharpToolchain.ToolchainId, sessionWorkspace.ReferenceSetId, sessionWorkspace),
-                "sharplabnext:///Program.gs",
-                invalidSource,
-                validSource,
-                new LanguageWorkerCompletionPosition(0, 0),
-                "let",
-                "Syntax");
+                new LanguageWorkerLspScenario(
+                    new OpenLanguageSessionRequest("request-gsharp-lsp", "pipeline-gsharp-lsp", GSharpToolchain.LanguageId, GSharpToolchain.ToolchainId, sessionWorkspace.ReferenceSetId, sessionWorkspace),
+                    "sharplabnext:///Program.gs",
+                    invalidSource,
+                    validSource,
+                    new LanguageWorkerCompletionPosition(0, 0),
+                    "let",
+                    "Syntax"));
             var webSocketClient = factory.Server.CreateWebSocketClient();
             var runner = new LanguageWorkerConformanceRunner(client, (uri, cancellationToken) => webSocketClient.ConnectAsync(uri, cancellationToken));
 

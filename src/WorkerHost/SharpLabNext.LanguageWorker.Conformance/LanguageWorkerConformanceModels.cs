@@ -3,12 +3,16 @@ using SharpLabNext.LanguageWorker.Sdk;
 
 namespace SharpLabNext.LanguageWorker.Conformance;
 
+/// <param name="Lsp">The language session steps; required when the manifest declares <c>lsp</c>, and null for a build-only worker.</param>
 public sealed record LanguageWorkerConformanceScenario(
     ServiceIdentity ExpectedIdentity,
     string ExpectedWorkerImageId,
     LanguageWorkerCapabilityManifest ExpectedManifest,
     BuildRequest CompileCheckRequest,
     BuildRequest ArtifactRequest,
+    LanguageWorkerLspScenario? Lsp);
+
+public sealed record LanguageWorkerLspScenario(
     OpenLanguageSessionRequest LanguageSessionRequest,
     string DocumentUri,
     string OpenText,

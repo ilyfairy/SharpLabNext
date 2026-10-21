@@ -8,7 +8,8 @@ using SharpLabNext.LanguageWorker.Sdk;
 
 namespace SharpLabNext.LanguageWorker.Conformance;
 
-public sealed class LanguageWorkerConformanceRunner(HttpClient httpClient, Func<Uri, CancellationToken, Task<WebSocket>> connectWebSocketAsync)
+/// <param name="connectWebSocketAsync">Opens the LSP channel; a build-only worker needs none.</param>
+public sealed class LanguageWorkerConformanceRunner(HttpClient httpClient, Func<Uri, CancellationToken, Task<WebSocket>>? connectWebSocketAsync = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = ContractJson.CreateSerializerOptions();
     private static readonly JsonSerializerOptions LspJsonOptions = ContractJson.CreateLspSerializerOptions();
@@ -25,8 +26,16 @@ public sealed class LanguageWorkerConformanceRunner(HttpClient httpClient, Func<
         passed.Add("compile-check");
         await VerifyArtifactAsync(scenario, cancellationToken).ConfigureAwait(false);
         passed.Add("artifact-envelope");
-        await VerifyLspAsync(scenario, cancellationToken).ConfigureAwait(false);
-        passed.Add("lsp-lifecycle");
+        if (scenario.ExpectedManifest.Capabilities.Contains("lsp", StringComparer.Ordinal))
+        {
+            await VerifyLspAsync(scenario, cancellationToken).ConfigureAwait(false);
+            passed.Add("lsp-lifecycle");
+        }
+        else
+        {
+            await VerifyNoLspAsync(scenario, cancellationToken).ConfigureAwait(false);
+            passed.Add("lsp-not-offered");
+        }
         await VerifyRejectedToolchainAsync(scenario, cancellationToken).ConfigureAwait(false);
         passed.Add("request-isolation");
         return new LanguageWorkerConformanceReport(passed);
@@ -83,7 +92,6 @@ public sealed class LanguageWorkerConformanceRunner(HttpClient httpClient, Func<
         Require("capability-manifest", actual.Limits == expected.Limits, "The endpoint manifest limits differ.");
         Require("capability-manifest", actual.Capabilities.Contains("compile-check", StringComparer.Ordinal), "Compile Check is not declared.");
         Require("capability-manifest", actual.Capabilities.Contains("artifact", StringComparer.Ordinal), "Artifact build is not declared.");
-        Require("capability-manifest", actual.Capabilities.Contains("lsp", StringComparer.Ordinal), "LSP is not declared.");
     }
 
     private async Task VerifyCompileCheckAsync(LanguageWorkerConformanceScenario scenario, CancellationToken cancellationToken)
@@ -137,15 +145,24 @@ public sealed class LanguageWorkerConformanceRunner(HttpClient httpClient, Func<
         }
     }
 
+    private async Task VerifyNoLspAsync(LanguageWorkerConformanceScenario scenario, CancellationToken cancellationToken)
+    {
+        Require("lsp-not-offered", scenario.Lsp is null, "The scenario has LSP steps but the worker does not declare LSP.");
+        using var response = await httpClient.PostAsJsonAsync("/api/v1/language-sessions", new { }, JsonOptions, cancellationToken).ConfigureAwait(false);
+        Require("lsp-not-offered", !response.IsSuccessStatusCode, "A worker that does not declare LSP opened a language session.");
+    }
+
     private async Task VerifyLspAsync(LanguageWorkerConformanceScenario scenario, CancellationToken cancellationToken)
     {
-        var session = await PostAsync<OpenLanguageSessionRequest, LanguageSession>("lsp-lifecycle", "/api/v1/language-sessions", scenario.LanguageSessionRequest, cancellationToken).ConfigureAwait(false);
-        Require("lsp-lifecycle", session.LanguageId == scenario.ExpectedManifest.LanguageId, "The session language differs.");
-        Require("lsp-lifecycle", session.ToolchainId == scenario.LanguageSessionRequest.ToolchainId, "The session toolchain differs.");
+        var lsp = scenario.Lsp ?? throw new LanguageWorkerConformanceException("lsp-lifecycle", "The worker declares LSP but the scenario has no LSP steps.");
+        var connect = connectWebSocketAsync ?? throw new LanguageWorkerConformanceException("lsp-lifecycle", "A WebSocket connector is required to verify LSP.");
+        var session = await PostAsync<OpenLanguageSessionRequest, LanguageSession>("lsp-lifecycle", "/api/v1/language-sessions", lsp.LanguageSessionRequest, cancellationToken).ConfigureAwait(false);
+        Require("lsp-lifecycle", session.LanguageId == lsp.LanguageSessionRequest.LanguageId, "The session language differs.");
+        Require("lsp-lifecycle", session.ToolchainId == lsp.LanguageSessionRequest.ToolchainId, "The session toolchain differs.");
 
         var lspPath = $"/api/v1/language-sessions/{Uri.EscapeDataString(session.SessionId)}/lsp";
         var webSocketUri = CreateWebSocketUri(lspPath);
-        using var socket = await connectWebSocketAsync(webSocketUri, cancellationToken).ConfigureAwait(false);
+        using var socket = await connect(webSocketUri, cancellationToken).ConfigureAwait(false);
 
         await SendAsync(socket, new { jsonrpc = "2.0", id = 1, method = "initialize", @params = new { capabilities = new { } } }, cancellationToken).ConfigureAwait(false);
         using (var initialized = await ReceiveUntilAsync(socket, static root => HasId(root, 1), cancellationToken).ConfigureAwait(false)) {
@@ -155,19 +172,19 @@ public sealed class LanguageWorkerConformanceRunner(HttpClient httpClient, Func<
         }
 
         await SendAsync(socket, new { jsonrpc = "2.0", method = "initialized", @params = new { } }, cancellationToken).ConfigureAwait(false);
-        await SendAsync(socket, new { jsonrpc = "2.0", method = "textDocument/didOpen", @params = new { textDocument = new { uri = scenario.DocumentUri, languageId = scenario.ExpectedManifest.LanguageId, version = 1, text = scenario.OpenText } } }, cancellationToken).ConfigureAwait(false);
+        await SendAsync(socket, new { jsonrpc = "2.0", method = "textDocument/didOpen", @params = new { textDocument = new { uri = lsp.DocumentUri, languageId = lsp.LanguageSessionRequest.LanguageId, version = 1, text = lsp.OpenText } } }, cancellationToken).ConfigureAwait(false);
         using (var diagnostics = await ReceiveDiagnosticsAsync(socket, cancellationToken).ConfigureAwait(false)) {
-            Require("lsp-lifecycle", diagnostics.RootElement.GetProperty("params").GetProperty("diagnostics").EnumerateArray().Any(item => item.GetProperty("code").GetString() == scenario.ExpectedOpenDiagnosticCode), "didOpen did not publish the expected diagnostic.");
+            Require("lsp-lifecycle", diagnostics.RootElement.GetProperty("params").GetProperty("diagnostics").EnumerateArray().Any(item => item.GetProperty("code").GetString() == lsp.ExpectedOpenDiagnosticCode), "didOpen did not publish the expected diagnostic.");
         }
 
-        await SendAsync(socket, new { jsonrpc = "2.0", method = "textDocument/didChange", @params = new { textDocument = new { uri = scenario.DocumentUri, version = 2 }, contentChanges = new[] { new { text = scenario.ChangedText } } } }, cancellationToken).ConfigureAwait(false);
+        await SendAsync(socket, new { jsonrpc = "2.0", method = "textDocument/didChange", @params = new { textDocument = new { uri = lsp.DocumentUri, version = 2 }, contentChanges = new[] { new { text = lsp.ChangedText } } } }, cancellationToken).ConfigureAwait(false);
         using (var diagnostics = await ReceiveDiagnosticsAsync(socket, cancellationToken).ConfigureAwait(false)) {
             Require("lsp-lifecycle", !diagnostics.RootElement.GetProperty("params").GetProperty("diagnostics").EnumerateArray().Any(), "didChange did not clear diagnostics for the known-valid document.");
         }
 
-        await SendAsync(socket, new { jsonrpc = "2.0", id = 2, method = "textDocument/completion", @params = new { textDocument = new { uri = scenario.DocumentUri }, position = new { line = scenario.CompletionPosition.Line, character = scenario.CompletionPosition.Character }, context = new { triggerKind = 1 } } }, cancellationToken).ConfigureAwait(false);
+        await SendAsync(socket, new { jsonrpc = "2.0", id = 2, method = "textDocument/completion", @params = new { textDocument = new { uri = lsp.DocumentUri }, position = new { line = lsp.CompletionPosition.Line, character = lsp.CompletionPosition.Character }, context = new { triggerKind = 1 } } }, cancellationToken).ConfigureAwait(false);
         using (var completion = await ReceiveUntilAsync(socket, static root => HasId(root, 2), cancellationToken).ConfigureAwait(false)) {
-            Require("lsp-lifecycle", completion.RootElement.GetProperty("result").GetProperty("items").EnumerateArray().Any(item => item.GetProperty("label").GetString() == scenario.ExpectedCompletionLabel), "Completion did not contain the expected item.");
+            Require("lsp-lifecycle", completion.RootElement.GetProperty("result").GetProperty("items").EnumerateArray().Any(item => item.GetProperty("label").GetString() == lsp.ExpectedCompletionLabel), "Completion did not contain the expected item.");
         }
 
         await SendAsync(socket, new { jsonrpc = "2.0", id = 3, method = "shutdown", @params = new { } }, cancellationToken).ConfigureAwait(false);
