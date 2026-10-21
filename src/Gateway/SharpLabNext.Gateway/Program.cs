@@ -351,7 +351,7 @@ app.MapGet("/api/v1/auth/github/start", (HttpContext context, GitHubOAuthOptions
     }
     try
     {
-        var pending = sessions.CreatePending(returnPath, DateTimeOffset.UtcNow);
+        var pending = sessions.CreatePending(returnPath, GatewayTrafficProtectionExtensions.ClientKey(context), DateTimeOffset.UtcNow);
         context.Response.Cookies.Append("SharpLabNext.GitHubOAuthState", pending.State, GitHubCookie(context, options, httpOnly: true, sameSite: SameSiteMode.Lax, path: "/api/v1/auth/github/callback"));
         var callback = GitHubCallbackUri(context, options);
         return Results.Ok(new GitHubOAuthStartResponse(oauth.CreateAuthorizationUri(pending.State, callback).AbsoluteUri));

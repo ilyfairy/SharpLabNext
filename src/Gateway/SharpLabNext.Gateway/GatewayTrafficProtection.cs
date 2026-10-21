@@ -54,7 +54,7 @@ public static class GatewayTrafficProtectionExtensions
 
     private static bool IsPublicRequest(HttpRequest request) => request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase);
 
-    private static string ClientKey(HttpContext context)
+    internal static string ClientKey(HttpContext context)
     {
         var address = context.Connection.RemoteIpAddress;
         if (address is null)

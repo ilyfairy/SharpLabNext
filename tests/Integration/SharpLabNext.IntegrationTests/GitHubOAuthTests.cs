@@ -293,7 +293,7 @@ public sealed class GitHubOAuthTests
     {
         var store = new GitHubOAuthSessionStore(Options());
         var now = DateTimeOffset.UtcNow;
-        var pending = store.CreatePending("/#gist:abcde", now);
+        var pending = store.CreatePending("/#gist:abcde", "192.0.2.1", now);
 
         Assert.False(store.TryTakePending(pending.State, "wrong", now, out _));
         Assert.True(store.TryTakePending(pending.State, pending.State, now, out var accepted));
@@ -305,6 +305,28 @@ public sealed class GitHubOAuthTests
         Assert.Equal("secret-token", restored!.AccessToken);
         Assert.True(store.ValidateCsrf(restored, restored.CsrfToken));
         Assert.False(store.ValidateCsrf(restored, pending.State));
+    }
+
+    [Fact]
+    public void PendingLoginsAreBoundedPerClientAndAFullTableDropsTheOldest()
+    {
+        var store = new GitHubOAuthSessionStore(Options());
+        var now = DateTimeOffset.UtcNow;
+        var other = store.CreatePending("/", "192.0.2.2", now);
+        var first = store.CreatePending("/", "192.0.2.1", now.AddSeconds(1));
+        for (var index = 0; index < GitHubOAuthSessionStore.MaximumPendingStatesPerClient; index++)
+            store.CreatePending("/", "192.0.2.1", now.AddSeconds(2 + index));
+
+        Assert.False(store.TryTakePending(first.State, first.State, now, out _));
+        Assert.True(store.TryTakePending(other.State, other.State, now, out _));
+
+        var oldest = store.CreatePending("/", "198.51.100.0", now);
+        for (var index = 1; index < GitHubOAuthSessionStore.MaximumPendingStates; index++)
+            store.CreatePending("/", $"198.51.{index / 256}.{index % 256}", now.AddMilliseconds(index));
+        var newest = store.CreatePending("/", "203.0.113.1", now.AddMinutes(1));
+
+        Assert.False(store.TryTakePending(oldest.State, oldest.State, now, out _));
+        Assert.True(store.TryTakePending(newest.State, newest.State, now, out _));
     }
 
     private static GitHubOAuthOptions Options() => new(

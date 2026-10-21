@@ -141,25 +141,39 @@ internal static class GitHubExternalEndpoint
     }
 }
 
-public sealed record GitHubOAuthPendingState(string State, string ReturnPath, DateTimeOffset ExpiresAtUtc);
+public sealed record GitHubOAuthPendingState(string State, string ReturnPath, DateTimeOffset ExpiresAtUtc, string Client);
 
 public sealed record GitHubOAuthSession(string SessionId, string AccessToken, string Login, string CsrfToken, DateTimeOffset ExpiresAtUtc);
 
 public sealed class GitHubOAuthSessionStore(GitHubOAuthOptions options)
 {
-    private const int MaximumPendingStates = 1024;
+    public const int MaximumPendingStates = 1024;
+    public const int MaximumPendingStatesPerClient = 8;
     private const int MaximumSessions = 1024;
     private readonly ConcurrentDictionary<string, GitHubOAuthPendingState> _pending = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, GitHubOAuthSession> _sessions = new(StringComparer.Ordinal);
+    private readonly Lock _pendingGate = new();
 
-    public GitHubOAuthPendingState CreatePending(string? returnPath, DateTimeOffset now)
+    /// <summary>
+    /// Starting a login is anonymous: one client keeps at most <see cref="MaximumPendingStatesPerClient"/> logins in flight, and a
+    /// full table drops the login closest to expiring instead of refusing everyone's new logins.
+    /// </summary>
+    public GitHubOAuthPendingState CreatePending(string? returnPath, string client, DateTimeOffset now)
     {
-        Cleanup(now);
-        if (_pending.Count >= MaximumPendingStates)
-            throw new GitHubOAuthException("Too many GitHub OAuth requests are pending.");
-        var state = RandomToken();
-        var pending = new GitHubOAuthPendingState(state, NormalizeReturnPath(returnPath), now + options.PendingStateLifetime);
-        _pending[state] = pending;
+        ArgumentNullException.ThrowIfNull(client);
+        var pending = new GitHubOAuthPendingState(RandomToken(), NormalizeReturnPath(returnPath), now + options.PendingStateLifetime, client);
+        lock (_pendingGate)
+        {
+            Cleanup(now);
+            foreach (var older in _pending.Values.Where(item => item.Client == client).OrderByDescending(static item => item.ExpiresAtUtc).Skip(MaximumPendingStatesPerClient - 1).ToList())
+                _pending.TryRemove(older.State, out _);
+            if (_pending.Count >= MaximumPendingStates)
+            {
+                foreach (var older in _pending.Values.OrderBy(static item => item.ExpiresAtUtc).Take(_pending.Count - MaximumPendingStates + 1).ToList())
+                    _pending.TryRemove(older.State, out _);
+            }
+            _pending[pending.State] = pending;
+        }
         return pending;
     }
 
