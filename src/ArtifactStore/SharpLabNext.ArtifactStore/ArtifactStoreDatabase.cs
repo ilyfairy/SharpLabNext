@@ -246,7 +246,9 @@ internal sealed class ArtifactStoreDatabase
             INSERT INTO leases(token_hash, artifact_id, owner, created_utc, expires_utc)
             SELECT $token, id, $owner, $now, $expires
             FROM artifacts
-            WHERE id = $artifact AND expires_utc > $now;
+            WHERE id = $artifact
+              AND (expires_utc > $now OR EXISTS(
+                    SELECT 1 FROM leases WHERE artifact_id = artifacts.id AND expires_utc > $now));
             """;
         command.Parameters.AddWithValue("$token", tokenHash);
         command.Parameters.AddWithValue("$artifact", artifactRef.Value);

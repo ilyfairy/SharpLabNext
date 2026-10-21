@@ -111,6 +111,9 @@ public sealed class ArtifactStoreIntegrationTests
         var protectedCollection = await server.Client.CollectGarbageAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(0, protectedCollection.ArtifactsDeleted);
         Assert.NotNull(await server.Client.GetArtifactAsync(manifest.ArtifactId, TestContext.Current.CancellationToken));
+        // What a lease keeps readable, another consumer can lease too.
+        var second = await server.Client.AcquireLeaseAsync(manifest.ArtifactId, "ttl-test-second", TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await server.Client.ReleaseLeaseAsync(second.LeaseToken, TestContext.Current.CancellationToken);
 
         await server.Client.ReleaseLeaseAsync(lease.LeaseToken, TestContext.Current.CancellationToken);
         var finalCollection = await server.Client.CollectGarbageAsync(cancellationToken: TestContext.Current.CancellationToken);
