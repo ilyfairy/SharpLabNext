@@ -52,6 +52,7 @@ internal sealed class RuntimeSessionAdmissionLease(RuntimeSessionSlot slot) : IA
     public ValueTask DisposeAsync()
     {
         var acquiredSlot = Interlocked.Exchange(ref _slot, null);
+        acquiredSlot?.Touch();
         acquiredSlot?.Gate.Release();
         return ValueTask.CompletedTask;
     }
@@ -64,6 +65,10 @@ internal sealed class RuntimeSessionSlot
     public RuntimeSessionResource? Resource { get; set; }
 
     public int Closing;
+
+    public long LastUsedTicks = DateTimeOffset.UtcNow.UtcTicks;
+
+    public void Touch() => Volatile.Write(ref LastUsedTicks, DateTimeOffset.UtcNow.UtcTicks);
 }
 
 internal sealed record RuntimeSessionResource(string Fingerprint, string ContainerId, string MaterializerContainerId, string WorkspaceVolumeName, DateTimeOffset CreatedAtUtc);
@@ -200,8 +205,40 @@ public sealed partial class RuntimeSessionRegistry(IDockerEngineClient docker, I
         }
         finally
         {
+            slot.Touch();
             slot.Gate.Release();
         }
+    }
+
+    /// <summary>
+    /// Drops the sessions nobody used for <c>SessionMaximumAgeSeconds</c>, whose release the Gateway never sent; their resources
+    /// would not be reused at that age anyway. A session in use is skipped.
+    /// </summary>
+    internal async Task<int> RemoveIdleSessionsAsync(DateTimeOffset now)
+    {
+        var cutoff = now.AddSeconds(-_options.SessionMaximumAgeSeconds).UtcTicks;
+        var removed = 0;
+        foreach (var (sessionId, slot) in _slots)
+        {
+            if (Volatile.Read(ref slot.LastUsedTicks) > cutoff || !slot.Gate.Wait(0))
+                continue;
+            try
+            {
+                if (Volatile.Read(ref slot.LastUsedTicks) > cutoff)
+                    continue;
+                Volatile.Write(ref slot.Closing, 1);
+                _slots.TryRemove(new KeyValuePair<string, RuntimeSessionSlot>(sessionId, slot));
+                var resource = slot.Resource;
+                slot.Resource = null;
+                await RemoveResourceQuietlyAsync(resource).ConfigureAwait(false);
+                removed++;
+            }
+            finally
+            {
+                slot.Gate.Release();
+            }
+        }
+        return removed;
     }
 
     private async Task<RuntimeSessionResource> CreateResourceAsync(RuntimeSessionRequest request, string fingerprint, Stream archive, CancellationToken cancellationToken)
@@ -314,7 +351,10 @@ public sealed partial class RuntimeSessionRegistry(IDockerEngineClient docker, I
         var slot = _slots.GetOrAdd(sessionId, static _ => new RuntimeSessionSlot());
         await slot.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         if (Volatile.Read(ref slot.Closing) == 0 && !IsReleased(sessionId))
+        {
+            slot.Touch();
             return slot;
+        }
 
         slot.Gate.Release();
         throw new RuntimeSessionClosingException();

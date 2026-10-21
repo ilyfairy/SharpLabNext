@@ -1260,7 +1260,7 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
     private static partial void LogSessionContainerStopFailed(ILogger logger, string containerId, Exception exception);
 }
 
-public sealed partial class RuntimeContainerReaper(IDockerEngineClient docker, IOptions<RuntimeSupervisorOptions> configuredOptions, ILogger<RuntimeContainerReaper> logger) : BackgroundService
+public sealed partial class RuntimeContainerReaper(IDockerEngineClient docker, RuntimeSessionRegistry runtimeSessions, IOptions<RuntimeSupervisorOptions> configuredOptions, ILogger<RuntimeContainerReaper> logger) : BackgroundService
 {
     private readonly RuntimeSupervisorOptions _options = configuredOptions.Value;
 
@@ -1281,27 +1281,45 @@ public sealed partial class RuntimeContainerReaper(IDockerEngineClient docker, I
         var failures = 0;
         try
         {
-            var cutoff = DateTimeOffset.UtcNow.AddSeconds(-_options.StaleContainerSeconds);
+            var now = DateTimeOffset.UtcNow;
+            await runtimeSessions.RemoveIdleSessionsAsync(now);
+            var cutoff = now.AddSeconds(-_options.StaleContainerSeconds);
+            // One resource that cannot be removed (device busy, Docker error) must not stop the rest of the pass.
             var containers = await docker.ListManagedContainersAsync(_options.ContainerLabel, _options.ResourceScope, cancellationToken);
             foreach (var container in containers.Where(container => container.CreatedAtUtc < cutoff))
             {
-                await docker.KillContainerAsync(container.Id, cancellationToken);
-                await docker.RemoveContainerAsync(container.Id, cancellationToken);
-                removedContainers++;
-                LogStaleContainerRemoved(logger, container.Id, container.State);
+                try
+                {
+                    await docker.RemoveContainerAsync(container.Id, cancellationToken);
+                    removedContainers++;
+                    LogStaleContainerRemoved(logger, container.Id, container.State);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    failures++;
+                    LogReaperFailed(logger, exception);
+                }
             }
 
             var volumes = await docker.ListManagedWorkspaceVolumesAsync(_options.ContainerLabel, _options.ResourceScope, cancellationToken);
             foreach (var volume in volumes.Where(volume => volume.CreatedAtUtc < cutoff))
             {
-                await docker.RemoveWorkspaceVolumeAsync(volume.Name, cancellationToken);
-                LogStaleWorkspaceVolumeRemoved(logger, volume.Name);
+                try
+                {
+                    await docker.RemoveWorkspaceVolumeAsync(volume.Name, cancellationToken);
+                    LogStaleWorkspaceVolumeRemoved(logger, volume.Name);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    failures++;
+                    LogReaperFailed(logger, exception);
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception exception)
         {
-            failures = 1;
+            failures++;
             LogReaperFailed(logger, exception);
         }
         finally

@@ -1231,6 +1231,28 @@ public sealed class RuntimeSupervisorTests
     }
 
     [Fact]
+    public async Task RuntimeSessionNeverReleasedIsRemovedOnceIdlePastItsMaximumAge()
+    {
+        var root = FindRepositoryRoot();
+        var options = ValidOptions();
+        var fakeDocker = new SessionDockerClient();
+        var sandbox = RuntimeSandboxPolicy.Load(
+            new RuntimeSandboxOptions { SeccompProfilePath = Path.Combine(root, "src", "Supervisor", "SharpLabNext.RuntimeSupervisor", "security", "runtime-job-seccomp.v1.json") },
+            root);
+        var sessions = new RuntimeSessionRegistry(fakeDocker, Options.Create(options), sandbox, NullLogger<RuntimeSessionRegistry>.Instance);
+        var request = new RuntimeSessionRequest("rs_0123456789abcdef", "release-1", "runtime-image:test", ["dotnet", "/opt/sharplabnext/SharpLabNext.Runner.dll", "app.dll"], new Dictionary<string, string>(StringComparer.Ordinal), options.SecurityPolicies[0], RuntimeContainerIsolationKind.Standard, WinePrefixPath: null, options.ContainerLabel, options.ResourceScope);
+        await using var archive = new MemoryStream("first"u8.ToArray());
+        var lease = await sessions.AcquireAsync(request, archive, TestContext.Current.CancellationToken);
+        await lease.CompleteAsync(reusable: true);
+
+        Assert.Equal(0, await sessions.RemoveIdleSessionsAsync(DateTimeOffset.UtcNow));
+        Assert.Equal(1, await sessions.RemoveIdleSessionsAsync(DateTimeOffset.UtcNow.AddSeconds(options.SessionMaximumAgeSeconds + 1)));
+
+        Assert.Contains("runtime-1", fakeDocker.RemovedContainers);
+        Assert.Contains("workspace-1", fakeDocker.RemovedVolumes);
+    }
+
+    [Fact]
     public async Task RuntimeSessionReleasedBeforeAcquireRejectsWithoutCreatingDockerResources()
     {
         var root = FindRepositoryRoot();
