@@ -40,6 +40,7 @@ const openLanguageSessionWithResolutionMock = vi.mocked(openLanguageSessionWithR
 
 const options = {
   catalogRevision: 'catalog-1',
+  toolchainId: 'mobius-ilasm-stable',
   referenceSetId: 'net10-ref',
   buildMode: 'release',
   workspaceRevision: 7,

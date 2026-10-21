@@ -18,6 +18,7 @@ const ilOutputLanguageSessionInitialRetryPolicy: LanguageSessionInitialRetryPoli
 
 export interface IlOutputLanguageSessionOptions {
   catalogRevision: string
+  toolchainId: string
   referenceSetId: string
   buildMode: BuildConfiguration
   workspaceRevision: number
@@ -103,6 +104,7 @@ export function useIlOutputLanguageSession(text: string, generationKey: string |
 
   const enabled = options !== null && options !== undefined
   const catalogRevision = options?.catalogRevision ?? null
+  const toolchainId = options?.toolchainId ?? null
   const referenceSetId = options?.referenceSetId ?? null
   const buildMode = options?.buildMode ?? null
   const workspaceRevision = options?.workspaceRevision ?? null
@@ -116,7 +118,7 @@ export function useIlOutputLanguageSession(text: string, generationKey: string |
     setSemanticTokens([])
     resolutionRequestRef.current = null
 
-    if (!enabled || catalogRevision === null || referenceSetId === null || buildMode === null || workspaceRevision === null || selectionRevision === null || text.length === 0) {
+    if (!enabled || catalogRevision === null || toolchainId === null || referenceSetId === null || buildMode === null || workspaceRevision === null || selectionRevision === null || text.length === 0) {
       lifecycle.update(null)
       setStatus('disabled')
       return () => abort.abort()
@@ -124,7 +126,7 @@ export function useIlOutputLanguageSession(text: string, generationKey: string |
 
     const resolutionRequest: ResolveSelectionRequest = {
       languageId: 'il',
-      toolchainId: 'mobius-ilasm-stable',
+      toolchainId,
       referenceSetId,
       outputId: 'il',
       runtimeId: null,
@@ -139,7 +141,7 @@ export function useIlOutputLanguageSession(text: string, generationKey: string |
       .then((resolution) => {
         if (abort.signal.aborted || epoch !== epochRef.current) return
         const selection = resolution.effectiveSelection
-        if (selection.languageId !== 'il' || selection.toolchainId !== 'mobius-ilasm-stable' || selection.referenceSetId !== referenceSetId || resolution.pipelinePlan.referenceSetId !== referenceSetId) {
+        if (selection.languageId !== 'il' || selection.toolchainId !== toolchainId || selection.referenceSetId !== referenceSetId || resolution.pipelinePlan.referenceSetId !== referenceSetId) {
           throw new Error('The selected reference set does not support IL language services.')
         }
         const key = JSON.stringify([epoch, generationKey, resolution.pipelineResolutionId])
@@ -186,7 +188,7 @@ export function useIlOutputLanguageSession(text: string, generationKey: string |
       abort.abort()
       lifecycle.update(null)
     }
-  }, [buildMode, catalogRevision, enabled, generationKey, referenceSetId, selectionRevision, text, workspaceId, workspaceRevision])
+  }, [buildMode, catalogRevision, enabled, generationKey, referenceSetId, selectionRevision, text, toolchainId, workspaceId, workspaceRevision])
 
   const hover = useCallback((position: LspPosition) => bridgeRef.current?.hover(outputPath, position) ?? Promise.resolve(null), [])
 

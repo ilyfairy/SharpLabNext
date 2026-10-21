@@ -116,11 +116,6 @@ export function outputById(catalog: CatalogDocument, outputId: string): OutputMa
   return catalog.outputs.find((output) => output.id === outputId)
 }
 
-export function runtimeById(catalog: CatalogDocument, runtimeId: string | null): RuntimeManifest | undefined {
-  if (runtimeId === null) return undefined
-  return catalog.runtimes.find((runtime) => runtime.id === runtimeId && isVisible(runtime))
-}
-
 export function toolchainOptionsFor(catalog: CatalogDocument, languageId: string): ToolchainManifest[] {
   return catalog.toolchains.filter((toolchain) => toolchain.supportedLanguageIds.includes(languageId) && isVisible(toolchain))
 }

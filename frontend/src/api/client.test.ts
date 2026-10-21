@@ -7,7 +7,6 @@ import {
   openLanguageSession,
   openLanguageSessionWithResolution,
   operationCommandsWebSocketUrl,
-  operationEventsWebSocketUrl,
   resetOperationCommandConnectionForTests,
   resolveSelection,
   resolveSelectionHttp,
@@ -144,22 +143,6 @@ describe('languageSessionWebSocketUrl', () => {
     '/api/v1/operations/session/lsp',
   ])('rejects a browser-selectable or malformed upstream path: %s', (path) => {
     expect(() => languageSessionWebSocketUrl(path)).toThrow('Gateway returned an invalid language session WebSocket path.')
-  })
-})
-
-describe('operationEventsWebSocketUrl', () => {
-  it('creates a same-origin WebSocket URL with an explicit resume sequence', () => {
-    const operationId = `op_${'a'.repeat(32)}`
-
-    expect(operationEventsWebSocketUrl(operationId, 17)).toBe(`${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/api/v1/operations/${operationId}/events?FromSequence=17`)
-  })
-
-  it.each(['op-build', `op_${'A'.repeat(32)}`, `op_${'a'.repeat(31)}`, `op_${'a'.repeat(33)}`, `op_${'g'.repeat(32)}`])('rejects a malformed operation ID: %s', (operationId) => {
-    expect(() => operationEventsWebSocketUrl(operationId, 0)).toThrow('Gateway returned an invalid operation ID.')
-  })
-
-  it.each([-1, 0.5, Number.MAX_SAFE_INTEGER + 1])('rejects an invalid resume sequence: %s', (fromSequence) => {
-    expect(() => operationEventsWebSocketUrl(`op_${'a'.repeat(32)}`, fromSequence)).toThrow('Operation event sequence must be a non-negative safe integer.')
   })
 })
 

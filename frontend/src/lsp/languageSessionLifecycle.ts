@@ -77,6 +77,9 @@ interface SessionFreshness {
   current: boolean
 }
 
+const initialReconnectDelayMs = 500
+const maximumReconnectDelayMs = 30_000
+
 interface ActiveLanguageSession {
   plan: LanguageSessionConnectionPlan
   descriptor: GatewayLanguageSession
@@ -84,6 +87,7 @@ interface ActiveLanguageSession {
   client: LanguageClientHandle
   intentionalClose: boolean
   ready: boolean
+  readyAt?: number
   freshness: SessionFreshness
   stopPromise?: Promise<void>
 }
@@ -112,6 +116,7 @@ export class LanguageSessionLifecycle {
   private active: ActiveLanguageSession | null = null
   private generation = 0
   private reconnectHandle: number | null = null
+  private reconnectAttempt = 0
   private attemptAbort: AbortController | null = null
   private queue: Promise<void> = Promise.resolve()
   private failedDesiredKey: string | null = null
@@ -136,6 +141,7 @@ export class LanguageSessionLifecycle {
       if (!retriesFailedDesired && (previous?.plan !== null || desired?.plan === null)) return
     }
     this.failedDesiredKey = null
+    this.reconnectAttempt = 0
     const generation = ++this.generation
     this.clearReconnect()
     this.interruptAttempt()
@@ -253,6 +259,7 @@ export class LanguageSessionLifecycle {
         return
       }
       candidate.ready = true
+      candidate.readyAt = Date.now()
       this.onStatus({ status: 'ready' })
     } catch (error) {
       if (active) {
@@ -297,11 +304,15 @@ export class LanguageSessionLifecycle {
     this.attemptAbort?.abort()
     this.enqueue(() => this.stop(active))
     this.onStatus({ status: 'reconnecting' })
+    // A session that stayed up dropped transiently; one that keeps dropping soon after it opens backs off.
+    if (active.readyAt !== undefined && Date.now() - active.readyAt >= maximumReconnectDelayMs) this.reconnectAttempt = 0
+    const delay = Math.min(initialReconnectDelayMs * 2 ** this.reconnectAttempt, maximumReconnectDelayMs)
+    this.reconnectAttempt = Math.min(this.reconnectAttempt + 1, 10)
     const generation = ++this.generation
     this.reconnectHandle = this.dependencies.schedule(() => {
       this.reconnectHandle = null
       this.enqueue(() => this.reconcile(generation, true), active.plan.key)
-    }, 500)
+    }, delay)
   }
 
   private async stopActive(): Promise<void> {

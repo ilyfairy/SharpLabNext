@@ -11,7 +11,6 @@ export function useCatalogQuery() {
     queryFn: ({ signal }) => getCatalog(signal),
     staleTime: 30_000,
     refetchInterval: 5_000,
-    refetchIntervalInBackground: true,
   });
 }
 

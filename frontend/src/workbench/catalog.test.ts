@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { CatalogDocument } from '../api/types'
 import { createCatalogFixture } from '../test/catalogFixture'
-import { fallbackLanguage, languageById, normalizeSelectionIntent, outputOptionsFor, referenceSetById, referenceSetDisplayName, referenceSetOptionsFor, runtimeById, runtimeOptionsFor, toolchainOptionsFor } from './catalog'
+import { fallbackLanguage, languageById, normalizeSelectionIntent, outputOptionsFor, referenceSetById, referenceSetDisplayName, referenceSetOptionsFor, runtimeOptionsFor, toolchainOptionsFor } from './catalog'
 
 describe('catalog selector filtering', () => {
   it('keeps the repository C# defaults aligned on the latest compiler, reference set, and runtime', () => {
@@ -219,7 +219,6 @@ describe('catalog selector filtering', () => {
     hiddenPreset.visibility = 'hidden'
 
     expect(referenceSetById(catalog, hiddenReferenceSet.id)).toBeUndefined()
-    expect(runtimeById(catalog, hiddenRuntime.id)).toBeUndefined()
     expect(referenceSetOptionsFor(catalog, 'roslyn-stable').map((item) => item.id)).toEqual(['net10-ref'])
     expect(runtimeOptionsFor(catalog, 'roslyn-stable', 'net11-ref').map((item) => item.id)).toEqual([])
   })

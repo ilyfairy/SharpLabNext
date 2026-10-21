@@ -324,6 +324,7 @@ function App() {
   const catalogQuery = useCatalogQuery()
   const gatewayConnectionStatus = useGatewayConnectionStatus()
   const catalog = catalogQuery.data
+  const ilToolchainId = catalog?.languages.find((language) => language.id === 'il')?.defaultToolchainId
   const {
     languageId,
     toolchainId,
@@ -1606,9 +1607,10 @@ function App() {
               activeSourceAssociationKey={activeSourceAssociationKey}
               activeSourceAssociationRevision={activeSourceAssociationRevision}
               ilOutputLanguageSessionOptions={
-                presentationWorkflow
+                presentationWorkflow && ilToolchainId
                   ? {
                       catalogRevision: presentationWorkflow.catalogRevision,
+                      toolchainId: ilToolchainId,
                       referenceSetId: presentationWorkflow.resolution.effectiveSelection.referenceSetId,
                       buildMode: presentationWorkflow.buildMode,
                       workspaceRevision: presentationWorkflow.workspaceRevision,

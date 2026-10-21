@@ -20,13 +20,6 @@ export interface JitSourcePreview {
   code: string
 }
 
-export interface JitAssemblySourceTooltip {
-  startLine: number
-  endLine: number
-  heading: string
-  body: string
-}
-
 const methodHeader = /^; Assembly listing for method\s+(.+?)(?:\s+\([^)]*Opts\))?\s*$/gm
 const jitBlockLabelDeclaration = /^\s*(G_M\d+_IG\d+):(?:\s*;.*)?\s*$/i
 const jitBlockLabelReference = /\bG_M\d+_IG\d+\b/gi
@@ -113,35 +106,6 @@ export function composeJitAssembly(sections: readonly JitAssemblySection[]): str
   return sections.map((section) => section.text).join('\n\n')
 }
 
-export function jitAssemblySourceTooltips(sections: readonly JitAssemblySection[]): JitAssemblySourceTooltip[] {
-  const tooltips: JitAssemblySourceTooltip[] = []
-  let startLine = 1
-  for (const section of sections) {
-    const lineCount = section.text.split('\n').length
-    if (section.source) {
-      tooltips.push({
-        startLine,
-        endLine: startLine + lineCount - 1,
-        heading: `Approximate source: ${section.source.documentPath}:${section.source.lineNumber}`,
-        body: section.source.code,
-      })
-    }
-    startLine += lineCount + 1
-  }
-  return tooltips
-}
-
-export function preferredJitSectionId(sections: readonly JitAssemblySection[], sourceMethodName: string | null | undefined): string | null {
-  if (sections.length === 0) return null
-  if (sourceMethodName) {
-    const exact = sections.find((section) => methodName(section.displayName) === sourceMethodName)
-    if (exact) return exact.id
-    const contains = sections.find((section) => section.displayName.toLowerCase().includes(sourceMethodName.toLowerCase()))
-    if (contains) return contains.id
-  }
-  return sections.find((section) => !section.displayName.includes('<'))?.id ?? sections[0]?.id ?? null
-}
-
 function takeMatchingSummary(displayName: string, summaries: JitMethodSummary[]): JitMethodSummary | null {
   const index = summaries.findIndex((summary) => methodNamesMatch(displayName, summary.displayName))
   if (index < 0) return null
@@ -162,14 +126,6 @@ function normalizeMethodDisplayName(displayName: string): string {
 function removeSignature(displayName: string): string {
   const signatureStart = displayName.indexOf('(')
   return signatureStart < 0 ? displayName : displayName.slice(0, signatureStart)
-}
-
-function methodName(displayName: string): string {
-  const generatedLocal = /g__([^|>]+)\|/i.exec(displayName)?.[1]
-  if (generatedLocal) return generatedLocal
-  const withoutSignature = displayName.replace(/\(.*$/, '')
-  const candidate = withoutSignature.split(/::|:|\./).at(-1) ?? withoutSignature
-  return candidate.replace(/\[.*$/, '').replace(/^<|>\$?$/g, '')
 }
 
 function findJitSourcePreview(displayName: string, sourceFiles: readonly JitSourceFile[]): JitSourcePreview | null {

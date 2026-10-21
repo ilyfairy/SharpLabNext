@@ -326,13 +326,6 @@ export function operationCommandsWebSocketUrl(): string {
 }
 
 // Retained for clients that still use the compatibility event-only endpoint.
-export function operationEventsWebSocketUrl(operationId: string, fromSequence: number): string {
-  validateOperationSubscription(operationId, fromSequence)
-  const url = new URL(`/api/v1/operations/${operationId}/events?FromSequence=${fromSequence}`, window.location.origin)
-  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-  return url.href
-}
-
 type OperationStartKind = 'build' | 'explain' | 'artifact-transform' | 'artifact-render' | 'verification' | 'run' | 'jit'
 
 type OperationCommand =

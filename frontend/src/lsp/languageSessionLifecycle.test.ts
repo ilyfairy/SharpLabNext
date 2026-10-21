@@ -151,6 +151,25 @@ describe('LanguageSessionLifecycle', () => {
     await lifecycle.dispose()
   })
 
+  it('backs off when a reconnected session drops again right away', async () => {
+    const harness = createHarness()
+    const statuses: string[] = []
+    const lifecycle = new LanguageSessionLifecycle((change) => statuses.push(change.status), harness.dependencies)
+
+    lifecycle.update(desired(planFor(7, () => 'class Program { }')))
+    await eventually(() => expect(statuses.at(-1)).toBe('ready'))
+    harness.sockets[0]?.disconnect()
+    await eventually(() => expect(harness.scheduled).toHaveLength(1))
+    harness.scheduled[0]?.callback()
+    await eventually(() => expect(harness.sockets).toHaveLength(2))
+    await eventually(() => expect(statuses.at(-1)).toBe('ready'))
+    harness.sockets[1]?.disconnect()
+
+    await eventually(() => expect(harness.scheduled).toHaveLength(2))
+    expect(harness.scheduled.map((entry) => entry.delay)).toEqual([500, 1000])
+    await lifecycle.dispose()
+  })
+
   it('keeps the default pre-ready disconnect reconnect behavior without a retry policy', async () => {
     const firstStart = deferred<void>()
     let startAttempts = 0

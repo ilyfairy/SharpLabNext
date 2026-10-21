@@ -268,6 +268,7 @@ describe('MonacoCodeDocumentView', () => {
         generationKey="generation-1"
         ilOutputLanguageSessionOptions={{
           catalogRevision: 'catalog-1',
+          toolchainId: 'mobius-ilasm-stable',
           referenceSetId: 'net10-ref',
           buildMode: 'debug',
           workspaceRevision: 1,
@@ -291,6 +292,7 @@ describe('MonacoCodeDocumentView', () => {
         generationKey="generation-1"
         ilOutputLanguageSessionOptions={{
           catalogRevision: 'catalog-1',
+          toolchainId: 'mobius-ilasm-stable',
           referenceSetId: 'net10-ref',
           buildMode: 'debug',
           workspaceRevision: 1,

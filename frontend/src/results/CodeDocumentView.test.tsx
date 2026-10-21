@@ -64,6 +64,7 @@ describe('CodeDocumentView', () => {
     const text = '.class Console {}'
     const languageSessionOptions = {
       catalogRevision: 'catalog-1',
+      toolchainId: 'mobius-ilasm-stable',
       referenceSetId: 'net10-ref',
       buildMode: 'release' as const,
       workspaceRevision: 2,

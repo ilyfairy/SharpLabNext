@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { composeJitAssembly, jitAssemblySourceTooltips, parseJitAssembly, preferredJitSectionId, remapJitLineRange } from './jitAssemblyModel'
+import { composeJitAssembly, parseJitAssembly, remapJitLineRange } from './jitAssemblyModel'
 
 const text = `; Assembly listing for method Program:<Main>$(System.String[]):int (FullOpts)
 G_M000_IG01:
@@ -37,7 +37,6 @@ describe('jitAssemblyModel', () => {
     expect(composeJitAssembly(sections)).not.toContain('; Assembly listing for method')
     expect(composeJitAssembly(sections)).not.toContain('; Total bytes of code')
     expect(composeJitAssembly(sections)).toContain('Program:<Main>$(System.String[]):int:')
-    expect(preferredJitSectionId(sections, 'Sum')).toBe('sum')
   })
 
   it('reduces an unbranched method to its signature and instructions', () => {
@@ -217,7 +216,6 @@ G_M000_IG01:
     expect(current?.text).toContain('Program:CurrentTarget')
     expect(current?.text).not.toContain('(dynamicClass)')
     expect(current?.text).not.toContain('Program:<Main>$')
-    expect(preferredJitSectionId(sections, 'CurrentTarget')).toBe('current')
   })
 
   it('maps generated local-function methods to approximate source declarations', () => {
@@ -245,20 +243,11 @@ G_M000_IG01:
       ],
     )
 
-    expect(preferredJitSectionId(sections, 'B')).toBe('b')
     expect(sections[0]?.source).toEqual({
       documentPath: 'Program.cs',
       lineNumber: 3,
       code: 'double B(int a, int b) => a + b;',
     })
-    expect(jitAssemblySourceTooltips(sections)).toEqual([
-      {
-        startLine: 1,
-        endLine: 3,
-        heading: 'Approximate source: Program.cs:3',
-        body: 'double B(int a, int b) => a + b;',
-      },
-    ])
     expect(composeJitAssembly(sections)).not.toContain('JitInspectorProgram')
   })
 })

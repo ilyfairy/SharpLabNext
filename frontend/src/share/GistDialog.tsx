@@ -53,7 +53,9 @@ export function GistDialog({ open, workspace, currentGist, onClose, onSaved }: G
     try {
       const returnPath = `${window.location.pathname}${window.location.search}${window.location.hash}`
       const response = await startGitHubOAuth(returnPath)
-      window.location.assign(response.authorizationUrl)
+      const target = new URL(response.authorizationUrl)
+      if (target.protocol !== 'https:' && target.protocol !== 'http:') throw new Error('GitHub sign-in returned an address that is not a web page.')
+      window.location.assign(target.href)
     } catch (reason) {
       setError(reason instanceof Error ? reason : new Error('GitHub sign-in could not start.'))
       setBusy(null)
