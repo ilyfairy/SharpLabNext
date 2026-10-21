@@ -84,6 +84,20 @@ public sealed class ArtifactStoreIntegrationTests
         Assert.DoesNotContain(server.RootPath, System.Text.Json.JsonSerializer.Serialize(descriptor), StringComparison.OrdinalIgnoreCase);
     }
 
+    // Above Kestrel's 30 MB default request size, below the store's 64 MiB content and 256 MiB artifact limits.
+    [Fact]
+    public async Task ArtifactLargerThanTheDefaultRequestLimitIsAccepted()
+    {
+        await using var server = await ArtifactStoreProcess.StartAsync(TestContext.Current.CancellationToken);
+        var assembly = new byte[40 * 1024 * 1024];
+        Random.Shared.NextBytes(assembly);
+        var manifest = ArtifactStoreTestData.CreateManifest(("app.dll", assembly, "primary-assembly"));
+
+        _ = await server.Client.PutArtifactAsync(manifest, [new ArtifactFileUpload("app.dll", new MemoryStream(assembly, writable: false), assembly.LongLength)], cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.NotNull(await server.Client.GetArtifactAsync(manifest.ArtifactId, TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public async Task LeaseProtectsExpiredArtifactUntilRelease()
     {

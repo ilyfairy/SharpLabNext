@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using SharpLabNext.ArtifactStore;
 using SharpLabNext.ArtifactStore.Client;
@@ -18,11 +19,17 @@ var descriptor = new ServiceIdentity("artifact-store", ServiceKind.ArtifactStore
 builder.AddSharpLabNextObservability(descriptor.Id, descriptor.ReleaseId);
 builder.Services.AddSingleton(descriptor);
 builder.Services.AddOptions<ArtifactStoreOptions>().Bind(builder.Configuration.GetSection(ArtifactStoreOptions.SectionName));
-builder.Services.Configure<FormOptions>(options =>
+// The HTTP limits follow the store's own: an artifact of MaxArtifactBytes in MaxArtifactFiles parts, plus each part's headers
+// and the manifest field, must reach the store's checks instead of Kestrel's 30 MB default or the form's 1024-entry default.
+const int MultipartHeadersLengthLimit = 32 * 1024;
+const int ManifestValueLengthLimit = 4 * 1024 * 1024;
+builder.Services.AddOptions<Microsoft.AspNetCore.Server.Kestrel.Core.KestrelServerOptions>().Configure<IOptions<ArtifactStoreOptions>>(static (kestrel, store) => kestrel.Limits.MaxRequestBodySize = MaximumRequestBytes(store.Value));
+builder.Services.AddOptions<FormOptions>().Configure<IOptions<ArtifactStoreOptions>>(static (options, store) =>
 {
-    options.MultipartBodyLengthLimit = 320L * 1024 * 1024;
-    options.ValueLengthLimit = 4 * 1024 * 1024;
-    options.MultipartHeadersLengthLimit = 32 * 1024;
+    options.MultipartBodyLengthLimit = MaximumRequestBytes(store.Value);
+    options.ValueLengthLimit = ManifestValueLengthLimit;
+    options.MultipartHeadersLengthLimit = MultipartHeadersLengthLimit;
+    options.ValueCountLimit = store.Value.MaxArtifactFiles + 16;
 });
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
@@ -72,7 +79,15 @@ app.MapPut(
             throw new ArtifactValidationException("Artifact PUT requires multipart/form-data.");
         }
 
-        var form = await request.ReadFormAsync(cancellationToken);
+        IFormCollection form;
+        try
+        {
+            form = await request.ReadFormAsync(cancellationToken);
+        }
+        catch (InvalidDataException exception)
+        {
+            throw new ArtifactLimitExceededException("The artifact form exceeds its part or size limits.", exception);
+        }
         var manifestFieldNames = form.Keys.Where(name => string.Equals(name, ArtifactStoreProtocol.ManifestPartName, StringComparison.OrdinalIgnoreCase)).ToArray();
         if (manifestFieldNames.Any(name => !string.Equals(name, ArtifactStoreProtocol.ManifestPartName, StringComparison.Ordinal)) || manifestFieldNames.Length != 1 || form[manifestFieldNames[0]].Count != 1)
         {
@@ -191,6 +206,8 @@ static TimeSpan? ParseTimeToLive(HttpRequest request)
 
 static ArtifactLeaseResponse ToResponse(LeaseMetadata lease) =>
     new(lease.LeaseToken, lease.ArtifactRef, lease.Owner, lease.ExpiresAt);
+
+static long MaximumRequestBytes(ArtifactStoreOptions store) => checked(store.MaxArtifactBytes + (long)store.MaxArtifactFiles * MultipartHeadersLengthLimit + ManifestValueLengthLimit);
 
 static async Task WriteProblemAsync(HttpContext context)
 {
