@@ -275,6 +275,12 @@ public sealed class CompilerSandboxOptions
     public int MaximumRequestBytes { get; set; } = 2 * 1024 * 1024;
     public int MaximumResponseBytes { get; set; } = 64 * 1024 * 1024;
     public int TmpfsBytes { get; set; } = 128 * 1024 * 1024;
+    // As in runtime profiles: a Wine compiler (wine) runs against WinePrefixPath, as root when the image's prefix is root-owned.
+    public string IsolationKind { get; set; } = RuntimeContainerIsolationKinds.Standard;
+    public string ExecutionUser { get; set; } = RuntimeContainerExecutionUsers.NonRoot;
+    public string? WinePrefixPath { get; set; }
+
+    internal RuntimeContainerIsolationKind Isolation => RuntimeContainerIsolation.KindFor(IsolationKind, ExecutionUser) ?? throw new InvalidOperationException($"Compiler sandbox '{Id}' has an unsupported isolation.");
 
     public RuntimeSecurityPolicyOptions CreateSecurityPolicy() => new() { Id = $"compiler-sandbox-{Id}", MemoryBytes = MemoryBytes, NanoCpus = NanoCpus, PidsLimit = PidsLimit, MaximumDurationSeconds = MaximumDurationSeconds, MaximumArtifactBytes = MaximumRequestBytes, MaximumOutputBytes = MaximumResponseBytes, TmpfsBytes = TmpfsBytes };
 
@@ -309,6 +315,11 @@ public sealed class CompilerSandboxOptions
             failures.Add($"{description} MaximumResponseBytes must be between 1 MiB and 256 MiB.");
         if (options.TmpfsBytes < options.MaximumResponseBytes || options.TmpfsBytes > 512 * 1024 * 1024)
             failures.Add($"{description} TmpfsBytes must cover the response limit and cannot exceed 512 MiB.");
+        var isolation = RuntimeContainerIsolation.KindFor(options.IsolationKind, options.ExecutionUser);
+        if (isolation is null)
+            failures.Add($"{description} isolation kind and execution user are not a supported combination.");
+        else if (isolation == RuntimeContainerIsolationKind.Standard ? options.WinePrefixPath is not null : !RuntimeContainerIsolation.IsSafeWinePrefix(options.WinePrefixPath))
+            failures.Add($"{description} needs a safe Wine prefix below /opt exactly when it uses Wine isolation.");
         return failures;
     }
 }

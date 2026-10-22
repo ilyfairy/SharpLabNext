@@ -92,6 +92,8 @@ services:
       RuntimeSupervisor__ProfilesDirectory: /runtime-profiles
       RuntimeSupervisor__CompilerSandboxes__0__Image: ${SHARPLABNEXT_WORKER_DOTCL_STABLE_IMAGE_ID:-sharplabnext/worker-dotcl-stable:content}
       RuntimeSupervisor__CompilerSandboxes__0__ExpectedImageId: ${SHARPLABNEXT_WORKER_DOTCL_STABLE_IMAGE_ID:-sharplabnext/worker-dotcl-stable:content}
+      RuntimeSupervisor__CompilerSandboxes__1__Image: ${SHARPLABNEXT_WORKER_MSVC_CPPCLI_NETFX48_IMAGE_ID:-sharplabnext/worker-msvc-cppcli-netfx48:content}
+      RuntimeSupervisor__CompilerSandboxes__1__ExpectedImageId: ${SHARPLABNEXT_WORKER_MSVC_CPPCLI_NETFX48_IMAGE_ID:-sharplabnext/worker-msvc-cppcli-netfx48:content}
       RuntimeSupervisor__Sandbox__AppArmorProfile: "${SHARPLABNEXT_RUNTIME_APPARMOR_PROFILE:-}"
       RuntimeSupervisor__SessionReuseEnabled: "${SHARPLABNEXT_RUNTIME_SESSION_REUSE_ENABLED:-true}"
       RuntimeSupervisor__SessionMaximumAgeSeconds: "${SHARPLABNEXT_RUNTIME_SESSION_MAXIMUM_AGE_SECONDS:-600}"

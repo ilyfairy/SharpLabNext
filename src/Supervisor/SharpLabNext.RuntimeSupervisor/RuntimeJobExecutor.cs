@@ -499,16 +499,8 @@ public sealed partial class RuntimeJobExecutor(OperationStore operations, Bounde
     }
 
     internal static RuntimeContainerIsolationKind ResolveIsolationKind(RuntimeProfileOptions profile) =>
-        (profile.Container.IsolationKind, profile.Container.ExecutionUser) switch
-        {
-            (RuntimeContainerIsolationKinds.Standard, RuntimeContainerExecutionUsers.NonRoot) =>
-                RuntimeContainerIsolationKind.Standard,
-            (RuntimeContainerIsolationKinds.Wine, RuntimeContainerExecutionUsers.Root) =>
-                RuntimeContainerIsolationKind.WineRoot,
-            (RuntimeContainerIsolationKinds.Wine, RuntimeContainerExecutionUsers.NonRoot) =>
-                RuntimeContainerIsolationKind.WineNonRoot,
-            _ => throw new InvalidOperationException($"Runtime container isolation kind '{profile.Container.IsolationKind}' and execution user " + $"'{profile.Container.ExecutionUser}' are not a supported combination.")
-        };
+        RuntimeContainerIsolation.KindFor(profile.Container.IsolationKind, profile.Container.ExecutionUser)
+        ?? throw new InvalidOperationException($"Runtime container isolation kind '{profile.Container.IsolationKind}' and execution user '{profile.Container.ExecutionUser}' are not a supported combination.");
 
     internal static void ValidateInstrumentation(ArtifactManifest manifest, RunInstrumentation? instrumentation)
     {

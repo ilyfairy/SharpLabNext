@@ -116,8 +116,9 @@ public sealed class RuntimeSupervisorTests
         Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Failures ?? []));
         Assert.False(options.RequireDigestPinnedImages);
         Assert.True(options.SessionReuseEnabled);
-        var compilerSandbox = Assert.Single(options.CompilerSandboxes);
-        Assert.Equal("dotcl-stable", compilerSandbox.Id);
+        Assert.Equal(["dotcl-stable", "msvc-cppcli-netfx48"], options.CompilerSandboxes.Select(static sandbox => sandbox.Id));
+        Assert.Equal((RuntimeContainerIsolationKinds.Wine, RuntimeContainerExecutionUsers.Root, "/opt/wine-dotnet"), (options.CompilerSandboxes[1].IsolationKind, options.CompilerSandboxes[1].ExecutionUser, options.CompilerSandboxes[1].WinePrefixPath));
+        var compilerSandbox = options.CompilerSandboxes[0];
         Assert.Equal("sharplabnext/worker-dotcl-stable:content", compilerSandbox.Image);
         Assert.Equal(compilerSandbox.Image, compilerSandbox.ExpectedImageId);
         Assert.Equal(["--sharplabnext-lisp-compiler-child", "/workspace/request.json"], compilerSandbox.Command);
@@ -153,6 +154,28 @@ public sealed class RuntimeSupervisorTests
         Assert.Contains("materializer-1", docker.RemovedContainers);
         Assert.Contains("runtime-1", docker.RemovedContainers);
         Assert.Contains("workspace-1", docker.RemovedVolumes);
+    }
+
+    [Fact]
+    public async Task WineCompilerSandboxRunsAgainstItsPrefixWithARequestItsUserCanRead()
+    {
+        var docker = new SessionDockerClient { ContainerLogBytes = "{}"u8.ToArray() };
+        var options = ValidOptions();
+        options.CompilerSandboxes = [new CompilerSandboxOptions { Id = "msvc-cppcli-netfx48", Image = "sharplabnext/worker-msvc-cppcli-netfx48:content", ExpectedImageId = "sharplabnext/worker-msvc-cppcli-netfx48:content", Command = ["--sharplabnext-cppcli-compiler-child", "/workspace/request.json"], IsolationKind = RuntimeContainerIsolationKinds.Wine, ExecutionUser = RuntimeContainerExecutionUsers.Root, WinePrefixPath = "/opt/wine-dotnet" }];
+        Assert.Empty(CompilerSandboxOptions.Validate(options.CompilerSandboxes[0], requireDigestPinnedImages: false));
+        var identity = new ServiceIdentity("runtime-supervisor", ServiceKind.RuntimeSupervisor, "content", ProtocolVersion.WorkerV1, [], "ready");
+        using var executor = new CompilerSandboxExecutor(docker, Options.Create(options), identity);
+
+        await executor.ExecuteAsync("msvc-cppcli-netfx48", new MemoryStream("{}"u8.ToArray(), writable: false), 2, TestContext.Current.CancellationToken);
+
+        var spec = Assert.Single(docker.CreatedSpecs);
+        Assert.Equal(RuntimeContainerIsolationKind.WineRoot, spec.IsolationKind);
+        Assert.Equal("/opt/wine-dotnet", spec.WinePrefixPath);
+        // Without capabilities, root cannot read a request file owned by the standard job user.
+        using var archive = new TarReader(new MemoryStream(Encoding.UTF8.GetBytes(Assert.Single(docker.UploadedArchives))));
+        Assert.Equal(0, archive.GetNextEntry()!.Uid);
+        options.CompilerSandboxes[0].WinePrefixPath = null;
+        Assert.Contains(CompilerSandboxOptions.Validate(options.CompilerSandboxes[0], requireDigestPinnedImages: false), failure => failure.Contains("Wine prefix", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -167,9 +167,10 @@ Cancel、State 和可恢复的事件订阅。LSP session 同样使用 WebSocket�
 ## 隔离模型
 
 - Gateway 不加载编译器、反编译器、运行时或 Docker SDK 类型。
-- Roslyn、F#、G#、PeachPie、IL、C++/CLI 和 J# 的生产 Build 在各自 Toolchain Worker
-  内受限的短命子进程中执行。DotCL 的 reader evaluation、宏和编译期 form 则在 Runtime
-  Supervisor 新建的无网络 compiler container 中执行；该容器使用只读根文件系统和固定资源限制。
+- Roslyn、F#、G#、PeachPie、IL 和 J# 的生产 Build 在各自 Toolchain Worker 内受限的
+  短命子进程中执行。DotCL（reader evaluation、宏和编译期 form）与 MSVC C++/CLI（Wine
+  下的 cl.exe）则在 Runtime Supervisor 新建的 compiler container 中执行；该容器无网络、
+  不含服务密钥、使用只读根文件系统和固定资源限制。
 - JSIL 在独立的非 root Worker 中读取不可变 managed artifact，并为每次转换启动受限
   的短命 Mono 子进程；服务端不会执行生成的 JavaScript。
 - Run 与 JIT 只能在 Runtime Supervisor 管理的 Linux 容器中执行；容器无网络、使用

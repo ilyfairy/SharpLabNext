@@ -58,13 +58,14 @@ public sealed class CompilerSandboxExecutor : IDisposable
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
         try
         {
-            await using var archive = CreateRequestArchive(request);
+            var isolation = sandbox.Isolation;
+            await using var archive = CreateRequestArchive(request, RuntimeContainerIsolation.ResolveWorkspaceOwner(isolation));
             var policy = sandbox.CreateSecurityPolicy();
-            var materialization = await _docker.MaterializeWorkspaceAsync(jobId, _identity.ReleaseId, sandbox.ExpectedImageId, archive, policy, RuntimeContainerIsolationKind.Standard, _supervisor.ContainerLabel, _supervisor.ResourceScope, cancellationToken: linked.Token).ConfigureAwait(false);
+            var materialization = await _docker.MaterializeWorkspaceAsync(jobId, _identity.ReleaseId, sandbox.ExpectedImageId, archive, policy, isolation, _supervisor.ContainerLabel, _supervisor.ResourceScope, cancellationToken: linked.Token).ConfigureAwait(false);
             materializerContainerId = materialization.MaterializerContainerId;
             workspaceVolumeName = materialization.VolumeName;
             var environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1", ["DOTNET_GCHeapHardLimit"] = sandbox.MemoryBytes.ToString("x", System.Globalization.CultureInfo.InvariantCulture), ["DOTNET_NOLOGO"] = "1", ["HOME"] = "/tmp", ["XDG_CACHE_HOME"] = "/tmp/xdg-cache" };
-            var spec = new RuntimeContainerSpec($"sln-compiler-{Guid.NewGuid():N}", jobId, _identity.ReleaseId, sandbox.ExpectedImageId, sandbox.Command, environment, policy, _supervisor.ContainerLabel, _supervisor.ResourceScope, workspaceVolumeName);
+            var spec = new RuntimeContainerSpec($"sln-compiler-{Guid.NewGuid():N}", jobId, _identity.ReleaseId, sandbox.ExpectedImageId, sandbox.Command, environment, policy, _supervisor.ContainerLabel, _supervisor.ResourceScope, workspaceVolumeName, IsolationKind: isolation, WinePrefixPath: sandbox.WinePrefixPath);
             containerId = await _docker.CreateContainerAsync(spec, linked.Token).ConfigureAwait(false);
             await using var output = await _docker.AttachContainerOutputAsync(containerId, linked.Token).ConfigureAwait(false);
             await _docker.StartContainerAsync(containerId, linked.Token).ConfigureAwait(false);
@@ -111,12 +112,12 @@ public sealed class CompilerSandboxExecutor : IDisposable
 
     private async Task RemoveContainerAsync(string containerId, CancellationToken cancellationToken) => await _docker.RemoveContainerAsync(containerId, cancellationToken).ConfigureAwait(false);
 
-    private static MemoryStream CreateRequestArchive(byte[] request)
+    private static MemoryStream CreateRequestArchive(byte[] request, RuntimeWorkspaceOwner owner)
     {
         var archive = new MemoryStream();
         using (var writer = new TarWriter(archive, TarEntryFormat.Ustar, leaveOpen: true))
         {
-            var entry = new UstarTarEntry(TarEntryType.RegularFile, "request.json") { DataStream = new MemoryStream(request, writable: false), Gid = 1654, Uid = 1654, Mode = UnixFileMode.UserRead, ModificationTime = DateTimeOffset.UnixEpoch, GroupName = string.Empty, UserName = string.Empty };
+            var entry = new UstarTarEntry(TarEntryType.RegularFile, "request.json") { DataStream = new MemoryStream(request, writable: false), Gid = owner.Gid, Uid = owner.Uid, Mode = UnixFileMode.UserRead, ModificationTime = DateTimeOffset.UnixEpoch, GroupName = string.Empty, UserName = string.Empty };
             writer.WriteEntry(entry);
         }
         archive.Position = 0;

@@ -186,11 +186,12 @@ HTTP downloads.
 ## Isolation Model
 
 - Gateway does not load compiler, decompiler, runtime, or Docker SDK types.
-- Production builds for Roslyn, F#, G#, PeachPie, IL, C++/CLI, and J# run in
-  bounded short-lived child processes inside their toolchain workers. DotCL
-  reader evaluation, macros, and compile-time forms instead run in a fresh
-  Runtime Supervisor-managed compiler container with no network, a read-only
-  root filesystem, and fixed resource limits.
+- Production builds for Roslyn, F#, G#, PeachPie, IL, and J# run in bounded
+  short-lived child processes inside their toolchain workers. DotCL (reader
+  evaluation, macros, and compile-time forms) and MSVC C++/CLI (cl.exe under
+  Wine) instead run in a fresh Runtime Supervisor-managed compiler container with
+  no network, no service secrets, a read-only root filesystem, and fixed resource
+  limits.
 - JSIL reads immutable managed artifacts in its dedicated non-root worker and
   performs each translation in a bounded short-lived Mono child process. The
   generated JavaScript is not executed by the service.

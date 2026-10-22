@@ -10,6 +10,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
+using SharpLabNext.RuntimeProfile.Sdk;
 
 namespace SharpLabNext.RuntimeSupervisor;
 
@@ -1846,6 +1847,18 @@ internal sealed record RuntimeContainerIsolation(string User, IReadOnlyDictionar
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unsupported runtime isolation kind.")
     };
 
+    /// <summary>The isolation for a configured kind (<see cref="RuntimeContainerIsolationKinds"/>) and user, or null for an unsupported pair.</summary>
+    public static RuntimeContainerIsolationKind? KindFor(string isolationKind, string executionUser) => (isolationKind, executionUser) switch
+    {
+        (RuntimeContainerIsolationKinds.Standard, RuntimeContainerExecutionUsers.NonRoot) => RuntimeContainerIsolationKind.Standard,
+        (RuntimeContainerIsolationKinds.Wine, RuntimeContainerExecutionUsers.Root) => RuntimeContainerIsolationKind.WineRoot,
+        (RuntimeContainerIsolationKinds.Wine, RuntimeContainerExecutionUsers.NonRoot) => RuntimeContainerIsolationKind.WineNonRoot,
+        _ => null
+    };
+
+    public static bool IsSafeWinePrefix(string? winePrefixPath) =>
+        !string.IsNullOrWhiteSpace(winePrefixPath) && winePrefixPath.StartsWith("/opt/", StringComparison.Ordinal) && !winePrefixPath.EndsWith('/') && !winePrefixPath.Contains("..", StringComparison.Ordinal) && winePrefixPath.All(static character => char.IsAsciiLetterOrDigit(character) || character is '/' or '-' or '_' or '.');
+
     public static RuntimeContainerIsolation Resolve(RuntimeContainerIsolationKind kind, RuntimeSecurityPolicyOptions securityPolicy, string? winePrefixPath = null)
     {
         ArgumentNullException.ThrowIfNull(securityPolicy);
@@ -1892,10 +1905,8 @@ internal sealed record RuntimeContainerIsolation(string User, IReadOnlyDictionar
 
     private static void ValidateWinePrefix(string? winePrefixPath)
     {
-        if (string.IsNullOrWhiteSpace(winePrefixPath) || !winePrefixPath.StartsWith("/opt/", StringComparison.Ordinal) || winePrefixPath.EndsWith('/') || winePrefixPath.Contains("..", StringComparison.Ordinal) || winePrefixPath.Any(static character => !char.IsAsciiLetterOrDigit(character) && character is not ('/' or '-' or '_' or '.')))
-        {
+        if (!IsSafeWinePrefix(winePrefixPath))
             throw new InvalidOperationException("Wine isolation requires a safe absolute prefix below /opt.");
-        }
     }
 }
 

@@ -4,6 +4,7 @@ using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using SharpLabNext.Contracts;
 using SharpLabNext.LanguageWorker.Sdk;
+using SharpLabNext.WorkerHost;
 
 namespace SharpLabNext.Worker.CppCli.Tests;
 
@@ -26,8 +27,12 @@ internal static class CppCliTestSettings
 
     public static CppCliSettings CreateSettings(string root) => new(Path.Combine(root, "cl"));
 
+    public static CompilerWorkerIdentity Identity { get; } = new("test-release", CompilerVersion, null, $"sha256:{new string('a', 64)}");
+
     public static CompilerBuildService CreateService(string root, IExternalCompiler compiler) =>
-        new(new CppCliToolchain(compiler, CreateSettings(root)), new CompilerWorkerIdentity("test-release", CompilerVersion, null, $"sha256:{new string('a', 64)}"), LoadManifest(), NoLanguageWorkerBuildTelemetry.Instance);
+        new(new CppCliToolchain(CreateSandbox(root, compiler), LoadManifest()), Identity, LoadManifest(), NoLanguageWorkerBuildTelemetry.Instance);
+
+    public static ICompilerProcessRunner CreateSandbox(string root, IExternalCompiler compiler) => new InProcessCompilerSandbox(new CppCliCompiler(compiler, CreateSettings(root), Identity));
 
     public static LanguageWorkerCapabilityManifest LoadManifest() =>
         LanguageWorkerCapabilityManifestSerializer.Load(Path.Combine(RepositoryRoot, "src", "Workers", "CppCli", "SharpLabNext.Worker.CppCli", "language-worker.json"));
@@ -79,6 +84,23 @@ internal static class CppCliTestSettings
             directory = directory.Parent;
         }
         throw new InvalidOperationException("The SharpLabNext repository root could not be located.");
+    }
+}
+
+/// <summary>Runs the sandboxed child in process, through the same request and response protocol as the Supervisor sandbox.</summary>
+internal sealed class InProcessCompilerSandbox(CppCliCompiler compiler) : ICompilerProcessRunner
+{
+    public async Task<TResponse> RunAsync<TRequest, TResponse>(string childArgument, TRequest request, TimeSpan timeout, CancellationToken cancellationToken) where TRequest : class where TResponse : class
+    {
+        Assert.Equal(CppCliCompilerChild.ChildArgument, childArgument);
+        var limits = CompilerProcessIsolationOptions.Default;
+        using var input = new MemoryStream(CompilerChildProtocol.SerializeRequest(request), writable: false);
+        using var output = new MemoryStream();
+        await CompilerChildHost.RunAsync<BuildRequest, CppCliCompilerResponse>(input, output, limits, "C++/CLI", compiler.CompileAsync);
+        var envelope = CompilerChildProtocol.DeserializeResponse<TResponse>(output.ToArray());
+        if (envelope.Failure is { } failure)
+            throw new CompilerChildReportedException(failure.Kind, failure.PublicMessage, failure.Code, failure.StatusCode);
+        return envelope.Result!;
     }
 }
 

@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using SharpLabNext.Contracts;
 using SharpLabNext.LanguageWorker.Conformance;
 using SharpLabNext.LanguageWorker.Sdk;
+using SharpLabNext.WorkerHost;
 
 namespace SharpLabNext.Worker.CppCli.Tests;
 
@@ -60,8 +61,11 @@ internal sealed class CppCliWebApplicationFactory : WebApplicationFactory<Progra
 {
     private readonly IReadOnlyDictionary<string, string?> _previousEnvironment;
 
+    private readonly string _root;
+
     public CppCliWebApplicationFactory(string root)
     {
+        _root = root;
         var configuration = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             ["ReleaseId"] = "content",
@@ -85,8 +89,8 @@ internal sealed class CppCliWebApplicationFactory : WebApplicationFactory<Progra
         builder.UseEnvironment("Development");
         builder.ConfigureServices(services =>
         {
-            services.RemoveAll<IExternalCompiler>();
-            services.AddSingleton<IExternalCompiler>(new FakeExternalCompiler(FakeExternalCompiler.Succeeded(CppCliTestSettings.CreateMixedModePe())));
+            services.RemoveAll<ICompilerProcessRunner>();
+            services.AddSingleton(CppCliTestSettings.CreateSandbox(_root, new FakeExternalCompiler(FakeExternalCompiler.Succeeded(CppCliTestSettings.CreateMixedModePe()))));
         });
     }
 

@@ -39,7 +39,6 @@ services:
     networks:
       - public
       - control
-      - cppcli-control
       - jsharp-control
     depends_on:
       artifact-store:
@@ -138,6 +137,8 @@ services:
       RuntimeSupervisor__ProfilesDirectory: /runtime-profiles
       RuntimeSupervisor__CompilerSandboxes__0__Image: ${SHARPLABNEXT_WORKER_DOTCL_STABLE_IMAGE_ID:-sharplabnext/worker-dotcl-stable:content}
       RuntimeSupervisor__CompilerSandboxes__0__ExpectedImageId: ${SHARPLABNEXT_WORKER_DOTCL_STABLE_IMAGE_ID:-sharplabnext/worker-dotcl-stable:content}
+      RuntimeSupervisor__CompilerSandboxes__1__Image: ${SHARPLABNEXT_WORKER_MSVC_CPPCLI_NETFX48_IMAGE_ID:-sharplabnext/worker-msvc-cppcli-netfx48:content}
+      RuntimeSupervisor__CompilerSandboxes__1__ExpectedImageId: ${SHARPLABNEXT_WORKER_MSVC_CPPCLI_NETFX48_IMAGE_ID:-sharplabnext/worker-msvc-cppcli-netfx48:content}
       RuntimeSupervisor__Sandbox__AppArmorProfile: "${SHARPLABNEXT_RUNTIME_APPARMOR_PROFILE:-}"
       RuntimeSupervisor__SessionReuseEnabled: "${SHARPLABNEXT_RUNTIME_SESSION_REUSE_ENABLED:-true}"
       RuntimeSupervisor__SessionMaximumAgeSeconds: "${SHARPLABNEXT_RUNTIME_SESSION_MAXIMUM_AGE_SECONDS:-600}"
@@ -201,15 +202,7 @@ services:
   worker-msvc-cppcli-netfx48:
     <<: *service-defaults
     image: ${SHARPLABNEXT_WORKER_MSVC_CPPCLI_NETFX48_IMAGE:-sharplabnext/worker-msvc-cppcli-netfx48:content}
-    user: "0:0"
-    pids_limit: 128
-    mem_limit: "1g"
-    cpus: 1
-    networks:
-      - cppcli-control
-    tmpfs:
-      - /tmp:rw,exec,nosuid,nodev,size=64m,mode=1777
-      - /opt/wine-dotnet/drive_c/users/root/Temp:rw,exec,nosuid,nodev,size=256m,mode=1777
+    user: "1654:1654"
     environment:
       <<: *service-environment
       Worker__WorkerImageId: ${SHARPLABNEXT_WORKER_MSVC_CPPCLI_NETFX48_IMAGE_ID:-unverified}
@@ -325,9 +318,6 @@ networks:
   public:
     driver: bridge
   control:
-    driver: bridge
-    internal: true
-  cppcli-control:
     driver: bridge
     internal: true
   jsharp-control:

@@ -249,9 +249,10 @@ find /opt/msvc/bin -mindepth 2 -maxdepth 2 -type f -name msvcenv.sh -exec sh -c 
 rm -rf /tmp/prefix /tmp/msvc-wine* /tmp/devpack* /tmp/netfxsdk* /tmp/VisualStudio.vsman
 EOF2
 
-# cl.exe runs under Wine as root inside the worker, against the .NET Framework 4.8 prefix. Its drives only reach what a
-# build needs: Z: is a view holding opt/msvc and opt/netfxsdk (the paths msvc-wine writes as z:\opt\...), M: holds the
-# compiler binaries and D: is the job root, so neither the worker's files nor /run/secrets are reachable by drive path.
+# The worker sends each build to a Runtime Supervisor compiler container of this image, where cl.exe runs under Wine as
+# root (all capabilities dropped, no network, no service secrets) against the .NET Framework 4.8 prefix. Its drives only
+# reach what a build needs: Z: is a view holding opt/msvc and opt/netfxsdk (the paths msvc-wine writes as z:\opt\...),
+# M: holds the compiler binaries and D: is the job root.
 FROM wine AS worker-cppcli
 ARG CPPCLI_COMPILER_VERSION
 ENV WINEPREFIX=/opt/wine-dotnet ASPNETCORE_URLS=http://+:8080 SHARPLABNEXT_ASSEMBLY=SharpLabNext.Worker.CppCli.dll Worker__CompilerVersion=${CPPCLI_COMPILER_VERSION} Worker__WorkRoot=/tmp/sharplabnext-cppcli
